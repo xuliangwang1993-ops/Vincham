@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "soundtitle://contracts/gate-decision-v1.schema.json",
+  "title": "SoundTitle Gate Decision v1",
+  "type": "object",
+  "properties": {
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "allowed": {
+      "type": "boolean"
+    },
+    "reason_code": {
+      "type": "string"
+    },
+    "token": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocol_version": {
+              "const": "1.0"
+            },
+            "token": {
+              "type": "string"
+            },
+            "challenge_id": {
+              "type": "string"
+            },
+            "agent_id": {
+              "type": "string"
+            },
+            "operation": {
+              "type": "string"
+            },
+            "issued_at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "expires_at_ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "nonce": {
+              "type": "string"
+            },
+            "mac_algorithm": {
+              "const": "HMAC-SHA256"
+            }
+          },
+          "required": [
+            "protocol_version",
+            "token",
+            "challenge_id",
+            "agent_id",
+            "operation",
+            "issued_at_ms",
+            "expires_at_ms",
+            "nonce",
+            "mac_algorithm"
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "audit_event_id": {
+      "type": "string"
+    }
+  },
+  "required": ["allowed", "reason_code", "token", "audit_event_id"],
+  "additionalProperties": true
+}
