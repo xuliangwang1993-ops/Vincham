@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "soundtitle://contracts/upload-v1.schema.json",
+  "title": "SoundTitle Upload v1",
+  "type": "object",
+  "properties": {
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "backend": {
+      "type": "string",
+      "enum": ["S3", "R2", "SupabaseStorage", "SharedDirectory"]
+    },
+    "object_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "local_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "recording_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "created_at_ms": {
+          "type": "integer"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sample_rate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "channels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_type": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "recording_id",
+        "created_at_ms",
+        "duration_ms",
+        "sample_rate",
+        "channels",
+        "sha256",
+        "content_type"
+      ],
+      "additionalProperties": true
+    },
+    "offset_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    }
+  },
+  "required": [
+    "job_id",
+    "backend",
+    "object_key",
+    "local_path",
+    "metadata",
+    "offset_bytes",
+    "total_bytes",
+    "attempt"
+  ],
+  "additionalProperties": true
+}

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "soundtitle://contracts/post-process-provider-v1.schema.json",
+  "title": "SoundTitle Post Process Provider v1",
+  "type": "object",
+  "properties": {
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "recording_id": {
+      "type": "string"
+    },
+    "input_object_key": {
+      "type": "string"
+    },
+    "output_object_key": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string",
+      "enum": ["rx-cli", "true-spectral"]
+    },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "denoise",
+        "voice_isolation",
+        "spectral_rescue",
+        "custom"
+      ]
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "callback_url": {
+      "type": ["string", "null"],
+      "format": "uri"
+    }
+  },
+  "required": [
+    "protocol_version",
+    "recording_id",
+    "input_object_key",
+    "output_object_key",
+    "provider",
+    "operation",
+    "parameters"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "provider": {
+            "const": "rx-cli"
+          }
+        },
+        "required": ["provider"]
+      },
+      "then": {
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": ["denoise", "voice_isolation"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider": {
+            "const": "true-spectral"
+          }
+        },
+        "required": ["provider"]
+      },
+      "then": {
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": ["spectral_rescue", "custom"]
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": true
+}

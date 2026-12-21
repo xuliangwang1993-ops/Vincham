@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "soundtitle://contracts/gate-verification-v1.schema.json",
+  "title": "SoundTitle Gate Verification v1",
+  "type": "object",
+  "properties": {
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "challenge_id": {
+      "type": "string",
+      "minLength": 16
+    },
+    "semantic_password": {
+      "type": "string",
+      "minLength": 1
+    },
+    "voiceprint_vector_b64": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audio_session_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "protocol_version",
+    "challenge_id",
+    "semantic_password",
+    "voiceprint_vector_b64",
+    "audio_session_id"
+  ],
+  "additionalProperties": true
+}

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "soundtitle://contracts/gate-challenge-v1.schema.json",
+  "title": "SoundTitle Gate Challenge v1",
+  "type": "object",
+  "properties": {
+    "protocol_version": {
+      "const": "1.0"
+    },
+    "challenge_id": {
+      "type": "string",
+      "minLength": 16
+    },
+    "agent_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "operation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "risk_level": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "transport": {
+      "type": "string",
+      "enum": ["Mcp", "LocalIpc", "RestWebhook"]
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 16
+    },
+    "issued_at_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "expires_at_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "required_key": {
+      "type": "string",
+      "enum": ["Red", "Green"]
+    }
+  },
+  "required": ["protocol_version"],
+  "anyOf": [
+    {
+      "required": [
+        "protocol_version",
+        "agent_id",
+        "operation",
+        "risk_level",
+        "transport",
+        "nonce",
+        "issued_at_ms"
+      ]
+    },
+    {
+      "required": [
+        "protocol_version",
+        "challenge_id",
+        "agent_id",
+        "operation",
+        "nonce",
+        "expires_at_ms",
+        "required_key"
+      ]
+    }
+  ],
+  "additionalProperties": true
+}
