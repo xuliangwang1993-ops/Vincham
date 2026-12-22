@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import type {
   Clock,
   PostProcessState,
+  ReplayStore,
   RuntimeSecretProvider,
 } from '../src/callback_envelope.js';
+import type {
+  JobStateStore,
+  PersistedJobRecord,
+} from '../src/true_spectral_client.js';
 
 export class ManualClock implements Clock {
   private now: number;
@@ -45,6 +50,54 @@ export class MemorySecretProvider implements RuntimeSecretProvider {
       throw new Error('secret provider unavailable');
     }
     return this.secrets.get(name);
+  }
+}
+
+export class PersistentFakeReplayStore implements ReplayStore {
+  readonly durability = 'durable' as const;
+  private readonly claims = new Map<string, number>();
+
+  claim(webhookId: string, expiresAtMs: number, nowMs: number): boolean {
+    for (const [key, expiry] of this.claims) {
+      if (expiry <= nowMs) {
+        this.claims.delete(key);
+      }
+    }
+    if (this.claims.has(webhookId)) {
+      return false;
+    }
+    this.claims.set(webhookId, expiresAtMs);
+    return true;
+  }
+}
+
+export class PersistentFakeJobStateStore implements JobStateStore {
+  readonly durability = 'durable' as const;
+  private readonly records = new Map<string, string>();
+
+  get(jobId: string): PersistedJobRecord | undefined {
+    const raw = this.records.get(jobId);
+    return raw === undefined
+      ? undefined
+      : (JSON.parse(raw) as PersistedJobRecord);
+  }
+
+  create(record: PersistedJobRecord): boolean {
+    const jobId = record.job.job_id;
+    if (this.records.has(jobId)) {
+      return false;
+    }
+    this.records.set(jobId, JSON.stringify(record));
+    return true;
+  }
+
+  update(record: PersistedJobRecord): boolean {
+    const jobId = record.job.job_id;
+    if (!this.records.has(jobId)) {
+      return false;
+    }
+    this.records.set(jobId, JSON.stringify(record));
+    return true;
   }
 }
 

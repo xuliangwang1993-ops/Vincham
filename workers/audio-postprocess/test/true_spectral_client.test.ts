@@ -3,12 +3,17 @@ import test from 'node:test';
 import {
   TrueSpectralClient,
   TrueSpectralError,
+  InMemoryJobStateStore,
   type HttpRequest,
   type HttpResponse,
   type HttpTransport,
+  type JobStateStore,
   type TrueSpectralClientConfig,
 } from '../src/true_spectral_client.js';
-import { InMemoryReplayStore } from '../src/callback_envelope.js';
+import {
+  InMemoryReplayStore,
+  type ReplayStore,
+} from '../src/callback_envelope.js';
 import {
   ManualClock,
   MemorySecretProvider,
@@ -94,7 +99,8 @@ function makeClient(
     callbackToleranceMs?: number;
     clock?: ManualClock;
     secrets?: MemorySecretProvider;
-    replayStore?: InMemoryReplayStore;
+    replayStore?: ReplayStore;
+    jobStateStore?: JobStateStore;
     baseUrl?: string;
   } = {},
 ): {
@@ -123,6 +129,7 @@ function makeClient(
     secrets,
     clock,
     replayStore: options.replayStore ?? new InMemoryReplayStore(),
+    jobStateStore: options.jobStateStore ?? new InMemoryJobStateStore(),
   });
   return { client, transport, secrets, clock };
 }
@@ -183,6 +190,7 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
     {
       baseUrl: 'ftp://example.test',
       timeoutMs: 100,
+      apiKeySecretName: API_KEY_NAME,
       callbackSecretName: CALLBACK_SECRET_NAME,
       callbackToleranceMs: 1_000,
       callbackMaxBodyBytes: 1_024,
@@ -190,6 +198,7 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
     {
       baseUrl: 'https://user:pass@example.test',
       timeoutMs: 100,
+      apiKeySecretName: API_KEY_NAME,
       callbackSecretName: CALLBACK_SECRET_NAME,
       callbackToleranceMs: 1_000,
       callbackMaxBodyBytes: 1_024,
@@ -197,6 +206,7 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
     {
       baseUrl: 'https://example.test/?query=1',
       timeoutMs: 100,
+      apiKeySecretName: API_KEY_NAME,
       callbackSecretName: CALLBACK_SECRET_NAME,
       callbackToleranceMs: 1_000,
       callbackMaxBodyBytes: 1_024,
@@ -204,6 +214,7 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
     {
       baseUrl: BASE_URL,
       timeoutMs: 0,
+      apiKeySecretName: API_KEY_NAME,
       callbackSecretName: CALLBACK_SECRET_NAME,
       callbackToleranceMs: 1_000,
       callbackMaxBodyBytes: 1_024,
@@ -211,6 +222,7 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
     {
       baseUrl: BASE_URL,
       timeoutMs: 100,
+      apiKeySecretName: API_KEY_NAME,
       callbackSecretName: CALLBACK_SECRET_NAME,
       callbackToleranceMs: 0,
       callbackMaxBodyBytes: 1_024,
@@ -218,9 +230,49 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
     {
       baseUrl: BASE_URL,
       timeoutMs: 100,
+      apiKeySecretName: API_KEY_NAME,
       callbackSecretName: CALLBACK_SECRET_NAME,
       callbackToleranceMs: 1_000,
       callbackMaxBodyBytes: 0,
+    },
+    {
+      baseUrl: BASE_URL,
+      timeoutMs: 100,
+      callbackSecretName: CALLBACK_SECRET_NAME,
+      callbackToleranceMs: 1_000,
+      callbackMaxBodyBytes: 1_024,
+    },
+    {
+      baseUrl: BASE_URL,
+      timeoutMs: 100,
+      apiKeySecretName: '',
+      callbackSecretName: CALLBACK_SECRET_NAME,
+      callbackToleranceMs: 1_000,
+      callbackMaxBodyBytes: 1_024,
+    },
+    {
+      baseUrl: BASE_URL,
+      timeoutMs: 100,
+      apiKeySecretName: ' invalid secret name',
+      callbackSecretName: CALLBACK_SECRET_NAME,
+      callbackToleranceMs: 1_000,
+      callbackMaxBodyBytes: 1_024,
+    },
+    {
+      baseUrl: BASE_URL,
+      timeoutMs: 100,
+      apiKeySecretName: 'api_key\ninjected',
+      callbackSecretName: CALLBACK_SECRET_NAME,
+      callbackToleranceMs: 1_000,
+      callbackMaxBodyBytes: 1_024,
+    },
+    {
+      baseUrl: BASE_URL,
+      timeoutMs: 100,
+      apiKeySecretName: CALLBACK_SECRET_NAME,
+      callbackSecretName: CALLBACK_SECRET_NAME,
+      callbackToleranceMs: 1_000,
+      callbackMaxBodyBytes: 1_024,
     },
   ];
   for (const config of invalidConfigs) {
@@ -230,6 +282,8 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
           transport,
           secrets: new MemorySecretProvider(),
           clock: new ManualClock(NOW),
+          replayStore: new InMemoryReplayStore(),
+          jobStateStore: new InMemoryJobStateStore(),
         }),
       (error: unknown) => {
         assert.ok(error instanceof TrueSpectralError);
@@ -238,6 +292,54 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
       },
     );
   }
+  assert.throws(
+    () =>
+      new TrueSpectralClient(
+        {
+          baseUrl: BASE_URL,
+          timeoutMs: 100,
+          apiKeySecretName: API_KEY_NAME,
+          callbackSecretName: CALLBACK_SECRET_NAME,
+          callbackToleranceMs: 1_000,
+          callbackMaxBodyBytes: 1_024,
+        },
+        {
+          transport,
+          secrets: new MemorySecretProvider(),
+          clock: new ManualClock(NOW),
+          jobStateStore: new InMemoryJobStateStore(),
+        } as never,
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof TrueSpectralError);
+      assert.equal(error.code, 'config_invalid');
+      return true;
+    },
+  );
+  assert.throws(
+    () =>
+      new TrueSpectralClient(
+        {
+          baseUrl: BASE_URL,
+          timeoutMs: 100,
+          apiKeySecretName: API_KEY_NAME,
+          callbackSecretName: CALLBACK_SECRET_NAME,
+          callbackToleranceMs: 1_000,
+          callbackMaxBodyBytes: 1_024,
+        },
+        {
+          transport,
+          secrets: new MemorySecretProvider(),
+          clock: new ManualClock(NOW),
+          replayStore: new InMemoryReplayStore(),
+        } as never,
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof TrueSpectralError);
+      assert.equal(error.code, 'config_invalid');
+      return true;
+    },
+  );
 });
 
 test('True Spectral submit, poll, and cancel follow v1 endpoints and locked job fields', async () => {
@@ -608,7 +710,7 @@ test('True Spectral callbacks enforce signatures, replay, transitions, and idemp
     'state',
     'updated_at_ms',
   ]);
-  assert.deepEqual(client.getVerifiedOutput('job-1'), {
+  assert.deepEqual(await client.getVerifiedOutput('job-1'), {
     output_object_key: OUTPUT_KEY,
     sha256: RESULT_SHA,
   });
@@ -692,7 +794,7 @@ test('True Spectral callbacks enforce signatures, replay, transitions, and idemp
     duplicateFailure.rawBody,
   );
   assert.deepEqual(idempotentFailure, failed);
-  assert.equal(client.getVerifiedOutput('job-2'), undefined);
+  assert.equal(await client.getVerifiedOutput('job-2'), undefined);
   assert.equal(secrets.reads.includes(CALLBACK_SECRET_NAME), true);
 });
 
@@ -797,5 +899,5 @@ test('True Spectral callback rejects tampering, expiry, replay, bad output metad
   );
   assert.equal(wrongSecretError.message.includes('wrong-callback-secret-marker'), false);
   assert.equal(wrongSecretError.message.includes(CALLBACK_SECRET), false);
-  assert.equal(client.getVerifiedOutput('job-1'), undefined);
+  assert.equal(await client.getVerifiedOutput('job-1'), undefined);
 });

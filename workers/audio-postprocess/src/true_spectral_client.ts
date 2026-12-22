@@ -4,13 +4,25 @@ import type { FormatsPlugin } from 'ajv-formats';
 import {
   CallbackEnvelopeVerifier,
   CallbackEnvelopeError,
-  InMemoryReplayStore,
   type CallbackBody,
   type Clock,
   type PostProcessState,
   type ReplayStore,
   type RuntimeSecretProvider,
+  type StoreDurability,
 } from './callback_envelope.js';
+
+/**
+ * True Spectral v1 orchestration client.
+ *
+ * Persistence is explicit: job records (including verified output metadata)
+ * and webhook replay claims are stored through injected JobStateStore and
+ * ReplayStore adapters. This module ships no durable backend; using
+ * InMemoryJobStateStore/InMemoryReplayStore makes the client process-local and
+ * loses state on restart. Production composition must use
+ * createProductionTrueSpectralClient(), which rejects stores that do not
+ * explicitly declare durability: 'durable'.
+ */
 
 export type TrueSpectralOperation = 'spectral_rescue' | 'custom';
 
@@ -54,21 +66,84 @@ export interface HttpTransport {
   send(request: HttpRequest): Promise<HttpResponse>;
 }
 
+export interface VerifiedOutput {
+  readonly output_object_key: string;
+  readonly sha256: string;
+}
+
+export interface PersistedJobRecord {
+  readonly job: PostProcessJob;
+  readonly expectedOutputKey: string;
+  readonly request: PostProcessRequest;
+  readonly verifiedOutput: VerifiedOutput | null;
+}
+
+export interface JobStateStore {
+  /** Production composition requires stores that explicitly declare 'durable'. */
+  readonly durability?: StoreDurability;
+  get(
+    jobId: string,
+  ): Promise<PersistedJobRecord | undefined> | PersistedJobRecord | undefined;
+  create(record: PersistedJobRecord): Promise<boolean> | boolean;
+  update(record: PersistedJobRecord): Promise<boolean> | boolean;
+}
+
+/** Process-local job state for tests and single-process development only. */
+export class InMemoryJobStateStore implements JobStateStore {
+  readonly durability = 'process-local' as const;
+  private readonly records = new Map<string, PersistedJobRecord>();
+
+  get(jobId: string): PersistedJobRecord | undefined {
+    const record = this.records.get(jobId);
+    return record === undefined ? undefined : clonePersistedRecord(record);
+  }
+
+  create(record: PersistedJobRecord): boolean {
+    if (this.records.has(record.job.job_id)) {
+      return false;
+    }
+    this.records.set(record.job.job_id, clonePersistedRecord(record));
+    return true;
+  }
+
+  update(record: PersistedJobRecord): boolean {
+    if (!this.records.has(record.job.job_id)) {
+      return false;
+    }
+    this.records.set(record.job.job_id, clonePersistedRecord(record));
+    return true;
+  }
+}
+
+export interface DurableReplayStore extends ReplayStore {
+  readonly durability: 'durable';
+}
+
+export interface DurableJobStateStore extends JobStateStore {
+  readonly durability: 'durable';
+}
+
 export interface TrueSpectralDependencies {
   readonly transport: HttpTransport;
   readonly secrets: RuntimeSecretProvider;
   readonly clock: Clock;
-  readonly replayStore?: ReplayStore;
+  readonly replayStore: ReplayStore;
+  readonly jobStateStore: JobStateStore;
+}
+
+export interface ProductionTrueSpectralDependencies
+  extends TrueSpectralDependencies {
+  readonly replayStore: DurableReplayStore;
+  readonly jobStateStore: DurableJobStateStore;
 }
 
 export interface TrueSpectralClientConfig {
   readonly baseUrl: string;
   readonly timeoutMs: number;
-  readonly apiKeySecretName?: string;
+  readonly apiKeySecretName: string;
   readonly callbackSecretName: string;
   readonly callbackToleranceMs: number;
   readonly callbackMaxBodyBytes: number;
-  readonly callbackReplayStore?: ReplayStore;
 }
 
 const TS_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
@@ -86,6 +161,7 @@ const TS_MESSAGES: Readonly<Record<string, string>> = Object.freeze({
   job_conflict: 'True Spectral job identifier conflicts with an existing job',
   invalid_transition: 'True Spectral job state transition is not allowed',
   callback_conflict: 'callback conflicts with an existing verified result',
+  state_store_error: 'True Spectral job state store operation failed',
   unexpected: 'True Spectral operation failed',
 });
 
@@ -144,6 +220,8 @@ const RECORDING_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const OBJECT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}){0,15}$/;
 const ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+const SECRET_NAME = /^[A-Za-z][A-Za-z0-9._-]{0,127}$/;
+const HEX_64 = /^[0-9a-f]{64}$/;
 const STATES = new Set<PostProcessState>([
   'Submitted',
   'Running',
@@ -183,6 +261,10 @@ function isTerminal(state: PostProcessState): boolean {
 
 function isAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
+}
+
+function isValidSecretName(value: unknown): value is string {
+  return typeof value === 'string' && SECRET_NAME.test(value);
 }
 
 function isAllowedTransition(from: PostProcessState, to: PostProcessState): boolean {
@@ -397,10 +479,44 @@ function cloneJob(job: PostProcessJob): PostProcessJob {
   return { ...job };
 }
 
-interface StoredJob {
-  job: PostProcessJob;
-  expectedOutputKey: string;
-  request: PostProcessRequest;
+function cloneRequest(request: PostProcessRequest): PostProcessRequest {
+  const parameters = JSON.parse(
+    JSON.stringify(request.parameters),
+  ) as Record<string, unknown>;
+  return { ...request, parameters };
+}
+
+function clonePersistedRecord(record: PersistedJobRecord): PersistedJobRecord {
+  return {
+    job: cloneJob(record.job),
+    expectedOutputKey: record.expectedOutputKey,
+    request: cloneRequest(record.request),
+    verifiedOutput:
+      record.verifiedOutput === null ? null : { ...record.verifiedOutput },
+  };
+}
+
+class KeyedLock {
+  private readonly tails = new Map<string, Promise<void>>();
+
+  async run<T>(key: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(key) ?? Promise.resolve();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.then(() => gate);
+    this.tails.set(key, tail);
+    await previous;
+    try {
+      return await task();
+    } finally {
+      release();
+      if (this.tails.get(key) === tail) {
+        this.tails.delete(key);
+      }
+    }
+  }
 }
 
 export class FetchHttpTransport implements HttpTransport {
@@ -450,17 +566,23 @@ export class FetchHttpTransport implements HttpTransport {
   }
 }
 
+/**
+ * True Spectral v1 orchestration client.
+ *
+ * This client has no implicit in-memory fallback: callers must inject an
+ * explicit JobStateStore and ReplayStore. Without durable adapters it is
+ * process-local. Production callers must use
+ * createProductionTrueSpectralClient(), which rejects stores whose durability
+ * is not explicitly declared as 'durable'.
+ */
 export class TrueSpectralClient {
   private readonly config: TrueSpectralClientConfig;
   private readonly transport: HttpTransport;
   private readonly secrets: RuntimeSecretProvider;
   private readonly clock: Clock;
   private readonly verifier: CallbackEnvelopeVerifier;
-  private readonly jobs = new Map<string, StoredJob>();
-  private readonly verifiedOutputs = new Map<
-    string,
-    { output_object_key: string; sha256: string }
-  >();
+  private readonly jobStateStore: JobStateStore;
+  private readonly jobLocks = new KeyedLock();
 
   constructor(
     config: TrueSpectralClientConfig,
@@ -477,7 +599,15 @@ export class TrueSpectralClient {
       typeof dependencies.secrets.getSecret !== 'function' ||
       typeof dependencies.clock !== 'object' ||
       dependencies.clock === null ||
-      typeof dependencies.clock.nowMs !== 'function'
+      typeof dependencies.clock.nowMs !== 'function' ||
+      typeof dependencies.replayStore !== 'object' ||
+      dependencies.replayStore === null ||
+      typeof dependencies.replayStore.claim !== 'function' ||
+      typeof dependencies.jobStateStore !== 'object' ||
+      dependencies.jobStateStore === null ||
+      typeof dependencies.jobStateStore.get !== 'function' ||
+      typeof dependencies.jobStateStore.create !== 'function' ||
+      typeof dependencies.jobStateStore.update !== 'function'
     ) {
       throw new TrueSpectralError('config_invalid');
     }
@@ -488,8 +618,9 @@ export class TrueSpectralClient {
       !Number.isSafeInteger(config.timeoutMs) ||
       config.timeoutMs <= 0 ||
       config.timeoutMs > 600_000 ||
-      typeof config.callbackSecretName !== 'string' ||
-      config.callbackSecretName.length === 0 ||
+      !isValidSecretName(config.apiKeySecretName) ||
+      !isValidSecretName(config.callbackSecretName) ||
+      config.apiKeySecretName === config.callbackSecretName ||
       !Number.isSafeInteger(config.callbackToleranceMs) ||
       config.callbackToleranceMs <= 0 ||
       config.callbackToleranceMs > 3_600_000 ||
@@ -514,18 +645,7 @@ export class TrueSpectralClient {
     ) {
       throw new TrueSpectralError('config_invalid');
     }
-    if (
-      config.apiKeySecretName !== undefined &&
-      (typeof config.apiKeySecretName !== 'string' ||
-        config.apiKeySecretName.length === 0)
-    ) {
-      throw new TrueSpectralError('config_invalid');
-    }
     const normalizedBase = `${base.protocol}//${base.host}${base.pathname.replace(/\/+$/, '')}`;
-    const replayStore =
-      config.callbackReplayStore ??
-      dependencies.replayStore ??
-      new InMemoryReplayStore();
     this.config = {
       ...config,
       baseUrl: normalizedBase,
@@ -533,6 +653,7 @@ export class TrueSpectralClient {
     this.transport = dependencies.transport;
     this.secrets = dependencies.secrets;
     this.clock = dependencies.clock;
+    this.jobStateStore = dependencies.jobStateStore;
     this.verifier = new CallbackEnvelopeVerifier(
       {
         secretName: config.callbackSecretName,
@@ -542,7 +663,7 @@ export class TrueSpectralClient {
       {
         secrets: dependencies.secrets,
         clock: dependencies.clock,
-        replayStore,
+        replayStore: dependencies.replayStore,
       },
     );
   }
@@ -585,24 +706,38 @@ export class TrueSpectralClient {
     if (job.state !== 'Submitted') {
       throw new TrueSpectralError('response_invalid');
     }
-    if (this.jobs.has(job.job_id)) {
-      throw new TrueSpectralError('job_conflict');
-    }
-    this.jobs.set(job.job_id, {
+    const record: PersistedJobRecord = {
       job,
       expectedOutputKey: request.output_object_key,
-      request,
+      request: cloneRequest(request),
+      verifiedOutput: null,
+    };
+    return this.jobLocks.run(job.job_id, async () => {
+      let created: boolean;
+      try {
+        created = await this.jobStateStore.create(
+          clonePersistedRecord(record),
+        );
+      } catch {
+        throw new TrueSpectralError('state_store_error', true);
+      }
+      if (typeof created !== 'boolean') {
+        throw new TrueSpectralError('state_store_error', true);
+      }
+      if (!created) {
+        throw new TrueSpectralError('job_conflict');
+      }
+      return cloneJob(job);
     });
-    return cloneJob(job);
   }
 
   async poll(
     jobId: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<PostProcessJob> {
-    const stored = this.requireJob(jobId);
-    if (isTerminal(stored.job.state)) {
-      return cloneJob(stored.job);
+    const initial = await this.requireJob(jobId);
+    if (isTerminal(initial.job.state)) {
+      return cloneJob(initial.job);
     }
     const response = await this.sendRequest(
       'GET',
@@ -619,22 +754,37 @@ export class TrueSpectralClient {
       );
     }
     const remote = validateResponseJob(parseJsonBody(response.body), {
-      jobId: stored.job.job_id,
-      operation: stored.job.operation,
-      outputObjectKey: stored.expectedOutputKey,
+      jobId: initial.job.job_id,
+      operation: initial.job.operation,
+      outputObjectKey: initial.expectedOutputKey,
     });
-    return cloneJob(this.applyTransition(stored, remote.state, remote.progress, remote.output_object_key, remote.error_code, remote.updated_at_ms));
+    return this.jobLocks.run(jobId, async () => {
+      const stored = await this.requireJob(jobId);
+      if (isTerminal(stored.job.state)) {
+        return cloneJob(stored.job);
+      }
+      const updated = this.applyTransition(
+        stored,
+        remote.state,
+        remote.progress,
+        remote.output_object_key,
+        remote.error_code,
+        remote.updated_at_ms,
+      );
+      await this.persistUpdate(updated);
+      return cloneJob(updated.job);
+    });
   }
 
   async cancel(
     jobId: string,
     options: { signal?: AbortSignal } = {},
   ): Promise<void> {
-    const stored = this.requireJob(jobId);
-    if (stored.job.state === 'Cancelled') {
+    const initial = await this.requireJob(jobId);
+    if (initial.job.state === 'Cancelled') {
       return;
     }
-    if (isTerminal(stored.job.state)) {
+    if (isTerminal(initial.job.state)) {
       throw new TrueSpectralError('invalid_transition');
     }
     const response = await this.sendRequest(
@@ -655,14 +805,24 @@ export class TrueSpectralClient {
     if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
       throw new TrueSpectralError('unexpected');
     }
-    this.applyTransition(
-      stored,
-      'Cancelled',
-      stored.job.progress,
-      null,
-      stored.job.error_code,
-      Math.max(stored.job.updated_at_ms, nowMs),
-    );
+    await this.jobLocks.run(jobId, async () => {
+      const stored = await this.requireJob(jobId);
+      if (stored.job.state === 'Cancelled') {
+        return;
+      }
+      if (isTerminal(stored.job.state)) {
+        throw new TrueSpectralError('invalid_transition');
+      }
+      const updated = this.applyTransition(
+        stored,
+        'Cancelled',
+        stored.job.progress,
+        null,
+        stored.job.error_code,
+        Math.max(stored.job.updated_at_ms, nowMs),
+      );
+      await this.persistUpdate(updated);
+    });
   }
 
   async handleCallback(
@@ -670,89 +830,175 @@ export class TrueSpectralClient {
     rawBody: string | Uint8Array,
   ): Promise<PostProcessJob> {
     const body: CallbackBody = await this.verifier.verify(rawEnvelope, rawBody);
-    const stored = this.requireJob(body.job_id);
-    if (
-      body.output_object_key !== null &&
-      body.output_object_key !== stored.expectedOutputKey
-    ) {
-      throw new TrueSpectralError('callback_conflict');
-    }
-    if (isTerminal(stored.job.state)) {
-      if (stored.job.state !== body.state) {
+    return this.jobLocks.run(body.job_id, async () => {
+      const stored = await this.requireJob(body.job_id);
+      if (
+        body.output_object_key !== null &&
+        body.output_object_key !== stored.expectedOutputKey
+      ) {
+        throw new TrueSpectralError('callback_conflict');
+      }
+      if (isTerminal(stored.job.state)) {
+        if (stored.job.state !== body.state) {
+          throw new TrueSpectralError('invalid_transition');
+        }
+        if (body.state === 'Succeeded') {
+          if (stored.verifiedOutput !== null) {
+            if (
+              stored.verifiedOutput.sha256 !== body.sha256 ||
+              stored.verifiedOutput.output_object_key !==
+                body.output_object_key
+            ) {
+              throw new TrueSpectralError('callback_conflict');
+            }
+          } else if (
+            body.output_object_key !== null &&
+            body.sha256 !== null
+          ) {
+            const withVerified: PersistedJobRecord = {
+              ...stored,
+              verifiedOutput: {
+                output_object_key: body.output_object_key,
+                sha256: body.sha256,
+              },
+            };
+            await this.persistUpdate(withVerified);
+          }
+        }
+        return cloneJob(stored.job);
+      }
+      if (!isAllowedTransition(stored.job.state, body.state)) {
         throw new TrueSpectralError('invalid_transition');
       }
-      if (body.state === 'Succeeded') {
-        const previous = this.verifiedOutputs.get(stored.job.job_id);
-        if (
-          previous !== undefined &&
-          (previous.sha256 !== body.sha256 ||
-            previous.output_object_key !== body.output_object_key)
-        ) {
-          throw new TrueSpectralError('callback_conflict');
-        }
-        if (
-          previous === undefined &&
-          body.output_object_key !== null &&
-          body.sha256 !== null
-        ) {
-          this.verifiedOutputs.set(stored.job.job_id, {
-            output_object_key: body.output_object_key,
+      const nowMs = this.clock.nowMs();
+      if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
+        throw new TrueSpectralError('unexpected');
+      }
+      const transitioned = this.applyTransition(
+        stored,
+        body.state,
+        body.progress,
+        body.output_object_key,
+        body.error_code,
+        Math.max(stored.job.updated_at_ms, nowMs),
+      );
+      let updated = transitioned;
+      if (body.state === 'Succeeded' && body.sha256 !== null) {
+        updated = {
+          ...transitioned,
+          verifiedOutput: {
+            output_object_key:
+              body.output_object_key ?? transitioned.expectedOutputKey,
             sha256: body.sha256,
-          });
+          },
+        };
+      }
+      await this.persistUpdate(updated);
+      return cloneJob(updated.job);
+    });
+  }
+
+  async getVerifiedOutput(
+    jobId: string,
+  ): Promise<VerifiedOutput | undefined> {
+    if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) {
+      return undefined;
+    }
+    const stored = await this.readRecord(jobId);
+    if (stored === undefined || stored.verifiedOutput === null) {
+      return undefined;
+    }
+    return { ...stored.verifiedOutput };
+  }
+
+  private async readRecord(
+    jobId: string,
+  ): Promise<PersistedJobRecord | undefined> {
+    let raw: unknown;
+    try {
+      raw = await this.jobStateStore.get(jobId);
+    } catch {
+      throw new TrueSpectralError('state_store_error', true);
+    }
+    if (raw === undefined) {
+      return undefined;
+    }
+    try {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        throw new Error('invalid state record');
+      }
+      const cloned = clonePersistedRecord(raw as PersistedJobRecord);
+      validateResponseJob(cloned.job, { jobId });
+      if (
+        cloned.job.job_id !== jobId ||
+        typeof cloned.expectedOutputKey !== 'string' ||
+        !isSafeObjectKey(cloned.expectedOutputKey) ||
+        !isPlainRecord(cloned.request) ||
+        cloned.request.protocol_version !== '1.0' ||
+        cloned.request.provider !== 'true-spectral' ||
+        cloned.request.operation !== cloned.job.operation ||
+        typeof cloned.request.recording_id !== 'string' ||
+        typeof cloned.request.input_object_key !== 'string' ||
+        !isSafeObjectKey(cloned.request.input_object_key) ||
+        typeof cloned.request.output_object_key !== 'string' ||
+        !isSafeObjectKey(cloned.request.output_object_key) ||
+        cloned.request.output_object_key !== cloned.expectedOutputKey
+      ) {
+        throw new Error('invalid state record');
+      }
+      if (cloned.verifiedOutput !== null) {
+        const verified: unknown = cloned.verifiedOutput;
+        if (
+          !isPlainRecord(verified) ||
+          Object.keys(verified).length !== 2 ||
+          typeof verified.output_object_key !== 'string' ||
+          !isSafeObjectKey(verified.output_object_key) ||
+          verified.output_object_key !== cloned.expectedOutputKey ||
+          typeof verified.sha256 !== 'string' ||
+          !HEX_64.test(verified.sha256)
+        ) {
+          throw new Error('invalid state record');
         }
       }
-      return cloneJob(stored.job);
+      return cloned;
+    } catch {
+      throw new TrueSpectralError('state_store_error', true);
     }
-    if (!isAllowedTransition(stored.job.state, body.state)) {
-      throw new TrueSpectralError('invalid_transition');
-    }
-    const nowMs = this.clock.nowMs();
-    if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
-      throw new TrueSpectralError('unexpected');
-    }
-    const updated = this.applyTransition(
-      stored,
-      body.state,
-      body.progress,
-      body.output_object_key,
-      body.error_code,
-      Math.max(stored.job.updated_at_ms, nowMs),
-    );
-    if (body.state === 'Succeeded' && body.sha256 !== null) {
-      this.verifiedOutputs.set(stored.job.job_id, {
-        output_object_key: body.output_object_key ?? stored.expectedOutputKey,
-        sha256: body.sha256,
-      });
-    }
-    return cloneJob(updated);
   }
 
-  getVerifiedOutput(
-    jobId: string,
-  ): { output_object_key: string; sha256: string } | undefined {
-    const verified = this.verifiedOutputs.get(jobId);
-    return verified === undefined ? undefined : { ...verified };
-  }
-
-  private requireJob(jobId: string): StoredJob {
+  private async requireJob(jobId: string): Promise<PersistedJobRecord> {
     if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) {
       throw new TrueSpectralError('schema_invalid');
     }
-    const stored = this.jobs.get(jobId);
+    const stored = await this.readRecord(jobId);
     if (stored === undefined) {
       throw new TrueSpectralError('job_not_found');
     }
     return stored;
   }
 
+  private async persistUpdate(record: PersistedJobRecord): Promise<void> {
+    let updated: boolean;
+    try {
+      updated = await this.jobStateStore.update(
+        clonePersistedRecord(record),
+      );
+    } catch {
+      throw new TrueSpectralError('state_store_error', true);
+    }
+    if (updated !== true) {
+      throw new TrueSpectralError('state_store_error', true);
+    }
+  }
+
   private applyTransition(
-    stored: StoredJob,
+    stored: PersistedJobRecord,
     nextState: PostProcessState,
     progress: number,
     outputObjectKey: string | null,
     errorCode: string | null,
     updatedAtMs: number,
-  ): PostProcessJob {
+  ): PersistedJobRecord {
     if (!isAllowedTransition(stored.job.state, nextState)) {
       throw new TrueSpectralError('invalid_transition');
     }
@@ -760,7 +1006,7 @@ export class TrueSpectralClient {
       throw new TrueSpectralError('invalid_transition');
     }
     if (isTerminal(stored.job.state)) {
-      return stored.job;
+      return stored;
     }
     if (nextState === 'Submitted' && progress !== 0) {
       throw new TrueSpectralError('response_invalid');
@@ -776,7 +1022,7 @@ export class TrueSpectralClient {
     if (nextState === 'Failed' && errorCode === null) {
       throw new TrueSpectralError('response_invalid');
     }
-    const updated: PostProcessJob = {
+    const updatedJob: PostProcessJob = {
       job_id: stored.job.job_id,
       provider: 'true-spectral',
       operation: stored.job.operation,
@@ -786,33 +1032,35 @@ export class TrueSpectralClient {
       error_code: errorCode,
       updated_at_ms: Math.max(stored.job.updated_at_ms, updatedAtMs),
     };
-    stored.job = updated;
-    return updated;
+    return {
+      ...stored,
+      job: updatedJob,
+    };
   }
 
-  private async buildHeaders(hasBody: boolean): Promise<Record<string, string>> {
+  private async buildHeaders(
+    hasBody: boolean,
+  ): Promise<Record<string, string>> {
     const headers: Record<string, string> = {
       accept: 'application/json',
     };
     if (hasBody) {
       headers['content-type'] = 'application/json';
     }
-    if (this.config.apiKeySecretName !== undefined) {
-      let secret: string | undefined;
-      try {
-        secret = await this.secrets.getSecret(this.config.apiKeySecretName);
-      } catch {
-        throw new TrueSpectralError('secret_unavailable', true);
-      }
-      if (
-        typeof secret !== 'string' ||
-        secret.length === 0 ||
-        /[\r\n]/.test(secret)
-      ) {
-        throw new TrueSpectralError('secret_unavailable', true);
-      }
-      headers.authorization = `Bearer ${secret}`;
+    let secret: string | undefined;
+    try {
+      secret = await this.secrets.getSecret(this.config.apiKeySecretName);
+    } catch {
+      throw new TrueSpectralError('secret_unavailable', true);
     }
+    if (
+      typeof secret !== 'string' ||
+      secret.length === 0 ||
+      /[\r\n]/.test(secret)
+    ) {
+      throw new TrueSpectralError('secret_unavailable', true);
+    }
+    headers.authorization = `Bearer ${secret}`;
     return headers;
   }
 
@@ -908,4 +1156,32 @@ export class TrueSpectralClient {
       }
     }
   }
+}
+
+function hasExplicitDurability(store: unknown): boolean {
+  return (
+    typeof store === 'object' &&
+    store !== null &&
+    (store as { durability?: unknown }).durability === 'durable'
+  );
+}
+
+/**
+ * Production composition entry point. Refuses volatile/in-memory stores
+ * (including InMemoryReplayStore and InMemoryJobStateStore) and any adapter
+ * that has not explicitly declared durability: 'durable'.
+ */
+export function createProductionTrueSpectralClient(
+  config: TrueSpectralClientConfig,
+  dependencies: ProductionTrueSpectralDependencies,
+): TrueSpectralClient {
+  if (
+    typeof dependencies !== 'object' ||
+    dependencies === null ||
+    !hasExplicitDurability(dependencies.replayStore) ||
+    !hasExplicitDurability(dependencies.jobStateStore)
+  ) {
+    throw new TrueSpectralError('config_invalid');
+  }
+  return new TrueSpectralClient(config, dependencies);
 }

@@ -37,7 +37,11 @@ export interface CallbackVerifierConfig {
   readonly maxBodyBytes: number;
 }
 
+export type StoreDurability = 'process-local' | 'durable';
+
 export interface ReplayStore {
+  /** Production composition requires stores that explicitly declare 'durable'. */
+  readonly durability?: StoreDurability;
   claim(
     webhookId: string,
     expiresAtMs: number,
@@ -45,7 +49,9 @@ export interface ReplayStore {
   ): Promise<boolean> | boolean;
 }
 
+/** Process-local replay state for tests and single-process development only. */
 export class InMemoryReplayStore implements ReplayStore {
+  readonly durability = 'process-local' as const;
   private readonly seen = new Map<string, number>();
   private readonly maxEntries: number;
 
@@ -279,7 +285,18 @@ export class CallbackEnvelopeVerifier {
       config.toleranceMs > 3_600_000 ||
       !Number.isSafeInteger(config.maxBodyBytes) ||
       config.maxBodyBytes <= 0 ||
-      config.maxBodyBytes > 16_777_216
+      config.maxBodyBytes > 16_777_216 ||
+      typeof dependencies !== 'object' ||
+      dependencies === null ||
+      typeof dependencies.secrets !== 'object' ||
+      dependencies.secrets === null ||
+      typeof dependencies.secrets.getSecret !== 'function' ||
+      typeof dependencies.clock !== 'object' ||
+      dependencies.clock === null ||
+      typeof dependencies.clock.nowMs !== 'function' ||
+      typeof dependencies.replayStore !== 'object' ||
+      dependencies.replayStore === null ||
+      typeof dependencies.replayStore.claim !== 'function'
     ) {
       throw new CallbackEnvelopeError('callback_config_invalid');
     }

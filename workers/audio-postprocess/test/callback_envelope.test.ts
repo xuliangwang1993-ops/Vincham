@@ -58,6 +58,30 @@ function makeVerifier(options: { secret?: string | null; maxBodyBytes?: number }
   return { verifier, clock, secrets };
 }
 
+test('callback verifier requires an explicit replay store', () => {
+  const clock = new ManualClock(NOW);
+  const secrets = new MemorySecretProvider();
+  assert.throws(
+    () =>
+      new CallbackEnvelopeVerifier(
+        {
+          secretName: SECRET_NAME,
+          toleranceMs: TOLERANCE,
+          maxBodyBytes: 4_096,
+        },
+        { secrets, clock } as never,
+      ),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(
+        (error as Error & { code?: unknown }).code,
+        'callback_config_invalid',
+      );
+      return true;
+    },
+  );
+});
+
 test('callback verifier accepts a valid signed envelope and hides the runtime secret', async () => {
   const { verifier, secrets } = makeVerifier();
   const body = submittedBody();
