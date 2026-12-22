@@ -370,3 +370,9 @@ fn results_and_errors_do_not_leak_raw_audio() -> Result<(), SoundTitleError> {
     }
     Ok(())
 }
+
+#[test]
+fn debug_omits_session_and_pcm() {
+    let frame = clean_frame(START_MS);
+    assert_eq!(format!("{frame:?}"), "EchoGateFrame([redacted])");
+}

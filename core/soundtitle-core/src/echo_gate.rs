@@ -13,7 +13,13 @@ pub enum FrameDisposition {
     Discard,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+impl std::fmt::Debug for EchoGateFrame {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("EchoGateFrame([redacted])")
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub struct EchoGateFrame {
     pub session_id: String,
     pub pcm16le_b64: String,
@@ -92,6 +98,7 @@ impl EchoGate for PcmEchoGate {
             echo_probability,
             speech_probability,
         } = frame;
+        let encoded = Zeroizing::new(pcm16le_b64);
         if session_id != self.session_id {
             return Err(invalid_frame("echo gate session mismatch"));
         }
@@ -101,7 +108,6 @@ impl EchoGate for PcmEchoGate {
         validate_metrics(aec_residual_db, echo_probability, speech_probability)?;
 
         let rms_db = {
-            let encoded = Zeroizing::new(pcm16le_b64);
             let pcm = decode_pcm(encoded.as_str())?;
             rms_dbfs(&pcm)
         };
@@ -169,12 +175,11 @@ fn decode_pcm(encoded: &str) -> Result<Zeroizing<Vec<u8>>, SoundTitleError> {
     if encoded.len() != PCM_BASE64_LEN {
         return Err(invalid_frame("invalid pcm16le frame encoding"));
     }
-    let decoded = Zeroizing::new(
-        STANDARD
-            .decode(encoded.as_bytes())
-            .map_err(|_| invalid_frame("invalid pcm16le frame encoding"))?,
-    );
-    if decoded.len() != PCM_FRAME_BYTES {
+    let mut decoded = Zeroizing::new(vec![0u8; PCM_FRAME_BYTES]);
+    let written = STANDARD
+        .decode_slice(encoded.as_bytes(), decoded.as_mut_slice())
+        .map_err(|_| invalid_frame("invalid pcm16le frame encoding"))?;
+    if written != PCM_FRAME_BYTES {
         return Err(invalid_frame("invalid pcm16le frame length"));
     }
     Ok(decoded)
