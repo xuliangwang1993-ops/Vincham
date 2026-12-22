@@ -15,6 +15,8 @@ import {
 } from '../src/rx_worker.js';
 import {
   ManualClock,
+  TestOnlyPersistentWorkerJobStore,
+  TestOnlyWorkerJobStore,
   assertRejectsCode,
   sha256Text,
 } from './fakes.js';
@@ -174,10 +176,12 @@ function makeRequest(
 
 function setup(
   configOverrides: Partial<RxWorkerConfig> = {},
+  jobStore = new TestOnlyWorkerJobStore(),
 ): {
   fs: FakeRxFileSystem;
   runner: FakeRxProcessRunner;
   worker: RxWorker;
+  store: TestOnlyWorkerJobStore;
   clock: ManualClock;
 } {
   const fs = new FakeRxFileSystem(STORAGE_ROOT);
@@ -192,9 +196,10 @@ function setup(
   const worker = new RxWorker(makeConfig(configOverrides), {
     fs,
     runner,
+    jobStore,
     clock,
   });
-  return { fs, runner, worker, clock };
+  return { fs, runner, worker, store: jobStore, clock };
 }
 
 test('RX allowlist contains only denoise and voice_isolation and rejects schema mismatches', async () => {
@@ -235,7 +240,7 @@ test('RX allowlist contains only denoise and voice_isolation and rejects schema 
     await assertRejectsCode(worker.run(request), code);
   }
   assert.equal(runner.calls.length, 0);
-  assert.equal(worker.getJob('rx-unknown'), undefined);
+  assert.equal(await worker.getJob('rx-unknown'), undefined);
 });
 
 test('RX parameters enforce schema, boundaries, and fixed-template compatibility', async () => {
@@ -294,6 +299,7 @@ test('RX parameters enforce schema, boundaries, and fixed-template compatibility
   const fixedWorker = new RxWorker(fixedConfig, {
     fs,
     runner: fixedRunner,
+    jobStore: new TestOnlyWorkerJobStore(),
     clock: new ManualClock(2_000),
   });
   const fixedResult = await fixedWorker.run(
@@ -341,7 +347,7 @@ test('RX maps operations to fixed argv arrays and keeps user data out of executa
   });
   assert.equal(JSON.stringify(result).includes(INPUT_BYTES), false);
   assert.equal(JSON.stringify(result).includes(SECRET_MARKER), false);
-  assert.deepEqual(worker.getJob('job-map-denoise'), result);
+  assert.deepEqual(await worker.getJob('job-map-denoise'), result);
 
   fs.addFile(
     `${STORAGE_ROOT}/recordings/rec-1/input.wav`,
@@ -446,7 +452,12 @@ test('RX rejects traversal, invalid keys, missing inputs, and symlink paths', as
   rootFs.entries.set(symlinkRoot, { kind: 'symlink' });
   const rootWorker = new RxWorker(
     makeConfig({ storageRoot: symlinkRoot }),
-    { fs: rootFs, runner, clock: new ManualClock(3_000) },
+    {
+      fs: rootFs,
+      runner,
+      jobStore: new TestOnlyWorkerJobStore(),
+      clock: new ManualClock(3_000),
+    },
   );
   await assertRejectsCode(
     rootWorker.run(makeRequest(), { jobId: 'job-symlink-root' }),
@@ -472,7 +483,7 @@ test('RX enforces timeout, resource limits, cancellation, and redacted errors', 
   );
   assert.equal(timeoutError.message.includes(SECRET_MARKER), false);
   assert.equal(timeoutError.message.includes(INPUT_BYTES), false);
-  const timeoutJob = worker.getJob('job-timeout');
+  const timeoutJob = await worker.getJob('job-timeout');
   assert.ok(timeoutJob !== undefined);
   assert.equal(timeoutJob.state, 'failed');
   assert.equal(timeoutJob.error_code, 'timeout');
@@ -491,7 +502,7 @@ test('RX enforces timeout, resource limits, cancellation, and redacted errors', 
   for (const text of [SECRET_MARKER, INPUT_BYTES, OUTPUT_BYTES]) {
     assert.equal(processError.message.includes(text), false);
     assert.equal(
-      JSON.stringify(failureWorker.getJob('job-process-fail')).includes(text),
+      JSON.stringify(await failureWorker.getJob('job-process-fail')).includes(text),
       false,
     );
   }
@@ -552,7 +563,7 @@ test('RX enforces timeout, resource limits, cancellation, and redacted errors', 
   assert.equal(cancelSetup.worker.cancel('job-cancel'), true);
   const cancelError = await assertRejectsCode(running, 'cancelled');
   assert.equal(cancelError.message.includes(SECRET_MARKER), false);
-  const cancelledJob = cancelSetup.worker.getJob('job-cancel');
+  const cancelledJob = await cancelSetup.worker.getJob('job-cancel');
   assert.ok(cancelledJob !== undefined);
   assert.equal(cancelledJob.state, 'cancelled');
   assert.equal(cancelledJob.error_code, 'cancelled');
@@ -614,6 +625,7 @@ test('RX configuration rejects relative roots, relative binaries, invalid limits
         new RxWorker(config as RxWorkerConfig, {
           fs,
           runner,
+          jobStore: new TestOnlyWorkerJobStore(),
           clock: new ManualClock(4_000),
         }),
       (error: unknown) => {
@@ -625,4 +637,107 @@ test('RX configuration rejects relative roots, relative binaries, invalid limits
   }
   const clock: RxClock = new ManualClock(4_000);
   assert.equal(clock.nowMs(), 4_000);
+});
+
+test('RX worker requires a durable WorkerJobStore and rejects absent or volatile stores', () => {
+  const { fs, runner } = setup();
+  const invalidStores: unknown[] = [
+    undefined,
+    null,
+    {},
+    { durability: 'durable' },
+    {
+      durability: 'process-local',
+      create: async () => true,
+      get: async () => undefined,
+      update: async () => false,
+    },
+  ];
+  for (const jobStore of invalidStores) {
+    assert.throws(
+      () =>
+        new RxWorker(makeConfig(), {
+          fs,
+          runner,
+          jobStore: jobStore as never,
+          clock: new ManualClock(5_000),
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof RxWorkerError);
+        assert.equal(error.code, 'config_invalid');
+        return true;
+      },
+    );
+  }
+  assert.throws(
+    () =>
+      new RxWorker(makeConfig(), {
+        fs,
+        runner,
+        clock: new ManualClock(5_000),
+      } as never),
+    (error: unknown) => {
+      assert.ok(error instanceof RxWorkerError);
+      assert.equal(error.code, 'config_invalid');
+      return true;
+    },
+  );
+});
+
+test('RX job state survives restart and duplicate job ids are idempotent or conflict', async () => {
+  const store = new TestOnlyPersistentWorkerJobStore();
+  const first = setup({}, store);
+  const result = await first.worker.run(makeRequest(), { jobId: 'job-persist' });
+  assert.equal(result.state, 'succeeded');
+  assert.deepEqual(await first.worker.getJob('job-persist'), result);
+
+  const secondWorker = new RxWorker(makeConfig(), {
+    fs: first.fs,
+    runner: first.runner,
+    jobStore: store,
+    clock: new ManualClock(6_000),
+  });
+  const replayed = await secondWorker.run(makeRequest(), {
+    jobId: 'job-persist',
+  });
+  assert.deepEqual(replayed, result);
+  assert.deepEqual(await secondWorker.getJob('job-persist'), result);
+  assert.equal(first.runner.calls.length, 1);
+
+  await assertRejectsCode(
+    secondWorker.run(makeRequest({ operation: 'voice_isolation' }), {
+      jobId: 'job-persist',
+    }),
+    'job_conflict',
+  );
+  assert.equal(first.runner.calls.length, 1);
+  assert.deepEqual(await secondWorker.getJob('job-persist'), result);
+});
+
+test('concurrent duplicate RX submissions create one job and stale CAS updates fail', async () => {
+  const store = new TestOnlyPersistentWorkerJobStore();
+  const first = setup({}, store);
+  const secondWorker = new RxWorker(makeConfig(), {
+    fs: first.fs,
+    runner: first.runner,
+    jobStore: store,
+    clock: new ManualClock(7_000),
+  });
+  const [firstResult, secondResult] = await Promise.all([
+    first.worker.run(makeRequest(), { jobId: 'job-concurrent' }),
+    secondWorker.run(makeRequest(), { jobId: 'job-concurrent' }),
+  ]);
+  const states = new Set([firstResult.state, secondResult.state]);
+  assert.ok(states.has('succeeded'));
+  assert.equal(first.runner.calls.length, 1);
+  const stored = await store.get('job-concurrent');
+  assert.ok(stored !== undefined);
+  assert.equal(stored.record.state, 'succeeded');
+  const staleUpdate = await store.update(stored.record, 0);
+  assert.equal(staleUpdate, false);
+  const nextUpdate = await store.update(stored.record, stored.version);
+  assert.equal(nextUpdate, true);
+  const afterUpdate = await store.get('job-concurrent');
+  assert.ok(afterUpdate !== undefined);
+  assert.equal(afterUpdate.version, stored.version + 1);
 });

@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CallbackEnvelopeVerifier,
-  InMemoryReplayStore,
   validateCallbackBody,
   type CallbackBody,
 } from '../src/callback_envelope.js';
 import {
   ManualClock,
   MemorySecretProvider,
+  TestOnlyMemoryReplayStore,
   assertRejectsCode,
   callbackJson,
   sha256Text,
@@ -52,7 +52,7 @@ function makeVerifier(options: { secret?: string | null; maxBodyBytes?: number }
     {
       secrets,
       clock,
-      replayStore: new InMemoryReplayStore(),
+      replayStore: new TestOnlyMemoryReplayStore(),
     },
   );
   return { verifier, clock, secrets };

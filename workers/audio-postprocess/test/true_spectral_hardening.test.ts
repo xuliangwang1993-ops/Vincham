@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createProductionTrueSpectralClient,
-  InMemoryJobStateStore,
   TrueSpectralClient,
   TrueSpectralError,
   type HttpRequest,
@@ -11,12 +10,15 @@ import {
   type ProductionTrueSpectralDependencies,
   type TrueSpectralClientConfig,
 } from '../src/true_spectral_client.js';
-import { InMemoryReplayStore } from '../src/callback_envelope.js';
 import {
   ManualClock,
   MemorySecretProvider,
-  PersistentFakeJobStateStore,
-  PersistentFakeReplayStore,
+  TestOnlyMemoryJobStore,
+  TestOnlyMemoryReplayStore,
+  TestOnlyPersistentJobStore,
+  TestOnlyPersistentReplayStore,
+  TestOnlyVolatileJobStore,
+  TestOnlyVolatileReplayStore,
   assertRejectsCode,
   callbackJson,
   sha256Text,
@@ -146,8 +148,8 @@ test('API key secret name is required, validated, and prevents unauthenticated r
     transport,
     secrets,
     clock,
-    replayStore: new InMemoryReplayStore(),
-    jobStateStore: new InMemoryJobStateStore(),
+    replayStore: new TestOnlyMemoryReplayStore(),
+    jobStore: new TestOnlyMemoryJobStore(),
   };
   const invalidNames: unknown[] = [
     undefined,
@@ -193,10 +195,10 @@ test('API key secret name is required, validated, and prevents unauthenticated r
 });
 
 test('production factory accepts explicit durable stores and refuses volatile or unmarked stores', async () => {
-  const durableReplay = new PersistentFakeReplayStore();
-  const durableJob = new PersistentFakeJobStateStore();
-  const volatileReplay = new InMemoryReplayStore();
-  const volatileJob = new InMemoryJobStateStore();
+  const durableReplay = new TestOnlyPersistentReplayStore();
+  const durableJob = new TestOnlyPersistentJobStore();
+  const volatileReplay = new TestOnlyVolatileReplayStore();
+  const volatileJob = new TestOnlyVolatileJobStore();
   const transport = new FakeTransport(async () => jsonResponse(makeJob(), 201));
   const clock = new ManualClock(NOW);
   const secrets = makeSecrets();
@@ -207,7 +209,7 @@ test('production factory accepts explicit durable stores and refuses volatile or
     secrets,
     clock,
     replayStore: durableReplay,
-    jobStateStore: durableJob,
+    jobStore: durableJob,
   });
   const submitted = await production.submit(makeRequest());
   assert.equal(submitted.job_id, 'job-1');
@@ -229,35 +231,35 @@ test('production factory accepts explicit durable stores and refuses volatile or
       secrets,
       clock,
       replayStore: volatileReplay,
-      jobStateStore: durableJob,
+      jobStore: durableJob,
     },
     {
       transport,
       secrets,
       clock,
       replayStore: durableReplay,
-      jobStateStore: volatileJob,
+      jobStore: volatileJob,
     },
     {
       transport,
       secrets,
       clock,
       replayStore: volatileReplay,
-      jobStateStore: volatileJob,
+      jobStore: volatileJob,
     },
     {
       transport,
       secrets,
       clock,
       replayStore: unmarkedReplay,
-      jobStateStore: durableJob,
+      jobStore: durableJob,
     },
     {
       transport,
       secrets,
       clock,
       replayStore: durableReplay,
-      jobStateStore: unmarkedJob,
+      jobStore: unmarkedJob,
     },
     null,
   ];
@@ -273,8 +275,8 @@ test('production factory accepts explicit durable stores and refuses volatile or
 });
 
 test('restart durability preserves job state, verified output, and replay claims', async () => {
-  const replayStore = new PersistentFakeReplayStore();
-  const jobStateStore = new PersistentFakeJobStateStore();
+  const replayStore = new TestOnlyPersistentReplayStore();
+  const jobStore = new TestOnlyPersistentJobStore();
   const clock = new ManualClock(NOW);
   const secrets = makeSecrets();
   const config = baseConfig();
@@ -284,7 +286,7 @@ test('restart durability preserves job state, verified output, and replay claims
       secrets,
       clock,
       replayStore,
-      jobStateStore,
+      jobStore,
     });
 
   const firstTransport = new FakeTransport(async (request) => {
@@ -378,8 +380,8 @@ test('restart durability preserves job state, verified output, and replay claims
 });
 
 test('restart durability resumes a non-terminal job and stores later transitions', async () => {
-  const replayStore = new PersistentFakeReplayStore();
-  const jobStateStore = new PersistentFakeJobStateStore();
+  const replayStore = new TestOnlyPersistentReplayStore();
+  const jobStore = new TestOnlyPersistentJobStore();
   const clock = new ManualClock(NOW);
   const secrets = makeSecrets();
   const config = baseConfig();
@@ -389,7 +391,7 @@ test('restart durability resumes a non-terminal job and stores later transitions
       secrets,
       clock,
       replayStore,
-      jobStateStore,
+      jobStore,
     });
 
   const submitTransport = new FakeTransport(async (request) => {

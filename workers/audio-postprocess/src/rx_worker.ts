@@ -8,6 +8,12 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import type { FormatsPlugin } from 'ajv-formats';
+import type {
+  StoredWorkerJob,
+  WorkerJobStore,
+} from './worker_job_store.js';
+
+export type { StoredWorkerJob, WorkerJobStore } from './worker_job_store.js';
 
 export type RxOperation = 'denoise' | 'voice_isolation';
 
@@ -96,9 +102,13 @@ export interface RxClock {
   nowMs(): number;
 }
 
+export type StoredRxJob = StoredWorkerJob<RxJobRecord>;
+export type RxWorkerJobStore = WorkerJobStore<RxJobRecord>;
+
 export interface RxWorkerDependencies {
   readonly fs: RxFileSystem;
   readonly runner: RxProcessRunner;
+  readonly jobStore: RxWorkerJobStore;
   readonly clock?: RxClock;
 }
 
@@ -191,6 +201,14 @@ const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const OBJECT_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}(\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}){0,15}$/;
 const PLACEHOLDERS = new Set(['{input}', '{output}', '{preset}', '{strength}']);
 const HEX_64 = /^[0-9a-f]{64}$/;
+const RX_ERROR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+const RX_STATES = new Set<RxJobState>([
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -640,7 +658,7 @@ export class RxWorker {
   private readonly fileSystem: RxFileSystem;
   private readonly runner: RxProcessRunner;
   private readonly clock: RxClock;
-  private readonly jobs = new Map<string, RxJobRecord>();
+  private readonly jobStore: RxWorkerJobStore;
   private readonly active = new Map<string, AbortController>();
   private readonly waiters: Waiter[] = [];
   private runningCount = 0;
@@ -657,18 +675,28 @@ export class RxWorker {
       typeof dependencies.fs.readFileBounded !== 'function' ||
       typeof dependencies.runner !== 'object' ||
       dependencies.runner === null ||
-      typeof dependencies.runner.run !== 'function'
+      typeof dependencies.runner.run !== 'function' ||
+      typeof dependencies.jobStore !== 'object' ||
+      dependencies.jobStore === null ||
+      dependencies.jobStore.durability !== 'durable' ||
+      typeof dependencies.jobStore.create !== 'function' ||
+      typeof dependencies.jobStore.get !== 'function' ||
+      typeof dependencies.jobStore.update !== 'function'
     ) {
       throw new RxWorkerError('config_invalid');
     }
     this.fileSystem = dependencies.fs;
     this.runner = dependencies.runner;
+    this.jobStore = dependencies.jobStore;
     this.clock = dependencies.clock ?? { nowMs: () => Date.now() };
   }
 
-  getJob(jobId: string): RxJobRecord | undefined {
-    const job = this.jobs.get(jobId);
-    return job === undefined ? undefined : copyJob(job);
+  async getJob(jobId: string): Promise<RxJobRecord | undefined> {
+    if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) {
+      return undefined;
+    }
+    const stored = await this.readStoredJob(jobId);
+    return stored === undefined ? undefined : copyJob(stored.record);
   }
 
   cancel(jobId: string): boolean {
@@ -692,17 +720,19 @@ export class RxWorker {
     if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) {
       throw new RxWorkerError('schema_invalid');
     }
-    if (this.jobs.has(jobId)) {
-      throw new RxWorkerError('job_conflict');
-    }
     const template = this.config.commands[request.operation];
     this.validateParameterTemplate(template, request.parameters);
+
+    const existing = await this.readStoredJob(jobId);
+    if (existing !== undefined) {
+      return this.resolveDuplicateJob(existing.record, request);
+    }
 
     const nowMs = this.clock.nowMs();
     if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
       throw new RxWorkerError('internal_error');
     }
-    const job: RxJobRecord = {
+    const initialJob: RxJobRecord = {
       job_id: jobId,
       provider: 'rx-cli',
       operation: request.operation,
@@ -715,7 +745,51 @@ export class RxWorker {
       error_code: null,
       updated_at_ms: nowMs,
     };
-    this.jobs.set(jobId, job);
+    let created: boolean;
+    try {
+      created = await this.jobStore.create(copyJob(initialJob));
+    } catch {
+      throw new RxWorkerError('internal_error', true);
+    }
+    if (typeof created !== 'boolean') {
+      throw new RxWorkerError('internal_error', true);
+    }
+    if (!created) {
+      const raced = await this.readStoredJob(jobId);
+      if (raced === undefined) {
+        throw new RxWorkerError('internal_error', true);
+      }
+      return this.resolveDuplicateJob(raced.record, request);
+    }
+
+    let job = initialJob;
+    let jobVersion = 0;
+    const transition = async (
+      nextState: RxJobState,
+      progress: number,
+      metadata: RxOutputMetadata | null,
+      errorCode: string | null,
+    ): Promise<RxJobRecord> => {
+      const next = this.buildTransition(
+        job,
+        nextState,
+        progress,
+        metadata,
+        errorCode,
+      );
+      let updated: boolean;
+      try {
+        updated = await this.jobStore.update(copyJob(next), jobVersion);
+      } catch {
+        throw new RxWorkerError('internal_error', true);
+      }
+      if (updated !== true) {
+        throw new RxWorkerError('internal_error', true);
+      }
+      job = next;
+      jobVersion += 1;
+      return job;
+    };
 
     const controller = new AbortController();
     const externalSignal = options.signal;
@@ -740,7 +814,7 @@ export class RxWorker {
       if (controller.signal.aborted) {
         throw new RxWorkerError('cancelled');
       }
-      this.transition(job, 'running', 1, null, null);
+      await transition('running', 1, null, null);
 
       const inputPath = await this.resolveSafePath(
         request.input_object_key,
@@ -823,24 +897,22 @@ export class RxWorker {
         sha256: digest,
         size_bytes: outputBytes.byteLength,
       };
-      this.transition(job, 'succeeded', 100, metadata, null);
+      await transition('succeeded', 100, metadata, null);
       return copyJob(job);
     } catch (error) {
       const mapped =
         error instanceof RxWorkerError
           ? error
           : new RxWorkerError('internal_error');
-      if (job.state !== 'succeeded') {
-        if (mapped.code === 'cancelled' || controller.signal.aborted) {
-          this.transition(
-            job,
-            'cancelled',
-            job.progress,
-            null,
-            'cancelled',
-          );
-        } else {
-          this.transition(job, 'failed', job.progress, null, mapped.code);
+      if (job.state === 'queued' || job.state === 'running') {
+        try {
+          if (mapped.code === 'cancelled' || controller.signal.aborted) {
+            await transition('cancelled', job.progress, null, 'cancelled');
+          } else {
+            await transition('failed', job.progress, null, mapped.code);
+          }
+        } catch {
+          throw new RxWorkerError('internal_error', true);
         }
       }
       throw mapped;
@@ -853,6 +925,113 @@ export class RxWorker {
         this.releaseSlot();
       }
     }
+  }
+
+  private async readStoredJob(
+    jobId: string,
+  ): Promise<StoredWorkerJob<RxJobRecord> | undefined> {
+    let raw: unknown;
+    try {
+      raw = await this.jobStore.get(jobId);
+    } catch {
+      throw new RxWorkerError('internal_error', true);
+    }
+    if (raw === undefined) {
+      return undefined;
+    }
+    try {
+      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+        throw new Error('invalid stored job');
+      }
+      const stored = raw as StoredWorkerJob<RxJobRecord>;
+      if (!Number.isSafeInteger(stored.version) || stored.version < 0) {
+        throw new Error('invalid stored job');
+      }
+      const jobRaw: unknown = stored.record;
+      if (
+        typeof jobRaw !== 'object' ||
+        jobRaw === null ||
+        Array.isArray(jobRaw)
+      ) {
+        throw new Error('invalid stored job');
+      }
+      const job = jobRaw as RxJobRecord;
+      if (
+        typeof job.job_id !== 'string' ||
+        job.job_id !== jobId ||
+        !JOB_ID.test(job.job_id) ||
+        job.provider !== 'rx-cli' ||
+        (job.operation !== 'denoise' &&
+          job.operation !== 'voice_isolation') ||
+        typeof job.recording_id !== 'string' ||
+        !RECORDING_ID.test(job.recording_id) ||
+        typeof job.input_object_key !== 'string' ||
+        !isSafeObjectKey(job.input_object_key) ||
+        typeof job.output_object_key !== 'string' ||
+        !isSafeObjectKey(job.output_object_key) ||
+        !RX_STATES.has(job.state) ||
+        !Number.isSafeInteger(job.progress) ||
+        job.progress < 0 ||
+        job.progress > 100 ||
+        !Number.isSafeInteger(job.updated_at_ms) ||
+        job.updated_at_ms < 0 ||
+        (job.error_code !== null &&
+          (typeof job.error_code !== 'string' ||
+            !RX_ERROR_CODE.test(job.error_code)))
+      ) {
+        throw new Error('invalid stored job');
+      }
+      let outputMetadata: RxOutputMetadata | null = null;
+      if (job.output_metadata !== null) {
+        if (!isPlainRecord(job.output_metadata)) {
+          throw new Error('invalid stored job');
+        }
+        const metadata = job.output_metadata;
+        if (
+          metadata.recording_id !== job.recording_id ||
+          typeof metadata.output_object_key !== 'string' ||
+          metadata.output_object_key !== job.output_object_key ||
+          typeof metadata.sha256 !== 'string' ||
+          !HEX_64.test(metadata.sha256) ||
+          typeof metadata.size_bytes !== 'number' ||
+          !Number.isSafeInteger(metadata.size_bytes) ||
+          metadata.size_bytes <= 0
+        ) {
+          throw new Error('invalid stored job');
+        }
+        outputMetadata = {
+          recording_id: job.recording_id,
+          output_object_key: job.output_object_key,
+          sha256: metadata.sha256,
+          size_bytes: metadata.size_bytes,
+        };
+      }
+      return {
+        record: {
+          ...job,
+          output_metadata: outputMetadata,
+        },
+        version: stored.version,
+      };
+    } catch {
+      throw new RxWorkerError('internal_error', true);
+    }
+  }
+
+  private resolveDuplicateJob(
+    existing: RxJobRecord,
+    request: ValidatedRxRequest,
+  ): RxJobRecord {
+    if (
+      existing.provider !== 'rx-cli' ||
+      existing.operation !== request.operation ||
+      existing.recording_id !== request.recording_id ||
+      existing.input_object_key !== request.input_object_key ||
+      existing.output_object_key !== request.output_object_key
+    ) {
+      throw new RxWorkerError('job_conflict');
+    }
+    return copyJob(existing);
   }
 
   private validateParameterTemplate(
@@ -958,16 +1137,18 @@ export class RxWorker {
     return current;
   }
 
-  private transition(
+  private buildTransition(
     job: RxJobRecord,
     nextState: RxJobState,
     progress: number,
     metadata: RxOutputMetadata | null,
     errorCode: string | null,
-  ): void {
+  ): RxJobRecord {
     const allowed =
       (job.state === 'queued' &&
-        (nextState === 'running' || nextState === 'cancelled' || nextState === 'failed')) ||
+        (nextState === 'running' ||
+          nextState === 'cancelled' ||
+          nextState === 'failed')) ||
       (job.state === 'running' &&
         (nextState === 'succeeded' ||
           nextState === 'failed' ||
@@ -982,11 +1163,14 @@ export class RxWorker {
     if (!Number.isSafeInteger(nowMs) || nowMs < 0) {
       throw new RxWorkerError('internal_error');
     }
-    job.state = nextState;
-    job.progress = progress;
-    job.output_metadata = metadata === null ? null : { ...metadata };
-    job.error_code = errorCode;
-    job.updated_at_ms = Math.max(job.updated_at_ms, nowMs);
+    return {
+      ...job,
+      state: nextState,
+      progress,
+      output_metadata: metadata === null ? null : { ...metadata },
+      error_code: errorCode,
+      updated_at_ms: Math.max(job.updated_at_ms, nowMs),
+    };
   }
 
   private invokeRunner(

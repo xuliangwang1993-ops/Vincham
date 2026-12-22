@@ -3,20 +3,19 @@ import test from 'node:test';
 import {
   TrueSpectralClient,
   TrueSpectralError,
-  InMemoryJobStateStore,
   type HttpRequest,
   type HttpResponse,
   type HttpTransport,
-  type JobStateStore,
+  type WorkerJobStore,
+  type PersistedJobRecord,
   type TrueSpectralClientConfig,
 } from '../src/true_spectral_client.js';
-import {
-  InMemoryReplayStore,
-  type ReplayStore,
-} from '../src/callback_envelope.js';
+import type { ReplayStore } from '../src/callback_envelope.js';
 import {
   ManualClock,
   MemorySecretProvider,
+  TestOnlyMemoryJobStore,
+  TestOnlyMemoryReplayStore,
   assertRejectsCode,
   callbackJson,
   sha256Text,
@@ -100,7 +99,7 @@ function makeClient(
     clock?: ManualClock;
     secrets?: MemorySecretProvider;
     replayStore?: ReplayStore;
-    jobStateStore?: JobStateStore;
+    jobStore?: WorkerJobStore<PersistedJobRecord>;
     baseUrl?: string;
   } = {},
 ): {
@@ -128,8 +127,8 @@ function makeClient(
     transport,
     secrets,
     clock,
-    replayStore: options.replayStore ?? new InMemoryReplayStore(),
-    jobStateStore: options.jobStateStore ?? new InMemoryJobStateStore(),
+    replayStore: options.replayStore ?? new TestOnlyMemoryReplayStore(),
+    jobStore: options.jobStore ?? new TestOnlyMemoryJobStore(),
   });
   return { client, transport, secrets, clock };
 }
@@ -282,8 +281,8 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
           transport,
           secrets: new MemorySecretProvider(),
           clock: new ManualClock(NOW),
-          replayStore: new InMemoryReplayStore(),
-          jobStateStore: new InMemoryJobStateStore(),
+          replayStore: new TestOnlyMemoryReplayStore(),
+          jobStore: new TestOnlyMemoryJobStore(),
         }),
       (error: unknown) => {
         assert.ok(error instanceof TrueSpectralError);
@@ -307,7 +306,7 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
           transport,
           secrets: new MemorySecretProvider(),
           clock: new ManualClock(NOW),
-          jobStateStore: new InMemoryJobStateStore(),
+          jobStore: new TestOnlyMemoryJobStore(),
         } as never,
       ),
     (error: unknown) => {
@@ -331,7 +330,7 @@ test('True Spectral validates locked schema, parameters, and configuration', asy
           transport,
           secrets: new MemorySecretProvider(),
           clock: new ManualClock(NOW),
-          replayStore: new InMemoryReplayStore(),
+          replayStore: new TestOnlyMemoryReplayStore(),
         } as never,
       ),
     (error: unknown) => {
