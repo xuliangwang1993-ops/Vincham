@@ -231,6 +231,5 @@ fn synthetic_render_capture_smoke_reports_non_authentication_stats() -> Result<(
     let stats = processor.stats()?;
     assert_eq!(stats.render_frames, 1);
     assert_eq!(stats.capture_frames, 1);
-    println!("aec3 synthetic smoke stats (not authentication): {stats:?}");
     Ok(())
 }

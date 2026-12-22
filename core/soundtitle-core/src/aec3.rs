@@ -66,16 +66,18 @@ impl Aec3Processor {
         })
     }
 
-    /// Feeds one render reference frame into AEC3's render history without modifying it.
+    /// Feeds one render reference frame into AEC3 through the documented playback reference
+    /// path.
     ///
-    /// Uses `analyze_render_frame` because SoundTitle only supplies the playback reference to
-    /// AEC3 and must not alter the render stream itself.
+    /// Uses `process_render_frame` on a private zeroizing copy; the processed render output is
+    /// discarded because SoundTitle only supplies AEC3's reference history and never replaces the
+    /// caller's playback audio.
     pub fn process_render_reference(&self, render: &[f32]) -> Result<(), SoundTitleError> {
-        let frame = validate_and_copy(render)?;
+        let mut frame = validate_and_copy(render)?;
         let mut state = self.lock_state()?;
         state
             .processor
-            .analyze_render_frame(std::iter::once(frame.as_slice()))
+            .process_render_frame(std::iter::once(frame.as_mut_slice()))
             .map_err(|_| processing_failed())?;
         state.render_frames = state.render_frames.saturating_add(1);
         Ok(())
