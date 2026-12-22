@@ -7,8 +7,7 @@ use crate::crypto::AesGcmCryptoVault;
 use crate::echo_gate::{EchoGateFrame, EchoGateResult};
 use crate::error::{SoundTitleError, SoundTitleErrorCode};
 use crate::gate::{
-    AgentGate, GateChallenge, GateChallengeRequest, GateDecision, GateVerificationRequest,
-    SoundTitleGate,
+    GateChallenge, GateChallengeRequest, GateDecision, GateVerificationRequest, SoundTitleGate,
 };
 use crate::key_state::{EnrollmentRound, KeyStateMachine, KeyStatus};
 use crate::post_process::{PostProcessJob, PostProcessRequest};
@@ -39,6 +38,22 @@ fn invalid_input() -> SoundTitleError {
     }
 }
 
+fn already_initialized() -> SoundTitleError {
+    SoundTitleError {
+        code: SoundTitleErrorCode::InvalidInput,
+        message: "SoundTitle core is already initialized".to_owned(),
+        retryable: false,
+    }
+}
+
+fn ffi_untrusted() -> SoundTitleError {
+    SoundTitleError {
+        code: SoundTitleErrorCode::PermissionDenied,
+        message: "ffi requires trusted capture and secure storage".to_owned(),
+        retryable: false,
+    }
+}
+
 fn with_core<T>(
     operation: impl FnOnce(&mut SoundTitleGate) -> Result<T, SoundTitleError>,
 ) -> Result<T, SoundTitleError> {
@@ -48,9 +63,22 @@ fn with_core<T>(
     operation(&mut state.gate)
 }
 
+fn reject_ffi_operation<T>(event_type: &str) -> Result<T, SoundTitleError> {
+    with_core(|gate| {
+        gate.record_ffi_rejection(event_type)?;
+        Err(ffi_untrusted())
+    })
+}
+
 pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), SoundTitleError> {
     if storage_path.trim().is_empty() || device_id.trim().is_empty() {
         return Err(invalid_input());
+    }
+
+    let slot = CORE_STATE.get_or_init(|| Mutex::new(None));
+    let mut guard = slot.lock().map_err(|_| core_unavailable())?;
+    if guard.is_some() {
+        return Err(already_initialized());
     }
 
     let mut vault_key = crate::gate::generate_secret_key()?;
@@ -62,10 +90,7 @@ pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), So
     let _ = key_state.activate_day_one()?;
     let mut gate = SoundTitleGate::ephemeral(vault, key_state)?;
     gate.configure_enrollment_context(VOICEPRINT_KEY_ID, &device_id)?;
-    gate.set_audio_session_id(&device_id)?;
 
-    let slot = CORE_STATE.get_or_init(|| Mutex::new(None));
-    let mut guard = slot.lock().map_err(|_| core_unavailable())?;
     *guard = Some(CoreState {
         gate,
         _storage_path: storage_path,
@@ -78,20 +103,22 @@ pub fn get_key_status() -> Result<KeyStatus, SoundTitleError> {
 }
 
 pub fn start_enrollment(phrase_id: String) -> Result<EnrollmentRound, SoundTitleError> {
-    with_core(|gate| gate.start_enrollment(&phrase_id))
+    let _ = phrase_id;
+    reject_ffi_operation("enrollment.start")
 }
 
 pub fn submit_enrollment_round(
     round: EnrollmentRound,
     mut vector_b64: String,
 ) -> Result<KeyStatus, SoundTitleError> {
-    let result = with_core(|gate| gate.submit_enrollment_round_with_vector(&round, &vector_b64));
+    let _ = round;
+    let result = reject_ffi_operation("enrollment.round");
     vector_b64.zeroize();
     result
 }
 
 pub fn update_semantic_password(mut password: String) -> Result<(), SoundTitleError> {
-    let result = with_core(|gate| gate.update_semantic_password(&password));
+    let result = reject_ffi_operation("enrollment.password");
     password.zeroize();
     result
 }
@@ -99,11 +126,23 @@ pub fn update_semantic_password(mut password: String) -> Result<(), SoundTitleEr
 pub fn issue_gate_challenge(
     request: GateChallengeRequest,
 ) -> Result<GateChallenge, SoundTitleError> {
-    with_core(|gate| gate.issue_challenge(request))
+    let _ = request;
+    reject_ffi_operation("gate.challenge")
 }
 
 pub fn verify_gate(request: GateVerificationRequest) -> Result<GateDecision, SoundTitleError> {
-    with_core(|gate| gate.verify_and_issue(request))
+    let GateVerificationRequest {
+        protocol_version,
+        challenge_id,
+        mut semantic_password,
+        mut voiceprint_vector_b64,
+        audio_session_id,
+    } = request;
+    let _ = (protocol_version, challenge_id, audio_session_id);
+    let result = reject_ffi_operation("gate.verify");
+    semantic_password.zeroize();
+    voiceprint_vector_b64.zeroize();
+    result
 }
 
 pub fn classify_echo_frame(frame: EchoGateFrame) -> Result<EchoGateResult, SoundTitleError> {

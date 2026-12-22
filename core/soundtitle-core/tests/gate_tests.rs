@@ -140,6 +140,16 @@ fn token_from(decision: &GateDecision) -> Result<GateToken, SoundTitleError> {
     }
 }
 
+fn upgrade_to_green(gate: &mut SoundTitleGate) -> Result<(), SoundTitleError> {
+    let template = gate.start_enrollment(ENROLL_PHRASE)?;
+    let vector = vector_b64();
+    for round_number in 1..=5 {
+        let round = valid_round(&template, round_number);
+        let _ = gate.submit_enrollment_round_with_vector(&round, &vector)?;
+    }
+    Ok(())
+}
+
 fn push_canonical_field(bytes: &mut Vec<u8>, value: &[u8]) {
     bytes.extend_from_slice(&(value.len() as u64).to_be_bytes());
     bytes.extend_from_slice(value);
@@ -547,6 +557,12 @@ fn revoked_token_is_rejected_and_audit_chain_is_valid() -> Result<(), SoundTitle
     assert!(!gate.verify_token(&token)?);
     assert_eq!(last_event(&gate).outcome, "revoked");
 
+    let event_count = gate.audit_events().len();
+    assert!(!gate.consume_token_for(&token, "agent-revoke", "denoise")?);
+    assert_eq!(gate.audit_events().len(), event_count + 1);
+    assert_last_rejection(&gate, "token_revoked", "agent-revoke");
+    assert!(!gate.verify_token(&token)?);
+
     match gate.revoke_token("   ") {
         Err(error) => assert_eq!(error.code, SoundTitleErrorCode::InvalidInput),
         Ok(_) => return Err(test_failure()),
@@ -612,44 +628,229 @@ fn invalid_requests_and_inactive_keys_are_rejected_with_stable_codes() -> Result
 }
 
 #[test]
-fn ffi_initialization_wires_crypto_key_state_gate_and_audit() -> Result<(), SoundTitleError> {
+fn non_denoise_operations_and_underreported_risk_force_green() -> Result<(), SoundTitleError> {
+    let (mut gate, _clock) = setup(CLOCK_START)?;
+
+    for (index, operation) in ["voice_isolation", "spectral_rescue", "custom"]
+        .iter()
+        .enumerate()
+    {
+        let event_count = gate.audit_events().len();
+        let nonce = format!("request-nonce-underreport-{index:04}");
+        match gate.issue_challenge(request("agent-risk", operation, 0, &nonce, CLOCK_START)) {
+            Err(error) => assert_eq!(error.code, SoundTitleErrorCode::RedKeyRestricted),
+            Ok(_) => return Err(test_failure()),
+        }
+        assert_eq!(gate.audit_events().len(), event_count + 1);
+        assert_last_rejection(&gate, "red_key_restricted", "agent-risk");
+    }
+
+    let event_count = gate.audit_events().len();
+    match gate.issue_challenge(request(
+        "agent-risk",
+        "denoise",
+        7,
+        "request-nonce-denoise-high-0001",
+        CLOCK_START,
+    )) {
+        Err(error) => assert_eq!(error.code, SoundTitleErrorCode::RedKeyRestricted),
+        Ok(_) => return Err(test_failure()),
+    }
+    assert_eq!(gate.audit_events().len(), event_count + 1);
+    assert_last_rejection(&gate, "red_key_restricted", "agent-risk");
+    assert!(gate.audit_is_valid()?);
+
+    upgrade_to_green(&mut gate)?;
+    for (index, operation) in ["voice_isolation", "spectral_rescue", "custom"]
+        .iter()
+        .enumerate()
+    {
+        let nonce = format!("request-nonce-green-{index:04}");
+        let challenge =
+            gate.issue_challenge(request("agent-risk", operation, 0, &nonce, CLOCK_START))?;
+        assert_eq!(challenge.required_key, KeyColor::Green);
+    }
+    let high_denoise = gate.issue_challenge(request(
+        "agent-risk",
+        "denoise",
+        7,
+        "request-nonce-green-denoise-high-0001",
+        CLOCK_START,
+    ))?;
+    assert_eq!(high_denoise.required_key, KeyColor::Green);
+    let low_denoise = gate.issue_challenge(request(
+        "agent-risk",
+        "denoise",
+        6,
+        "request-nonce-green-denoise-low-0001",
+        CLOCK_START,
+    ))?;
+    assert_eq!(low_denoise.required_key, KeyColor::Red);
+    assert!(gate.audit_is_valid()?);
+    Ok(())
+}
+
+#[test]
+fn consume_token_for_is_single_use_bound_and_audited() -> Result<(), SoundTitleError> {
+    let (mut gate, _clock) = setup(CLOCK_START)?;
+    let challenge = gate.issue_challenge(request(
+        "agent-consume",
+        "denoise",
+        3,
+        "request-nonce-consume-0001",
+        CLOCK_START,
+    ))?;
+    let decision = gate.verify_and_issue(verification(
+        &challenge.challenge_id,
+        PASSWORD,
+        &vector_b64(),
+        SESSION_ID,
+    ))?;
+    let token = token_from(&decision)?;
+
+    assert!(!gate.consume_token_for(&token, "other-agent", "denoise")?);
+    assert_last_rejection(&gate, "token_binding_mismatch", "other-agent");
+    assert!(gate.verify_token(&token)?);
+
+    assert!(!gate.consume_token_for(&token, "agent-consume", "voice_isolation")?);
+    assert_last_rejection(&gate, "token_binding_mismatch", "agent-consume");
+    assert!(gate.verify_token(&token)?);
+
+    assert!(gate.consume_token_for(&token, "agent-consume", "denoise")?);
+    let consumed_event = last_event(&gate);
+    assert_eq!(consumed_event.event_type, "gate.token");
+    assert_eq!(consumed_event.actor, "agent-consume");
+    assert_eq!(consumed_event.outcome, "consumed");
+    assert_eq!(consumed_event.payload_sha256, sha256_hex(b"token_consumed"));
+    assert!(!gate.verify_token(&token)?);
+    assert!(!gate.verify_token_for(&token, "agent-consume", "denoise")?);
+
+    let event_count = gate.audit_events().len();
+    assert!(!gate.consume_token_for(&token, "agent-consume", "denoise")?);
+    assert_eq!(gate.audit_events().len(), event_count + 1);
+    assert_last_rejection(&gate, "token_consumed", "agent-consume");
+    assert!(gate.audit_is_valid()?);
+    Ok(())
+}
+
+#[test]
+fn suspended_or_revoked_key_invalidates_issued_tokens() -> Result<(), SoundTitleError> {
+    let (mut gate, _clock) = setup(CLOCK_START)?;
+    let challenge = gate.issue_challenge(request(
+        "agent-key-state",
+        "denoise",
+        3,
+        "request-nonce-key-state-0001",
+        CLOCK_START,
+    ))?;
+    let decision = gate.verify_and_issue(verification(
+        &challenge.challenge_id,
+        PASSWORD,
+        &vector_b64(),
+        SESSION_ID,
+    ))?;
+    let token = token_from(&decision)?;
+    assert!(gate.verify_token(&token)?);
+
+    let _ = gate.suspend_key()?;
+    assert!(!gate.verify_token(&token)?);
+    assert!(!gate.verify_token_for(&token, "agent-key-state", "denoise")?);
+    assert!(!gate.consume_token_for(&token, "agent-key-state", "denoise")?);
+    assert_last_rejection(&gate, "key_suspended", "agent-key-state");
+
+    let _ = gate.revoke_key()?;
+    assert!(!gate.verify_token(&token)?);
+    assert!(!gate.consume_token_for(&token, "agent-key-state", "denoise")?);
+    assert_last_rejection(&gate, "key_revoked", "agent-key-state");
+    assert!(gate.audit_is_valid()?);
+    Ok(())
+}
+
+#[test]
+fn ffi_rejects_untrusted_enrollment_authorization_and_password_without_state_change(
+) -> Result<(), SoundTitleError> {
     ffi::core_initialize("memory://soundtitle-test".to_owned(), SESSION_ID.to_owned())?;
     let initial = ffi::get_key_status()?;
     assert_eq!(initial.state, KeyState::RedDayOne);
     assert_eq!(initial.color, KeyColor::Red);
+    assert_eq!(initial.enrollment_round, 0);
     assert!(initial.can_gate_agent);
+    assert!(!initial.can_passive_enroll);
 
-    ffi::update_semantic_password(PASSWORD.to_owned())?;
-    let template = ffi::start_enrollment(ENROLL_PHRASE.to_owned())?;
-    let vector = vector_b64();
-    for round_number in 1..=5 {
-        let round = valid_round(&template, round_number);
-        let status = ffi::submit_enrollment_round(round, vector.clone())?;
-        assert_eq!(status.enrollment_round, round_number);
+    match ffi::core_initialize(
+        "memory://soundtitle-other".to_owned(),
+        "other-device-id".to_owned(),
+    ) {
+        Err(error) => assert_eq!(error.code, SoundTitleErrorCode::InvalidInput),
+        Ok(_) => return Err(test_failure()),
+    }
+    let after_duplicate = ffi::get_key_status()?;
+    assert_eq!(after_duplicate.state, KeyState::RedDayOne);
+    assert_eq!(after_duplicate.color, KeyColor::Red);
+    assert_eq!(after_duplicate.enrollment_round, 0);
+
+    let untrusted_password = "ffi-secret-password-5571";
+    match ffi::update_semantic_password(untrusted_password.to_owned()) {
+        Err(error) => {
+            assert_eq!(error.code, SoundTitleErrorCode::PermissionDenied);
+            assert!(!format!("{:?}", error).contains(untrusted_password));
+        }
+        Ok(_) => return Err(test_failure()),
     }
 
-    let upgraded = ffi::get_key_status()?;
-    assert_eq!(upgraded.state, KeyState::GreenActive);
-    assert_eq!(upgraded.color, KeyColor::Green);
-    assert!(upgraded.can_passive_enroll);
+    match ffi::start_enrollment(ENROLL_PHRASE.to_owned()) {
+        Err(error) => assert_eq!(error.code, SoundTitleErrorCode::PermissionDenied),
+        Ok(_) => return Err(test_failure()),
+    }
 
-    let challenge = ffi::issue_gate_challenge(request(
+    let claimed_round = EnrollmentRound {
+        round: 1,
+        phrase_id: ENROLL_PHRASE.to_owned(),
+        semantic_verified: true,
+        voice_verified: true,
+        echo_clean: true,
+        completed_at_ms: CLOCK_START,
+    };
+    let vector = vector_b64();
+    match ffi::submit_enrollment_round(claimed_round, vector.clone()) {
+        Err(error) => {
+            assert_eq!(error.code, SoundTitleErrorCode::PermissionDenied);
+            assert!(!format!("{:?}", error).contains(&vector));
+        }
+        Ok(_) => return Err(test_failure()),
+    }
+
+    match ffi::issue_gate_challenge(request(
         "agent-ffi",
-        "spectral_rescue",
-        8,
+        "denoise",
+        3,
         "request-nonce-ffi-0001",
         CLOCK_START,
-    ))?;
-    assert_eq!(challenge.required_key, KeyColor::Green);
-    let decision = ffi::verify_gate(verification(
-        &challenge.challenge_id,
+    )) {
+        Err(error) => assert_eq!(error.code, SoundTitleErrorCode::PermissionDenied),
+        Ok(_) => return Err(test_failure()),
+    }
+
+    match ffi::verify_gate(verification(
+        "challenge-ffi-0001",
         PASSWORD,
         &vector,
         SESSION_ID,
-    ))?;
-    assert!(decision.allowed);
-    assert_eq!(decision.reason_code, "allowed");
-    assert!(decision.token.is_some());
+    )) {
+        Err(error) => {
+            assert_eq!(error.code, SoundTitleErrorCode::PermissionDenied);
+            assert!(!format!("{:?}", error).contains(PASSWORD));
+            assert!(!format!("{:?}", error).contains(&vector));
+        }
+        Ok(_) => return Err(test_failure()),
+    }
+
+    let final_status = ffi::get_key_status()?;
+    assert_eq!(final_status.state, KeyState::RedDayOne);
+    assert_eq!(final_status.color, KeyColor::Red);
+    assert_eq!(final_status.enrollment_round, 0);
+    assert!(final_status.can_gate_agent);
+    assert!(!final_status.can_passive_enroll);
     assert!(ffi::verify_audit_chain()?);
     Ok(())
 }

@@ -40,8 +40,12 @@ const REASON_SEMANTIC_PASSWORD_REJECTED: &str = "semantic_password_rejected";
 const REASON_VOICEPRINT_REJECTED: &str = "voiceprint_rejected";
 const REASON_ECHO_CONTAMINATION: &str = "echo_contamination";
 const REASON_INVALID_TOKEN: &str = "invalid_token";
+const REASON_TOKEN_CONSUMED: &str = "token_consumed";
+const REASON_TOKEN_REVOKED: &str = "token_revoked";
+const REASON_TOKEN_BINDING_MISMATCH: &str = "token_binding_mismatch";
 const REASON_INVALID_ENROLLMENT: &str = "invalid_enrollment";
 const REASON_CRYPTO_FAILURE: &str = "crypto_failure";
+const REASON_FFI_UNTRUSTED: &str = "ffi_untrusted_path";
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -187,6 +191,7 @@ pub struct SoundTitleGate {
     enrollment_aad: Option<Vec<u8>>,
     challenges: HashMap<String, ChallengeRecord>,
     revoked_tokens: HashSet<String>,
+    consumed_tokens: HashSet<String>,
     token_key: Zeroizing<[u8; 32]>,
     clock: Arc<dyn GateClock>,
 }
@@ -217,6 +222,7 @@ impl SoundTitleGate {
             enrollment_aad: None,
             challenges: HashMap::new(),
             revoked_tokens: HashSet::new(),
+            consumed_tokens: HashSet::new(),
             token_key: Zeroizing::new(token_key),
             clock,
         }
@@ -426,7 +432,19 @@ impl SoundTitleGate {
         }
     }
 
+    pub(crate) fn record_ffi_rejection(&mut self, event_type: &str) -> Result<(), SoundTitleError> {
+        let _ = self.record_rejection(event_type, "ffi", REASON_FFI_UNTRUSTED)?;
+        Ok(())
+    }
+
     pub fn verify_token(&self, token: &GateToken) -> Result<bool, SoundTitleError> {
+        let status = self.key_state.status();
+        if !status.can_gate_agent {
+            return Ok(false);
+        }
+        if token.operation != "denoise" && !self.key_state.is_green_active() {
+            return Ok(false);
+        }
         if token.protocol_version != PROTOCOL_VERSION
             || token.mac_algorithm != HMAC_ALGORITHM
             || token.challenge_id.trim().is_empty()
@@ -444,7 +462,8 @@ impl SoundTitleGate {
         if now < token.issued_at_ms || now >= token.expires_at_ms {
             return Ok(false);
         }
-        if self.revoked_tokens.contains(&token.token) {
+        if self.revoked_tokens.contains(&token.token) || self.consumed_tokens.contains(&token.token)
+        {
             return Ok(false);
         }
         let expected = self.compute_token_mac(token)?;
@@ -464,6 +483,67 @@ impl SoundTitleGate {
         let actor_matches = bool::from(token.agent_id.as_bytes().ct_eq(agent_id.as_bytes()));
         let operation_matches = bool::from(token.operation.as_bytes().ct_eq(operation.as_bytes()));
         Ok(actor_matches && operation_matches)
+    }
+
+    pub fn consume_token_for(
+        &mut self,
+        token: &GateToken,
+        agent_id: &str,
+        operation: &str,
+    ) -> Result<bool, SoundTitleError> {
+        let actor = if agent_id.trim().is_empty() {
+            "unknown"
+        } else {
+            agent_id
+        };
+        if let Some(reason_code) =
+            self.token_consumption_rejection_reason(token, agent_id, operation)?
+        {
+            let _ = self.record_rejection("gate.token", actor, reason_code)?;
+            return Ok(false);
+        }
+        self.consumed_tokens.insert(token.token.clone());
+        let _ = self
+            .audit
+            .append("gate.token", actor, "consumed", b"token_consumed")?;
+        Ok(true)
+    }
+
+    fn token_consumption_rejection_reason(
+        &self,
+        token: &GateToken,
+        agent_id: &str,
+        operation: &str,
+    ) -> Result<Option<&'static str>, SoundTitleError> {
+        let status = self.key_state.status();
+        if !status.can_gate_agent {
+            let reason = match status.state {
+                KeyState::Unregistered => REASON_KEY_NOT_READY,
+                KeyState::RedDayOne => REASON_RED_KEY_RESTRICTED,
+                KeyState::GreenActive => REASON_ALLOWED,
+                KeyState::Suspended => REASON_KEY_SUSPENDED,
+                KeyState::Revoked => REASON_KEY_REVOKED,
+            };
+            return Ok(Some(reason));
+        }
+        let actor_matches = bool::from(token.agent_id.as_bytes().ct_eq(agent_id.as_bytes()));
+        let operation_matches = bool::from(token.operation.as_bytes().ct_eq(operation.as_bytes()));
+        if !actor_matches || !operation_matches {
+            return Ok(Some(REASON_TOKEN_BINDING_MISMATCH));
+        }
+        if self.consumed_tokens.contains(&token.token) {
+            return Ok(Some(REASON_TOKEN_CONSUMED));
+        }
+        if self.revoked_tokens.contains(&token.token) {
+            return Ok(Some(REASON_TOKEN_REVOKED));
+        }
+        if token.operation != "denoise" && !self.key_state.is_green_active() {
+            return Ok(Some(REASON_RED_KEY_RESTRICTED));
+        }
+        if !self.verify_token(token)? {
+            return Ok(Some(REASON_INVALID_TOKEN));
+        }
+        Ok(None)
     }
 
     pub fn audit_events(&self) -> &[AuditEvent] {
@@ -556,11 +636,12 @@ impl AgentGate for SoundTitleGate {
             return Err(key_state_error(status.state));
         }
 
-        let required_key = if request.risk_level >= HIGH_RISK_THRESHOLD {
-            KeyColor::Green
-        } else {
-            KeyColor::Red
-        };
+        let required_key =
+            if request.operation == "denoise" && request.risk_level < HIGH_RISK_THRESHOLD {
+                KeyColor::Red
+            } else {
+                KeyColor::Green
+            };
         if required_key == KeyColor::Green && !self.key_state.is_green_active() {
             let _ = self.record_rejection(
                 "gate.challenge",
@@ -916,5 +997,29 @@ mod tests {
         assert_eq!(clock.now_ms(), 7);
         assert!(SystemClock.now_ms() >= 0);
         assert_eq!(FixedClock.now_ms(), 42);
+    }
+
+    #[test]
+    fn ffi_rejection_is_audited_with_stable_reason() -> Result<(), SoundTitleError> {
+        use crate::crypto::AesGcmCryptoVault;
+        use sha2::Digest;
+
+        let vault = AesGcmCryptoVault::in_memory("ffi-test-key", [0x33; 32]);
+        let mut key_state = KeyStateMachine::new();
+        let _ = key_state.activate_day_one()?;
+        let mut gate = SoundTitleGate::ephemeral(Arc::new(vault), key_state)?;
+
+        gate.record_ffi_rejection("enrollment.round")?;
+
+        let events = gate.audit_events();
+        assert_eq!(events.len(), 1);
+        let event = &events[0];
+        assert_eq!(event.event_type, "enrollment.round");
+        assert_eq!(event.actor, "ffi");
+        assert_eq!(event.outcome, "rejected");
+        let expected_hash = hex_encode(Sha256::digest(REASON_FFI_UNTRUSTED.as_bytes()).as_slice());
+        assert_eq!(event.payload_sha256, expected_hash);
+        assert!(gate.audit_is_valid()?);
+        Ok(())
     }
 }
