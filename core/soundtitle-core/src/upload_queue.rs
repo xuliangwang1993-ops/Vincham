@@ -253,10 +253,13 @@ pub struct SystemClock;
 
 impl QueueClock for SystemClock {
     fn now_ms(&self) -> i64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
-            .unwrap_or(0)
+        match SystemTime::now().duration_since(UNIX_EPOCH) {
+            Ok(duration) => match i64::try_from(duration.as_millis()) {
+                Ok(millis) => millis,
+                Err(_) => i64::MAX,
+            },
+            Err(_) => 0,
+        }
     }
 }
 
@@ -531,7 +534,10 @@ impl SqliteUploadQueue {
         };
 
         let remaining = job.total_bytes.saturating_sub(start_offset);
-        let requested = u64::try_from(max_chunk_bytes).unwrap_or(u64::MAX);
+        let requested = match u64::try_from(max_chunk_bytes) {
+            Ok(value) => value,
+            Err(_) => u64::MAX,
+        };
         let chunk_len = remaining.min(requested).min(MAX_CHUNK_BYTES as u64);
         let chunk_len = usize::try_from(chunk_len)
             .map_err(|_| invalid_input("upload chunk size out of range"))?;
@@ -595,7 +601,10 @@ impl SqliteUploadQueue {
             (None, UploadStatus::Failed)
         } else {
             let delay = self.policy.delay_for_attempt(next_attempt);
-            let delay_i64 = i64::try_from(delay).unwrap_or(i64::MAX);
+            let delay_i64 = match i64::try_from(delay) {
+                Ok(value) => value,
+                Err(_) => i64::MAX,
+            };
             (Some(now.saturating_add(delay_i64)), UploadStatus::Failed)
         };
 
@@ -726,7 +735,11 @@ impl SqliteUploadQueue {
             if deleted != 1 {
                 return Err(queue_failure("upload job state changed"));
             }
-            purged = purged.saturating_add(u64::try_from(deleted).unwrap_or(u64::MAX));
+            let deleted_u64 = match u64::try_from(deleted) {
+                Ok(value) => value,
+                Err(_) => return Err(queue_failure("upload queue data invalid")),
+            };
+            purged = purged.saturating_add(deleted_u64);
         }
         tx.commit().map_err(map_db_error)?;
         Ok(purged)
@@ -1000,8 +1013,12 @@ fn hash_local_file(local_path: &str) -> Result<(String, u64), SoundTitleError> {
             break;
         }
         hasher.update(&buffer[..read]);
+        let read_u64 = match u64::try_from(read) {
+            Ok(value) => value,
+            Err(_) => return Err(storage_failure("upload source unavailable")),
+        };
         total = total
-            .checked_add(u64::try_from(read).unwrap_or(0))
+            .checked_add(read_u64)
             .ok_or_else(|| storage_failure("upload source unavailable"))?;
     }
     let digest = hasher.finalize();

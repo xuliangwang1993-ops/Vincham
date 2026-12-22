@@ -35,10 +35,10 @@ fn adapter_error() -> SoundTitleError {
 
 fn unique_dir(label: &str) -> Result<PathBuf, SoundTitleError> {
     let counter = DIR_COUNTER.fetch_add(1, Ordering::SeqCst);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
+    let nanos = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        Ok(duration) => duration.as_nanos(),
+        Err(_) => 0,
+    };
     let path = std::env::temp_dir().join(format!(
         "soundtitle-t4a-{label}-{}-{counter}-{nanos}",
         std::process::id()
@@ -99,7 +99,7 @@ fn make_job(
         local_path: path.to_string_lossy().into_owned(),
         metadata: metadata_for(content),
         offset_bytes: 0,
-        total_bytes: u64::try_from(content.len()).unwrap_or(u64::MAX),
+        total_bytes: content.len() as u64,
         attempt: 0,
     }
 }
