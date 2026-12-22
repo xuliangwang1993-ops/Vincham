@@ -340,6 +340,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "base64",
+ "hmac",
  "rand",
  "scrypt",
  "serde",
