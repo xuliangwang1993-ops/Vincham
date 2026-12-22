@@ -34,13 +34,15 @@ struct Aec3State {
     processor: Processor,
     render_frames: u64,
     capture_frames: u64,
-    render_pending_capture: bool,
 }
 
 /// Serialized wrapper around the WebRTC AEC3 [`Processor`].
 ///
-/// The wrapper accepts exactly 480 mono `f32` samples (48 kHz, 10 ms). Each capture frame must be
-/// preceded by a render reference frame, and all processor access is serialized by a mutex.
+/// The wrapper accepts exactly 480 mono `f32` samples (48 kHz, 10 ms). Render reference frames
+/// update AEC3's render history whenever playback audio is available (callers may feed zero
+/// frames for playback silence). Capture frames are always processed as valid 10 ms frames; they
+/// are not gated on a fresh render frame so continuous audio and the acoustic tail keep flowing.
+/// All processor access is serialized by a mutex.
 pub struct Aec3Processor {
     state: Mutex<Aec3State>,
 }
@@ -60,12 +62,14 @@ impl Aec3Processor {
                 processor,
                 render_frames: 0,
                 capture_frames: 0,
-                render_pending_capture: false,
             }),
         })
     }
 
-    /// Analyzes one render reference frame without modifying it.
+    /// Feeds one render reference frame into AEC3's render history without modifying it.
+    ///
+    /// Uses `analyze_render_frame` because SoundTitle only supplies the playback reference to
+    /// AEC3 and must not alter the render stream itself.
     pub fn process_render_reference(&self, render: &[f32]) -> Result<(), SoundTitleError> {
         let frame = validate_and_copy(render)?;
         let mut state = self.lock_state()?;
@@ -74,31 +78,25 @@ impl Aec3Processor {
             .analyze_render_frame(std::iter::once(frame.as_slice()))
             .map_err(|_| processing_failed())?;
         state.render_frames = state.render_frames.saturating_add(1);
-        state.render_pending_capture = true;
         Ok(())
     }
 
-    /// Processes one capture frame after a render reference has been analyzed.
+    /// Processes one capture frame with WebRTC AEC3.
     ///
-    /// The returned buffer is zeroized on drop. The input slice is copied into a zeroizing buffer
-    /// before processing.
+    /// Every valid 480-sample frame is processed regardless of whether a render frame arrived
+    /// recently. The returned buffer is zeroized on drop. The input slice is copied into a
+    /// zeroizing buffer before processing.
     pub fn process_capture_frame(
         &self,
         capture: &[f32],
     ) -> Result<Zeroizing<Vec<f32>>, SoundTitleError> {
         let mut frame = validate_and_copy(capture)?;
         let mut state = self.lock_state()?;
-        if !state.render_pending_capture {
-            return Err(invalid_input(
-                "aec3 capture requires a preceding render reference",
-            ));
-        }
         state
             .processor
             .process_capture_frame(std::iter::once(frame.as_mut_slice()))
             .map_err(|_| processing_failed())?;
         state.capture_frames = state.capture_frames.saturating_add(1);
-        state.render_pending_capture = false;
         Ok(frame)
     }
 

@@ -78,26 +78,45 @@ fn rejects_non_finite_samples() -> Result<(), SoundTitleError> {
 }
 
 #[test]
-fn capture_requires_a_preceding_render_reference() -> Result<(), SoundTitleError> {
+fn capture_runs_without_render_and_continues_after_render_stops() -> Result<(), SoundTitleError> {
     let processor = Aec3Processor::new()?;
     let render = sine_frame(440.0, 0.3, 0.0);
     let capture = sine_frame(220.0, 0.2, 0.0);
 
-    assert_invalid(processor.process_capture_frame(&capture))?;
-    processor.process_render_reference(&render)?;
     let first = processor.process_capture_frame(&capture)?;
     assert_eq!(first.len(), SAMPLES_PER_FRAME);
     assert!(first.iter().all(|sample| sample.is_finite()));
 
-    assert_invalid(processor.process_capture_frame(&capture))?;
-    processor.process_render_reference(&render)?;
-    let second = processor.process_capture_frame(&capture)?;
-    assert_eq!(second.len(), SAMPLES_PER_FRAME);
-    assert!(second.iter().all(|sample| sample.is_finite()));
+    for _ in 0..3 {
+        processor.process_render_reference(&render)?;
+    }
+
+    for _ in 0..5 {
+        let processed = processor.process_capture_frame(&capture)?;
+        assert_eq!(processed.len(), SAMPLES_PER_FRAME);
+        assert!(processed.iter().all(|sample| sample.is_finite()));
+    }
 
     let stats = processor.stats()?;
-    assert_eq!(stats.render_frames, 2);
-    assert_eq!(stats.capture_frames, 2);
+    assert_eq!(stats.render_frames, 3);
+    assert_eq!(stats.capture_frames, 6);
+    Ok(())
+}
+
+#[test]
+fn render_frames_accumulate_without_capture() -> Result<(), SoundTitleError> {
+    let processor = Aec3Processor::new()?;
+    let render = sine_frame(440.0, 0.3, 0.0);
+    let silence = vec![0.0_f32; SAMPLES_PER_FRAME];
+
+    for _ in 0..4 {
+        processor.process_render_reference(&render)?;
+    }
+    processor.process_render_reference(&silence)?;
+
+    let stats = processor.stats()?;
+    assert_eq!(stats.render_frames, 5);
+    assert_eq!(stats.capture_frames, 0);
     Ok(())
 }
 
@@ -150,15 +169,15 @@ fn concurrent_calls_are_serialized_and_preserve_order() -> Result<(), SoundTitle
                 assert!(frame.iter().all(|sample| sample.is_finite()));
                 capture_successes += 1;
             }
-            Ok(Err(error)) => assert_eq!(error.code, SoundTitleErrorCode::InvalidInput),
+            Ok(Err(_)) => return Err(test_failure()),
             Err(_) => return Err(test_failure()),
         }
     }
-    assert_eq!(capture_successes, 1);
+    assert_eq!(capture_successes, 8);
 
     let after_capture = processor.stats()?;
     assert_eq!(after_capture.render_frames, 8);
-    assert_eq!(after_capture.capture_frames, 1);
+    assert_eq!(after_capture.capture_frames, 8);
     Ok(())
 }
 
