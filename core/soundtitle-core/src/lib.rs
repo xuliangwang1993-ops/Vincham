@@ -1,3 +1,4 @@
+pub mod aec3;
 pub mod audio;
 pub mod audit;
 pub mod crypto;
