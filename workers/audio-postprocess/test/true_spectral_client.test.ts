@@ -900,3 +900,65 @@ test('True Spectral callback rejects tampering, expiry, replay, bad output metad
   assert.equal(wrongSecretError.message.includes(CALLBACK_SECRET), false);
   assert.equal(await client.getVerifiedOutput('job-1'), undefined);
 });
+
+test('True Spectral read-only status queries do not contact the provider and return defensive copies', async () => {
+  const { client, transport, clock } = makeClient(async (request) => {
+    if (request.method === 'POST' && request.url.endsWith('/v1/jobs')) {
+      return jsonResponse(makeJob(), 201);
+    }
+    throw new Error('unexpected transport request');
+  });
+  await client.submit(makeRequest());
+  assert.equal(await client.getVerifiedOutput('not a job id'), undefined);
+  assert.equal(await client.getVerifiedOutput('job-unknown'), undefined);
+  assert.equal(await client.getVerifiedOutput('job-1'), undefined);
+  assert.equal(transport.requests.length, 1);
+
+  const running = signedCallback(
+    callbackBody(),
+    'webhook-status-run-0001',
+    clock.nowMs(),
+  );
+  await client.handleCallback(running.envelope, running.rawBody);
+  const success = signedCallback(
+    callbackBody({
+      state: 'Succeeded',
+      progress: 100,
+      output_object_key: OUTPUT_KEY,
+      sha256: RESULT_SHA,
+    }),
+    'webhook-status-ok-0001',
+    clock.nowMs(),
+  );
+  await client.handleCallback(success.envelope, success.rawBody);
+
+  const requestsBeforeStatus = transport.requests.length;
+  await assertRejectsCode(client.poll('not a job id'), 'schema_invalid');
+  const verified = await client.getVerifiedOutput('job-1');
+  assert.deepEqual(verified, {
+    output_object_key: OUTPUT_KEY,
+    sha256: RESULT_SHA,
+  });
+  assert.ok(verified !== undefined);
+  const mutableVerified = verified as unknown as {
+    output_object_key: string;
+    sha256: string;
+  };
+  mutableVerified.sha256 = '0'.repeat(64);
+  assert.deepEqual(await client.getVerifiedOutput('job-1'), {
+    output_object_key: OUTPUT_KEY,
+    sha256: RESULT_SHA,
+  });
+
+  const cachedJob = await client.poll('job-1');
+  assert.equal(cachedJob.state, 'Succeeded');
+  const expectedCachedJob = { ...cachedJob };
+  const mutableJob = cachedJob as unknown as {
+    output_object_key: string | null;
+    state: string;
+  };
+  mutableJob.output_object_key = 'recordings/tampered.wav';
+  mutableJob.state = 'Running';
+  assert.deepEqual(await client.poll('job-1'), expectedCachedJob);
+  assert.equal(transport.requests.length, requestsBeforeStatus);
+});

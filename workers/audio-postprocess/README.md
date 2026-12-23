@@ -34,6 +34,25 @@ and run writes inside `BEGIN IMMEDIATE` transactions. Only identifiers, state,
 object keys, bounded metadata, and error codes are persisted; raw audio, API
 keys, signatures, and secrets are never written.
 
+## Read-only status interfaces
+
+Status reads are side-effect free and return defensive copies rather than
+references into a store. They never start, cancel, or mutate a job.
+
+- `RxWorker.getJob(jobId)` reads the injected durable `WorkerJobStore` and
+  returns a copy of the persisted `RxJobRecord`, or `undefined` for unknown or
+  malformed job ids. Corrupted stored records fail closed with
+  `internal_error`. Reading status never invokes the process runner.
+- `TrueSpectralClient.poll(jobId)` returns a copy of the persisted job. Terminal
+  jobs are returned from durable state without calling the HTTP transport;
+  unknown valid ids fail with `job_not_found` and malformed ids with
+  `schema_invalid`.
+- `TrueSpectralClient.getVerifiedOutput(jobId)` returns a copy of the verified
+  output metadata (`output_object_key` and `sha256`) recorded by a successful
+  callback, or `undefined` for unknown or malformed ids and jobs without a
+  verified success. It never calls the transport, claims a callback, or changes
+  job state.
+
 ## Production composition
 
 `apiKeySecretName` is required and validated; every request loads the bearer

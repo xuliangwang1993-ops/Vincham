@@ -8,6 +8,7 @@ import {
   type RxCommandTemplate,
   type RxFileStat,
   type RxFileSystem,
+  type RxJobRecord,
   type RxProcessResult,
   type RxProcessRunner,
   type RxProcessSpec,
@@ -740,4 +741,68 @@ test('concurrent duplicate RX submissions create one job and stale CAS updates f
   const afterUpdate = await store.get('job-concurrent');
   assert.ok(afterUpdate !== undefined);
   assert.equal(afterUpdate.version, stored.version + 1);
+});
+
+test('RX getJob is read-only, rejects invalid ids, and returns defensive copies', async () => {
+  const store = new TestOnlyWorkerJobStore();
+  const { worker, runner } = setup({}, store);
+  const result = await worker.run(makeRequest(), { jobId: 'job-status-read' });
+  const persistedBefore = await store.get('job-status-read');
+  assert.ok(persistedBefore !== undefined);
+  const runnerCalls = runner.calls.length;
+
+  assert.equal(await worker.getJob('not a job id'), undefined);
+  assert.equal(await worker.getJob('job-unknown'), undefined);
+  const fetched = await worker.getJob('job-status-read');
+  assert.ok(fetched !== undefined);
+  assert.deepEqual(fetched, result);
+  assert.ok(fetched.output_metadata !== null);
+  fetched.state = 'failed';
+  fetched.progress = 0;
+  fetched.error_code = 'tampered';
+  fetched.output_metadata.sha256 = '0'.repeat(64);
+  fetched.output_metadata.size_bytes = 1;
+
+  assert.deepEqual(await worker.getJob('job-status-read'), result);
+  assert.deepEqual(await store.get('job-status-read'), persistedBefore);
+  assert.equal(runner.calls.length, runnerCalls);
+});
+
+test('RX getJob fails closed on corrupted durable records without mutating them', async () => {
+  const store = new TestOnlyWorkerJobStore();
+  const corrupted: RxJobRecord = {
+    job_id: 'job-corrupted',
+    provider: 'rx-cli',
+    operation: 'denoise',
+    recording_id: 'rec-1',
+    input_object_key: INPUT_KEY,
+    output_object_key: OUTPUT_KEY,
+    state: 'succeeded',
+    progress: 100,
+    output_metadata: {
+      recording_id: 'rec-1',
+      output_object_key: OUTPUT_KEY,
+      sha256: 'a'.repeat(63),
+      size_bytes: 1,
+    },
+    error_code: null,
+    updated_at_ms: 1_000,
+  };
+  assert.equal(await store.create(corrupted), true);
+  const persistedBefore = await store.get('job-corrupted');
+  assert.ok(persistedBefore !== undefined);
+  const { worker, runner } = setup({}, store);
+
+  const readError = await assertRejectsCode(
+    worker.getJob('job-corrupted'),
+    'internal_error',
+  );
+  assert.equal((readError as RxWorkerError).retryable, true);
+  const runError = await assertRejectsCode(
+    worker.run(makeRequest(), { jobId: 'job-corrupted' }),
+    'internal_error',
+  );
+  assert.equal((runError as RxWorkerError).retryable, true);
+  assert.deepEqual(await store.get('job-corrupted'), persistedBefore);
+  assert.equal(runner.calls.length, 0);
 });
