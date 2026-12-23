@@ -28,6 +28,16 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: StSpace.md),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.pin_outlined, color: StColors.accent),
+            title: const Text('验证码'),
+            subtitle: const Text('加密保存的 TOTP 账号与逐位读码'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).pushNamed('/totp'),
+          ),
+        ),
+        const SizedBox(height: StSpace.md),
         const Card(
           child: ListTile(
             leading: Icon(Icons.verified_user_outlined, color: StColors.accent),

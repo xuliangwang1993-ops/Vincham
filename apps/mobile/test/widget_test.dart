@@ -2,8 +2,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
 import 'package:soundtitle/pages/home_page.dart';
+import 'package:soundtitle/pages/totp_page.dart' as totp_page;
 
 void main() {
+  test('TOTP page widget builds', () {
+    expect(
+      const totp_page.TotpPage(key: ValueKey("totp")),
+      isA<totp_page.TotpPage>(),
+    );
+  });
+
   testWidgets('SoundTitle red key home renders its locked visual baseline', (
     tester,
   ) async {
