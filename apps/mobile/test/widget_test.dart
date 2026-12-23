@@ -12,6 +12,8 @@ void main() {
     expect(find.text('Rust Core 未初始化'), findsOneWidget);
     expect(find.text('可信 Rust Core 尚未初始化；注册与 Gate 暂不开放'), findsOneWidget);
     expect(find.text('继续注册'), findsOneWidget);
+    expect(find.text('审计链待验证'), findsOneWidget);
+    expect(find.text('Core 已连接 · 安全功能受限'), findsNothing);
     final registrationButton = tester.widget<FilledButton>(
       find.ancestor(of: find.text('继续注册'), matching: find.byType(FilledButton)),
     );

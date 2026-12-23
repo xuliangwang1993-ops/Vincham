@@ -10,10 +10,12 @@ class SoundTitleHomePage extends StatelessWidget {
     required this.isGreen,
     required this.round,
     this.coreReady = false,
+    this.enrollmentAvailable = false,
   });
   final bool isGreen;
   final int round;
   final bool coreReady;
+  final bool enrollmentAvailable;
 
   @override
   Widget build(BuildContext context) {

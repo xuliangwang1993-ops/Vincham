@@ -45,6 +45,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       builder: (context, snapshot) => SoundTitleHomePage(
         isGreen: false,
         round: 0,
+        enrollmentAvailable: false,
         coreReady:
             snapshot.connectionState == ConnectionState.done &&
             !snapshot.hasError,
