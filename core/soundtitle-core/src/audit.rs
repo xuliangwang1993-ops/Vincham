@@ -1,4 +1,11 @@
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+use std::fs;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rand::rngs::OsRng;
@@ -83,21 +90,7 @@ impl AuditChain for InMemoryAuditChain {
             return Err(invalid_input());
         }
 
-        let event_id = generate_event_id()?;
-        let previous_hash = match self.events.last() {
-            Some(last) => last.event_hash.clone(),
-            None => GENESIS_HASH.to_owned(),
-        };
-        let mut event = AuditEvent {
-            event_id,
-            event_type: event_type.to_owned(),
-            actor: actor.to_owned(),
-            outcome: outcome.to_owned(),
-            timestamp_ms: current_time_ms(),
-            payload_sha256: sha256_hex(payload),
-            previous_hash,
-            event_hash: String::new(),
-        };
+        let mut event = make_event(&self.events, event_type, actor, outcome, payload)?;
         event.event_hash = compute_event_hash(&event);
         self.events.push(event.clone());
         Ok(event)
@@ -115,6 +108,239 @@ impl AuditChain for InMemoryAuditChain {
             output.push('\n');
         }
         Ok(output)
+    }
+}
+
+const AUDIT_DB_FILE: &str = "soundtitle_audit.sqlite3";
+const AUDIT_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS audit_events ( event_id TEXT PRIMARY KEY NOT NULL, sequence INTEGER NOT NULL UNIQUE, event_json TEXT NOT NULL, event_hash TEXT NOT NULL);";
+
+/// SQLite-backed event chain. Hash-chain consistency is verified at open and append.
+/// The database does not provide an external secure rollback anchor.
+pub struct SqliteAuditChain {
+    db_path: PathBuf,
+    connection: Mutex<Connection>,
+}
+
+impl SqliteAuditChain {
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, SoundTitleError> {
+        let root = root.as_ref();
+        if !root.is_absolute() || root.as_os_str().is_empty() {
+            return Err(invalid_input());
+        }
+        if root
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err(invalid_input());
+        }
+        match fs::symlink_metadata(root) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.is_dir() => {
+                return Err(invalid_input())
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let mut builder = fs::DirBuilder::new();
+                builder.recursive(true).mode(0o700);
+                builder.create(root).map_err(|_| audit_storage_failure())?;
+            }
+            Err(_) => return Err(audit_storage_failure()),
+        }
+        let root_meta = fs::symlink_metadata(root).map_err(|_| audit_storage_failure())?;
+        if root_meta.file_type().is_symlink() || !root_meta.is_dir() {
+            return Err(invalid_input());
+        }
+        fs::set_permissions(root, fs::Permissions::from_mode(0o700))
+            .map_err(|_| audit_storage_failure())?;
+        let db_path = root.join(AUDIT_DB_FILE);
+        match fs::symlink_metadata(&db_path) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.is_file() => {
+                return Err(invalid_input())
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let mut options = fs::OpenOptions::new();
+                options.write(true).create_new(true).mode(0o600);
+                options
+                    .open(&db_path)
+                    .map_err(|_| audit_storage_failure())?;
+            }
+            Err(_) => return Err(audit_storage_failure()),
+        }
+        let connection = Connection::open_with_flags(
+            &db_path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE,
+        )
+        .map_err(|_| audit_storage_failure())?;
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(|_| audit_storage_failure())?;
+        connection
+            .execute_batch(
+                "PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;",
+            )
+            .map_err(|_| audit_storage_failure())?;
+        connection
+            .execute_batch(AUDIT_SCHEMA)
+            .map_err(|_| audit_storage_failure())?;
+        fs::set_permissions(&db_path, fs::Permissions::from_mode(0o600))
+            .map_err(|_| audit_storage_failure())?;
+        let chain = Self {
+            db_path,
+            connection: Mutex::new(connection),
+        };
+        if !chain.verify()? {
+            return Err(audit_chain_invalid());
+        }
+        Ok(chain)
+    }
+
+    pub fn database_path(&self) -> &Path {
+        &self.db_path
+    }
+
+    pub fn events(&self) -> Result<Vec<AuditEvent>, SoundTitleError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare("SELECT event_json FROM audit_events ORDER BY sequence")
+            .map_err(|_| audit_storage_failure())?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|_| audit_storage_failure())?;
+        let mut events = Vec::new();
+        for row in rows {
+            let json = row.map_err(|_| audit_storage_failure())?;
+            events.push(serde_json::from_str(&json).map_err(|_| audit_chain_invalid())?);
+        }
+        Ok(events)
+    }
+
+    fn lock(&self) -> Result<MutexGuard<'_, Connection>, SoundTitleError> {
+        self.connection.lock().map_err(|_| audit_storage_failure())
+    }
+}
+
+impl AuditChain for SqliteAuditChain {
+    fn append(
+        &mut self,
+        event_type: &str,
+        actor: &str,
+        outcome: &str,
+        payload: &[u8],
+    ) -> Result<AuditEvent, SoundTitleError> {
+        if event_type.trim().is_empty() || actor.trim().is_empty() || outcome.trim().is_empty() {
+            return Err(invalid_input());
+        }
+        let mut connection = self.lock()?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| audit_storage_failure())?;
+        let events = {
+            let mut statement = tx
+                .prepare("SELECT event_json FROM audit_events ORDER BY sequence")
+                .map_err(|_| audit_storage_failure())?;
+            let rows = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(|_| audit_storage_failure())?;
+            let mut all = Vec::new();
+            for row in rows {
+                let json = row.map_err(|_| audit_storage_failure())?;
+                all.push(
+                    serde_json::from_str::<AuditEvent>(&json).map_err(|_| audit_chain_invalid())?,
+                );
+            }
+            all
+        };
+        if !verify_events(&events) {
+            return Err(audit_chain_invalid());
+        }
+        let mut event = make_event(&events, event_type, actor, outcome, payload)?;
+        event.event_hash = compute_event_hash(&event);
+        let json = serde_json::to_string(&event).map_err(|_| audit_storage_failure())?;
+        let sequence = i64::try_from(events.len()).map_err(|_| audit_storage_failure())?;
+        tx.execute("INSERT INTO audit_events(event_id, sequence, event_json, event_hash) VALUES (?1, ?2, ?3, ?4)",
+            params![event.event_id, sequence, json, event.event_hash])
+            .map_err(|_| audit_storage_failure())?;
+        tx.commit().map_err(|_| audit_storage_failure())?;
+        Ok(event)
+    }
+
+    fn verify(&self) -> Result<bool, SoundTitleError> {
+        let events = self.events()?;
+        let connection = self.lock()?;
+        let row_count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM audit_events", [], |row| row.get(0))
+            .map_err(|_| audit_storage_failure())?;
+        let count = i64::try_from(events.len()).map_err(|_| audit_storage_failure())?;
+        if row_count != count {
+            return Ok(false);
+        }
+        for (index, event) in events.iter().enumerate() {
+            let sequence: i64 = connection
+                .query_row(
+                    "SELECT sequence FROM audit_events WHERE event_id=?1",
+                    params![event.event_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|_| audit_storage_failure())?
+                .ok_or_else(audit_chain_invalid)?;
+            if sequence != i64::try_from(index).map_err(|_| audit_storage_failure())? {
+                return Ok(false);
+            }
+            let stored_hash: String = connection
+                .query_row(
+                    "SELECT event_hash FROM audit_events WHERE event_id=?1",
+                    params![event.event_id],
+                    |row| row.get(0),
+                )
+                .map_err(|_| audit_storage_failure())?;
+            if stored_hash != event.event_hash {
+                return Ok(false);
+            }
+        }
+        Ok(verify_events(&events))
+    }
+
+    fn export_jsonl(&self) -> Result<String, SoundTitleError> {
+        let mut output = String::new();
+        for event in self.events()? {
+            let line = serde_json::to_string(&event).map_err(|_| audit_storage_failure())?;
+            output.push_str(&line);
+            output.push('\n');
+        }
+        Ok(output)
+    }
+}
+
+fn make_event(
+    events: &[AuditEvent],
+    event_type: &str,
+    actor: &str,
+    outcome: &str,
+    payload: &[u8],
+) -> Result<AuditEvent, SoundTitleError> {
+    let event_id = generate_event_id()?;
+    let previous_hash = events
+        .last()
+        .map(|event| event.event_hash.clone())
+        .unwrap_or_else(|| GENESIS_HASH.to_owned());
+    Ok(AuditEvent {
+        event_id,
+        event_type: event_type.to_owned(),
+        actor: actor.to_owned(),
+        outcome: outcome.to_owned(),
+        timestamp_ms: current_time_ms(),
+        payload_sha256: sha256_hex(payload),
+        previous_hash,
+        event_hash: String::new(),
+    })
+}
+
+fn audit_storage_failure() -> SoundTitleError {
+    SoundTitleError {
+        code: SoundTitleErrorCode::StorageFailure,
+        message: "audit storage operation failed".to_owned(),
+        retryable: true,
     }
 }
 

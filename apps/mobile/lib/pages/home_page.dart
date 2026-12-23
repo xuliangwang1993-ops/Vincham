@@ -11,11 +11,13 @@ class SoundTitleHomePage extends StatelessWidget {
     required this.round,
     this.coreReady = false,
     this.enrollmentAvailable = false,
+    this.auditValid = false,
   });
   final bool isGreen;
   final int round;
   final bool coreReady;
   final bool enrollmentAvailable;
+  final bool auditValid;
 
   @override
   Widget build(BuildContext context) {
@@ -173,11 +175,11 @@ class SoundTitleHomePage extends StatelessWidget {
                   color: StColors.accent,
                 ),
                 title: Text(
-                  coreReady ? '审计链状态' : '审计链待验证',
+                  auditValid ? '持久审计链有效' : '审计链待验证',
                   style: StType.label,
                 ),
                 subtitle: Text(
-                  coreReady ? '等待 Rust Core 返回校验结果' : 'Rust Core 未初始化，尚无审计校验结果',
+                  auditValid ? 'SHA-256 链校验通过' : coreReady ? '审计存储已持久化；完整链验证未通过' : 'Rust Core 未初始化，尚无审计校验结果',
                   style: StType.caption,
                 ),
               ),

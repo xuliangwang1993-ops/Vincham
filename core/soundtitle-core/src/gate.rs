@@ -45,7 +45,6 @@ const REASON_TOKEN_REVOKED: &str = "token_revoked";
 const REASON_TOKEN_BINDING_MISMATCH: &str = "token_binding_mismatch";
 const REASON_INVALID_ENROLLMENT: &str = "invalid_enrollment";
 const REASON_CRYPTO_FAILURE: &str = "crypto_failure";
-const REASON_FFI_UNTRUSTED: &str = "ffi_untrusted_path";
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -430,11 +429,6 @@ impl SoundTitleGate {
                 Err(error)
             }
         }
-    }
-
-    pub(crate) fn record_ffi_rejection(&mut self, event_type: &str) -> Result<(), SoundTitleError> {
-        let _ = self.record_rejection(event_type, "ffi", REASON_FFI_UNTRUSTED)?;
-        Ok(())
     }
 
     pub fn verify_token(&self, token: &GateToken) -> Result<bool, SoundTitleError> {
@@ -997,29 +991,5 @@ mod tests {
         assert_eq!(clock.now_ms(), 7);
         assert!(GateSystemClock {}.now_ms() >= 0);
         assert_eq!(FixedClock.now_ms(), 42);
-    }
-
-    #[test]
-    fn ffi_rejection_is_audited_with_stable_reason() -> Result<(), SoundTitleError> {
-        use crate::crypto::AesGcmCryptoVault;
-        use sha2::Digest;
-
-        let vault = AesGcmCryptoVault::in_memory("ffi-test-key", [0x33; 32]);
-        let mut key_state = KeyStateMachine::new();
-        let _ = key_state.activate_day_one()?;
-        let mut gate = SoundTitleGate::ephemeral(Arc::new(vault), key_state)?;
-
-        gate.record_ffi_rejection("enrollment.round")?;
-
-        let events = gate.audit_events();
-        assert_eq!(events.len(), 1);
-        let event = &events[0];
-        assert_eq!(event.event_type, "enrollment.round");
-        assert_eq!(event.actor, "ffi");
-        assert_eq!(event.outcome, "rejected");
-        let expected_hash = hex_encode(Sha256::digest(REASON_FFI_UNTRUSTED.as_bytes()).as_slice());
-        assert_eq!(event.payload_sha256, expected_hash);
-        assert!(gate.audit_is_valid()?);
-        Ok(())
     }
 }
