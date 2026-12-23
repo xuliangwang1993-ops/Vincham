@@ -188,8 +188,9 @@ fn decode_pcm(encoded: &str) -> Result<Zeroizing<Vec<u8>>, SoundTitleError> {
 fn rms_dbfs(pcm: &[u8]) -> f32 {
     let mut sum_squares = 0.0_f64;
     let mut sample_count = 0_u32;
-    for pair in pcm.chunks_exact(2) {
-        let sample = f64::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0;
+    let (pairs, _remainder) = pcm.as_chunks::<2>();
+    for pair in pairs {
+        let sample = f64::from(i16::from_le_bytes(*pair)) / 32_768.0;
         sum_squares += sample * sample;
         sample_count = sample_count.saturating_add(1);
     }

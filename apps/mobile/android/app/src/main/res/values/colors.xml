@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="st_background">#FF0F172A</color>
+    <color name="st_card">#FF192134</color>
+    <color name="st_foreground">#FFFFFFFF</color>
+    <color name="st_muted_foreground">#FF94A3B8</color>
+    <color name="st_primary">#FF1E3A5F</color>
+    <color name="st_accent">#FF059669</color>
+    <color name="st_red_key">#FFDC2626</color>
+    <color name="st_green_key">#FF10B981</color>
+    <color name="st_divider">#FF29354D</color>
+</resources>

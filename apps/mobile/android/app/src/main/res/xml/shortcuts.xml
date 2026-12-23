@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="st_listen"
+        android:enabled="true"
+        android:icon="@drawable/ic_soundtitle_tile"
+        android:shortcutShortLabel="@string/st_shortcut_listen_short"
+        android:shortcutLongLabel="@string/st_shortcut_listen_long">
+        <intent
+            android:action="com.soundtitle.soundtitle.ACTION_PLATFORM_COMMAND"
+            android:targetPackage="com.soundtitle.soundtitle"
+            android:targetClass="com.soundtitle.soundtitle.MainActivity">
+            <extra
+                android:name="soundtitle_action"
+                android:value="listen" />
+            <extra
+                android:name="soundtitle_source"
+                android:value="app_shortcut" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="st_record"
+        android:enabled="true"
+        android:icon="@drawable/ic_soundtitle_tile"
+        android:shortcutShortLabel="@string/st_shortcut_record_short"
+        android:shortcutLongLabel="@string/st_shortcut_record_long">
+        <intent
+            android:action="com.soundtitle.soundtitle.ACTION_PLATFORM_COMMAND"
+            android:targetPackage="com.soundtitle.soundtitle"
+            android:targetClass="com.soundtitle.soundtitle.MainActivity">
+            <extra
+                android:name="soundtitle_action"
+                android:value="record" />
+            <extra
+                android:name="soundtitle_source"
+                android:value="app_shortcut" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="st_lock_status"
+        android:enabled="true"
+        android:icon="@drawable/ic_soundtitle_tile"
+        android:shortcutShortLabel="@string/st_shortcut_lock_short"
+        android:shortcutLongLabel="@string/st_shortcut_lock_long">
+        <intent
+            android:action="com.soundtitle.soundtitle.ACTION_PLATFORM_COMMAND"
+            android:targetPackage="com.soundtitle.soundtitle"
+            android:targetClass="com.soundtitle.soundtitle.MainActivity">
+            <extra
+                android:name="soundtitle_action"
+                android:value="lock_status" />
+            <extra
+                android:name="soundtitle_source"
+                android:value="app_shortcut" />
+        </intent>
+    </shortcut>
+</shortcuts>

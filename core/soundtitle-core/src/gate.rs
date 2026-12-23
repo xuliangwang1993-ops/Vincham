@@ -126,9 +126,9 @@ pub trait GateClock: Send + Sync {
     fn now_ms(&self) -> i64;
 }
 
-pub struct SystemClock;
+pub(crate) struct GateSystemClock {}
 
-impl GateClock for SystemClock {
+impl GateClock for GateSystemClock {
     fn now_ms(&self) -> i64 {
         current_time_ms()
     }
@@ -202,7 +202,7 @@ impl SoundTitleGate {
         key_state: KeyStateMachine,
         token_key: [u8; 32],
     ) -> Self {
-        Self::with_clock(vault, key_state, token_key, Arc::new(SystemClock))
+        Self::with_clock(vault, key_state, token_key, Arc::new(GateSystemClock {}))
     }
 
     pub fn with_clock(
@@ -995,7 +995,7 @@ mod tests {
         assert_eq!(clock.now_ms(), 125);
         clock.set(7);
         assert_eq!(clock.now_ms(), 7);
-        assert!(SystemClock.now_ms() >= 0);
+        assert!(GateSystemClock {}.now_ms() >= 0);
         assert_eq!(FixedClock.now_ms(), 42);
     }
 
