@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
+import 'package:soundtitle/pages/audit_page.dart';
 import 'package:soundtitle/pages/home_page.dart';
+import 'package:soundtitle/pages/settings_page.dart';
 import 'package:soundtitle/pages/gate_page.dart';
 import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
@@ -172,5 +174,48 @@ void main() {
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,
     );
+  });
+
+  testWidgets('audit page honestly shows not wired and fabricates no events', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AuditPage()));
+    expect(find.text('只读审计明细'), findsOneWidget);
+    expect(find.text('审计明细接口未接入'), findsOneWidget);
+    expect(find.textContaining('StBridge 尚未提供 getAuditTail'), findsOneWidget);
+    expect(find.textContaining('evt_'), findsNothing);
+    expect(find.textContaining('event_id:'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('接入后的展示字段'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(find.text('接入后的展示字段'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settings opens the read-only audit page at narrow width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        routes: {'/audit': (_) => const AuditPage()},
+        home: const SettingsPage(),
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text('SHA-256 审计链'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(find.text('SHA-256 审计链'));
+    await tester.pumpAndSettle();
+    expect(find.text('审计明细接口未接入'), findsOneWidget);
+    expect(find.byType(AuditPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
