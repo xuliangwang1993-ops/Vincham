@@ -21,6 +21,7 @@ rusqlite = { version = "=0.32.1", features = ["bundled"] }
 scrypt = { version = "=0.11.0", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha1 = "=0.10.6"
 sha2 = "=0.10.9"
 subtle = "=2.6.1"
 webrtc-audio-processing = { optional = true, version = "=2.1.0", features = ["bundled"] }
