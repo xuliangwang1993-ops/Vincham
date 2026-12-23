@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
 import 'package:soundtitle/pages/home_page.dart';
+import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
 
 void main() {
@@ -43,7 +44,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('安全功能关闭'), findsOneWidget);
+    expect(find.text('红钥匙 · 受限'), findsOneWidget);
     expect(find.text('Rust Core 已连接'), findsOneWidget);
     expect(find.textContaining('钥匙状态与安全密钥恢复未接通'), findsOneWidget);
     expect(find.text('SQLite 审计链一致'), findsOneWidget);
@@ -75,6 +76,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('suspended and revoked keys render explicit non-red states', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SoundTitleHomePage(
+          keyState: KeyState.suspended,
+          round: 3,
+          coreReady: true,
+          enrollmentAvailable: false,
+          auditValid: true,
+        ),
+      ),
+    );
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(find.text('钥匙状态不可操作'), findsOneWidget);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SoundTitleHomePage(
+          keyState: KeyState.revoked,
+          round: 5,
+          coreReady: true,
+          enrollmentAvailable: false,
+          auditValid: true,
+        ),
+      ),
+    );
+    expect(find.text('已吊销'), findsOneWidget);
+    expect(find.text('钥匙状态不可操作'), findsOneWidget);
+  });
 
   testWidgets('failed audit never reports consistency or enables enrollment', (
     tester,

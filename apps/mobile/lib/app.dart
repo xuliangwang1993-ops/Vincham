@@ -92,9 +92,12 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
         final status = snapshot.data?.$1;
         final verified = snapshot.data?.$2 == true;
         return SoundTitleHomePage(
+          keyState: status?.state,
           isGreen: verified && status?.state == rust.KeyState.greenActive,
           round: status?.enrollmentRound ?? 0,
           coreReady: status != null,
+          enrollmentAvailable:
+              status?.state == rust.KeyState.redDayOne && verified,
           auditValid: verified,
           startupFailed: snapshot.hasError,
         );

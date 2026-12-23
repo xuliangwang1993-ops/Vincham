@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge/generated/key_state.dart' as rust;
 import '../components/st_key_badge.dart';
 import '../components/st_meter.dart';
 import '../design/soundtitle_tokens.dart';
@@ -7,13 +8,16 @@ import '../design/soundtitle_tokens.dart';
 class SoundTitleHomePage extends StatelessWidget {
   const SoundTitleHomePage({
     super.key,
-    required this.isGreen,
+    this.keyState,
+    this.isGreen = false,
     required this.round,
     this.coreReady = false,
     this.enrollmentAvailable = false,
     this.auditValid = false,
     this.startupFailed = false,
   });
+
+  final rust.KeyState? keyState;
   final bool isGreen;
   final int round;
   final bool coreReady;
@@ -21,10 +25,60 @@ class SoundTitleHomePage extends StatelessWidget {
   final bool auditValid;
   final bool startupFailed;
 
+  String get _label {
+    final state = keyState;
+    if (state == rust.KeyState.suspended) return '已暂停';
+    if (state == rust.KeyState.revoked) return '已吊销';
+    if (state == rust.KeyState.unregistered) return '未登记';
+    if (isGreen) return '绿钥匙';
+    return coreReady ? '红钥匙 · 受限' : '未连接';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tone = isGreen ? StColors.greenKey : StColors.redKey;
-    final soft = isGreen ? StColors.greenKeySoft : StColors.redKeySoft;
+    final state =
+        keyState ??
+        (isGreen ? rust.KeyState.greenActive : rust.KeyState.redDayOne);
+    final green = state == rust.KeyState.greenActive;
+    final frozen =
+        state == rust.KeyState.suspended || state == rust.KeyState.revoked;
+    final unregistered = state == rust.KeyState.unregistered;
+    final tone = green ? StColors.greenKey : StColors.redKey;
+    final soft = green ? StColors.greenKeySoft : StColors.redKeySoft;
+    final badgeColor = green ? KeyColorView.green : KeyColorView.red;
+    final canAct =
+        coreReady &&
+        auditValid &&
+        enrollmentAvailable &&
+        !frozen &&
+        !unregistered;
+    final actionLabel = green ? '测试 Gate' : '继续注册';
+    final meterLabel = green
+        ? '注册完成'
+        : frozen
+        ? '钥匙状态不可操作'
+        : unregistered
+        ? '尚未开始注册'
+        : enrollmentAvailable
+        ? '注册进度 $round / 5'
+        : '注册待安全密钥接入';
+    final meterValue = green
+        ? 1.0
+        : frozen || unregistered
+        ? 0.0
+        : earningValue;
+    final auditLabel = coreReady && auditValid
+        ? 'SQLite 审计链一致'
+        : startupFailed
+        ? '初始化失败，无法验证审计链'
+        : coreReady
+        ? '审计链校验失败'
+        : '审计链待验证';
+    final auditSubtitle = coreReady && auditValid
+        ? 'SQLite事件序列与 SHA-256 一致；外部回滚锚点未接入'
+        : coreReady
+        ? '未通过校验，授权保持关闭'
+        : 'Rust Core 未初始化，尚无审计校验结果';
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -44,11 +98,8 @@ class SoundTitleHomePage extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Flexible(child: Text('声纹语义锁', style: StType.display)),
-                StKeyBadge(
-                  color: isGreen ? KeyColorView.green : KeyColorView.red,
-                  label: isGreen ? '绿钥匙' : (coreReady ? '安全功能关闭' : '未连接'),
-                ),
+                const Flexible(child: Text('声纹语义锁', style: StType.display)),
+                StKeyBadge(color: badgeColor, label: _label),
               ],
             ),
             const SizedBox(height: StSpace.xl),
@@ -68,7 +119,7 @@ class SoundTitleHomePage extends StatelessWidget {
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
-                            isGreen
+                            green
                                 ? Icons.lock_open_rounded
                                 : Icons.lock_outline_rounded,
                             color: tone,
@@ -81,17 +132,21 @@ class SoundTitleHomePage extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                isGreen
+                                green
                                     ? '绿钥匙策略已就绪'
-                                    : (coreReady
-                                          ? 'Rust Core 已连接'
-                                          : 'Rust Core 未初始化'),
+                                    : frozen
+                                    ? '当前钥匙不可授权'
+                                    : coreReady
+                                    ? 'Rust Core 已连接'
+                                    : 'Rust Core 未初始化',
                                 style: StType.title,
                               ),
                               const SizedBox(height: StSpace.xs),
                               Text(
-                                isGreen
+                                green
                                     ? '高风险操作仍需真实采集与可信 Gate 令牌'
+                                    : frozen
+                                    ? '钥匙已暂停或吊销，授权入口保持关闭'
                                     : coreReady
                                     ? '审计记录已持久化；钥匙状态与安全密钥恢复未接通，注册与授权仍关闭'
                                     : '可信 Rust Core 尚未初始化；注册与 Gate 暂不开放',
@@ -105,34 +160,23 @@ class SoundTitleHomePage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: StSpace.lg),
-                    StMeter(
-                      value: isGreen
-                          ? 1
-                          : (enrollmentAvailable ? round / 5 : 0),
-                      label: isGreen
-                          ? '注册完成'
-                          : (enrollmentAvailable
-                                ? '注册进度 $round / 5'
-                                : '注册待安全密钥接入'),
-                      color: tone,
-                    ),
+                    StMeter(value: meterValue, label: meterLabel, color: tone),
                     const SizedBox(height: StSpace.lg),
                     SizedBox(
                       width: double.infinity,
                       height: 52,
                       child: FilledButton.icon(
-                        onPressed:
-                            coreReady && auditValid && enrollmentAvailable
+                        onPressed: canAct
                             ? () =>
                                   Navigator.of(context)
-                                      .pushNamed(isGreen ? '/gate' : '/enroll')
+                                      .pushNamed(green ? '/gate' : '/enroll')
                             : null,
                         icon: Icon(
-                          isGreen
+                          green
                               ? Icons.shield_rounded
                               : Icons.arrow_forward_rounded,
                         ),
-                        label: Text(isGreen ? '测试 Gate' : '继续注册'),
+                        label: Text(actionLabel),
                         style: FilledButton.styleFrom(
                           backgroundColor: tone,
                           foregroundColor: StColors.foreground,
@@ -152,7 +196,9 @@ class SoundTitleHomePage extends StatelessWidget {
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(StRadius.md),
-                    onTap: () => Navigator.of(context).pushNamed('/recordings'),
+                    onTap: frozen
+                        ? null
+                        : () => Navigator.of(context).pushNamed('/recordings'),
                     child: const _MetricCard(
                       icon: Icons.mic_none_rounded,
                       value: '监听关闭',
@@ -164,8 +210,10 @@ class SoundTitleHomePage extends StatelessWidget {
                 Expanded(
                   child: InkWell(
                     borderRadius: BorderRadius.circular(StRadius.md),
-                    onTap: () =>
-                        Navigator.of(context).pushNamed('/post-process'),
+                    onTap: frozen
+                        ? null
+                        : () =>
+                              Navigator.of(context).pushNamed('/post-process'),
                     child: const _MetricCard(
                       icon: Icons.cloud_done_rounded,
                       value: '后期队列',
@@ -178,7 +226,7 @@ class SoundTitleHomePage extends StatelessWidget {
             const SizedBox(height: StSpace.md),
             Card(
               child: ListTile(
-                contentPadding: EdgeInsets.all(StSpace.md),
+                contentPadding: const EdgeInsets.all(StSpace.md),
                 leading: Icon(
                   coreReady && auditValid
                       ? Icons.verified_user_outlined
@@ -187,24 +235,8 @@ class SoundTitleHomePage extends StatelessWidget {
                       ? StColors.accent
                       : StColors.warning,
                 ),
-                title: Text(
-                  coreReady && auditValid
-                      ? 'SQLite 审计链一致'
-                      : startupFailed
-                      ? '初始化失败，无法验证审计链'
-                      : coreReady
-                      ? '审计链校验失败'
-                      : '审计链待验证',
-                  style: StType.label,
-                ),
-                subtitle: Text(
-                  coreReady && auditValid
-                      ? 'SQLite事件序列与 SHA-256 一致；外部回滚锚点未接入'
-                      : coreReady
-                      ? '未通过校验，授权保持关闭'
-                      : 'Rust Core 未初始化，尚无审计校验结果',
-                  style: StType.caption,
-                ),
+                title: Text(auditLabel, style: StType.label),
+                subtitle: Text(auditSubtitle, style: StType.caption),
               ),
             ),
           ],
@@ -212,6 +244,8 @@ class SoundTitleHomePage extends StatelessWidget {
       ),
     );
   }
+
+  double get earningValue => enrollmentAvailable ? round / 5 : 0.0;
 }
 
 class _MetricCard extends StatelessWidget {
