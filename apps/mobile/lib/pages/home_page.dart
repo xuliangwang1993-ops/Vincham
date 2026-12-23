@@ -45,7 +45,7 @@ class SoundTitleHomePage extends StatelessWidget {
                 Flexible(child: Text('声纹语义锁', style: StType.display)),
                 StKeyBadge(
                   color: isGreen ? KeyColorView.green : KeyColorView.red,
-                  label: isGreen ? '绿钥匙' : (coreReady ? '红钥匙' : '未连接'),
+                  label: isGreen ? '绿钥匙' : (coreReady ? '安全功能关闭' : '未连接'),
                 ),
               ],
             ),
@@ -82,7 +82,7 @@ class SoundTitleHomePage extends StatelessWidget {
                                 isGreen
                                     ? '绿钥匙策略已就绪'
                                     : (coreReady
-                                          ? '首日保护已启用'
+                                          ? 'Rust Core 已连接'
                                           : 'Rust Core 未初始化'),
                                 style: StType.title,
                               ),
@@ -91,7 +91,7 @@ class SoundTitleHomePage extends StatelessWidget {
                                 isGreen
                                     ? '高风险操作仍需真实采集与可信 Gate 令牌'
                                     : coreReady
-                                    ? '完成 5 轮功能引导，升级为绿钥匙'
+                                    ? '审计记录已持久化；钥匙状态与安全密钥恢复未接通，注册与授权仍关闭'
                                     : '可信 Rust Core 尚未初始化；注册与 Gate 暂不开放',
                                 style: StType.body.copyWith(
                                   color: StColors.mutedForeground,
@@ -104,8 +104,14 @@ class SoundTitleHomePage extends StatelessWidget {
                     ),
                     const SizedBox(height: StSpace.lg),
                     StMeter(
-                      value: isGreen ? 1 : round / 5,
-                      label: isGreen ? '注册完成' : '注册进度 $round / 5',
+                      value: isGreen
+                          ? 1
+                          : (enrollmentAvailable ? round / 5 : 0),
+                      label: isGreen
+                          ? '注册完成'
+                          : (enrollmentAvailable
+                                ? '注册进度 $round / 5'
+                                : '注册待安全密钥接入'),
                       color: tone,
                     ),
                     const SizedBox(height: StSpace.lg),
@@ -113,7 +119,7 @@ class SoundTitleHomePage extends StatelessWidget {
                       width: double.infinity,
                       height: 52,
                       child: FilledButton.icon(
-                        onPressed: coreReady
+                        onPressed: enrollmentAvailable
                             ? () =>
                                   Navigator.of(context)
                                       .pushNamed(isGreen ? '/gate' : '/enroll')
@@ -175,11 +181,15 @@ class SoundTitleHomePage extends StatelessWidget {
                   color: StColors.accent,
                 ),
                 title: Text(
-                  auditValid ? '持久审计链有效' : '审计链待验证',
+                  auditValid ? 'SQLite 审计链一致' : '审计链待验证',
                   style: StType.label,
                 ),
                 subtitle: Text(
-                  auditValid ? 'SHA-256 链校验通过' : coreReady ? '审计存储已持久化；完整链验证未通过' : 'Rust Core 未初始化，尚无审计校验结果',
+                  auditValid
+                      ? 'SQLite事件序列与 SHA-256 一致；外部回滚锚点未接入'
+                      : coreReady
+                      ? 'SQLite事件链一致；单文件整体回滚锚点未接入'
+                      : 'Rust Core 未初始化，尚无审计校验结果',
                   style: StType.caption,
                 ),
               ),

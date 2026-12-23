@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
+import 'package:soundtitle/pages/home_page.dart';
 
 void main() {
   testWidgets('SoundTitle red key home renders its locked visual baseline', (
@@ -18,6 +19,29 @@ void main() {
       find.ancestor(of: find.text('继续注册'), matching: find.byType(FilledButton)),
     );
     expect(registrationButton.onPressed, isNull);
+  });
+
+  testWidgets('Core ready still reports security setup incomplete', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SoundTitleHomePage(
+          isGreen: false,
+          round: 0,
+          coreReady: true,
+          enrollmentAvailable: false,
+          auditValid: true,
+        ),
+      ),
+    );
+    expect(find.text('安全功能关闭'), findsOneWidget);
+    expect(find.text('Rust Core 已连接'), findsOneWidget);
+    expect(find.textContaining('钥匙状态与安全密钥恢复未接通'), findsOneWidget);
+    expect(find.text('SQLite 审计链一致'), findsOneWidget);
+    expect(find.textContaining('外部回滚锚点未接入'), findsOneWidget);
+    expect(find.text('注册待安全密钥接入'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Core not ready keeps registration locked', (tester) async {
