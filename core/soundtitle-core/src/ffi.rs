@@ -8,7 +8,7 @@ use base64::Engine as _;
 
 use zeroize::Zeroize;
 
-use crate::audit::{AuditChain, SqliteAuditChain};
+use crate::audit::{AuditChain, AuditEvent, SqliteAuditChain};
 use crate::crypto::AesGcmCryptoVault;
 use crate::echo_gate::{EchoGateFrame, EchoGateResult};
 use crate::error::{SoundTitleError, SoundTitleErrorCode};
@@ -236,6 +236,19 @@ pub fn verify_audit_chain() -> Result<bool, SoundTitleError> {
     let guard = slot.lock().map_err(|_| core_unavailable())?;
     let state = guard.as_ref().ok_or_else(core_unavailable)?;
     state.audit.verify()
+}
+
+/// Read-only paginated view of the newest audit events in chronological order.
+/// `cursor` is the `event_id` of the oldest event already returned; `None` starts at the tail.
+/// Never appends audit events and never opens the Gate or TOTP vault.
+pub fn get_audit_tail(
+    limit: usize,
+    cursor: Option<String>,
+) -> Result<Vec<AuditEvent>, SoundTitleError> {
+    let slot = CORE_STATE.get_or_init(|| Mutex::new(None));
+    let guard = slot.lock().map_err(|_| core_unavailable())?;
+    let state = guard.as_ref().ok_or_else(core_unavailable)?;
+    state.audit.tail(limit, cursor.as_deref())
 }
 
 const TOTP_VAULT_KEY_ID: &str = "platform-vault-key-v1";

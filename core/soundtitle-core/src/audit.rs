@@ -18,6 +18,7 @@ use crate::error::{SoundTitleError, SoundTitleErrorCode};
 const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 const HASH_DOMAIN: &[u8] = b"soundtitle.audit.event.v1";
 const SHA256_HEX_LEN: usize = 64;
+const MAX_AUDIT_TAIL_LIMIT: usize = 256;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuditEvent {
@@ -211,6 +212,76 @@ impl SqliteAuditChain {
             let json = row.map_err(|_| audit_storage_failure())?;
             events.push(serde_json::from_str(&json).map_err(|_| audit_chain_invalid())?);
         }
+        Ok(events)
+    }
+
+    /// Returns up to `limit` most recent events in chronological order.
+    /// When `cursor` is an existing `event_id`, only strictly older events are returned.
+    /// Read-only: verifies chain integrity before reading and never appends events.
+    pub fn tail(
+        &self,
+        limit: usize,
+        cursor: Option<&str>,
+    ) -> Result<Vec<AuditEvent>, SoundTitleError> {
+        if limit == 0 || limit > MAX_AUDIT_TAIL_LIMIT {
+            return Err(invalid_input());
+        }
+        if !self.verify()? {
+            return Err(audit_chain_invalid());
+        }
+        let connection = self.lock()?;
+        let upper_bound = match cursor {
+            None => None,
+            Some(value) => {
+                if !is_event_id(value) {
+                    return Err(invalid_input());
+                }
+                let sequence: i64 = connection
+                    .query_row(
+                        "SELECT sequence FROM audit_events WHERE event_id=?1",
+                        params![value],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(|_| audit_storage_failure())?
+                    .ok_or_else(invalid_input)?;
+                Some(sequence)
+            }
+        };
+        let sql_limit = i64::try_from(limit).map_err(|_| invalid_input())?;
+        let mut events = match upper_bound {
+            Some(sequence) => {
+                let mut statement = connection
+                    .prepare(
+                        "SELECT event_json FROM audit_events WHERE sequence < ?1 ORDER BY sequence DESC LIMIT ?2",
+                    )
+                    .map_err(|_| audit_storage_failure())?;
+                let rows = statement
+                    .query_map(params![sequence, sql_limit], |row| row.get::<_, String>(0))
+                    .map_err(|_| audit_storage_failure())?;
+                let mut collected = Vec::new();
+                for row in rows {
+                    let json = row.map_err(|_| audit_storage_failure())?;
+                    collected.push(serde_json::from_str(&json).map_err(|_| audit_chain_invalid())?);
+                }
+                collected
+            }
+            None => {
+                let mut statement = connection
+                    .prepare("SELECT event_json FROM audit_events ORDER BY sequence DESC LIMIT ?1")
+                    .map_err(|_| audit_storage_failure())?;
+                let rows = statement
+                    .query_map(params![sql_limit], |row| row.get::<_, String>(0))
+                    .map_err(|_| audit_storage_failure())?;
+                let mut collected = Vec::new();
+                for row in rows {
+                    let json = row.map_err(|_| audit_storage_failure())?;
+                    collected.push(serde_json::from_str(&json).map_err(|_| audit_chain_invalid())?);
+                }
+                collected
+            }
+        };
+        events.reverse();
         Ok(events)
     }
 
@@ -422,6 +493,15 @@ fn hex_encode(bytes: &[u8]) -> String {
         output.push(HEX[(byte & 0x0f) as usize] as char);
     }
     output
+}
+
+fn is_event_id(value: &str) -> bool {
+    value.len() == 36
+        && value.is_ascii()
+        && value.starts_with("evt_")
+        && value[4..]
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn is_sha256_hex(value: &str) -> bool {

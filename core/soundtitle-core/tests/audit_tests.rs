@@ -441,3 +441,98 @@ fn sqlite_chain_rejects_tampering_and_non_private_paths() -> Result<(), SoundTit
     let _ = fs::remove_dir_all(root);
     Ok(())
 }
+
+fn sqlite_tail_root() -> std::path::PathBuf {
+    let nanos = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        Ok(duration) => duration.as_nanos(),
+        Err(_) => 0,
+    };
+    std::env::temp_dir().join(format!("st-audit-tail-{}-{}", std::process::id(), nanos))
+}
+
+#[test]
+fn sqlite_audit_tail_pages_backwards_in_chronological_order() -> Result<(), SoundTitleError> {
+    let root = sqlite_tail_root();
+    let mut chain = SqliteAuditChain::open(&root)?;
+    let mut appended = Vec::new();
+    for index in 0..5 {
+        appended.push(chain.append(
+            "tail.test",
+            "actor",
+            "ok",
+            format!("payload-{index}").as_bytes(),
+        )?);
+    }
+
+    let page1 = chain.tail(2, None)?;
+    assert_eq!(page1.len(), 2);
+    assert_eq!(page1[0].event_id, appended[3].event_id);
+    assert_eq!(page1[1].event_id, appended[4].event_id);
+
+    let page2 = chain.tail(2, Some(&page1[0].event_id))?;
+    assert_eq!(page2.len(), 2);
+    assert_eq!(page2[0].event_id, appended[1].event_id);
+    assert_eq!(page2[1].event_id, appended[2].event_id);
+
+    let page3 = chain.tail(2, Some(&page2[0].event_id))?;
+    assert_eq!(page3.len(), 1);
+    assert_eq!(page3[0].event_id, appended[0].event_id);
+
+    let page4 = chain.tail(2, Some(&page3[0].event_id))?;
+    assert!(page4.is_empty());
+
+    assert_eq!(chain.events()?.len(), 5);
+    assert!(chain.verify()?);
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
+
+#[test]
+fn sqlite_audit_tail_rejects_invalid_limit_cursor_and_tampered_chain() -> Result<(), SoundTitleError>
+{
+    let root = sqlite_tail_root();
+    let mut chain = SqliteAuditChain::open(&root)?;
+    let event = chain.append("tail.test", "actor", "ok", b"payload")?;
+
+    for limit in [0usize, 257usize] {
+        match chain.tail(limit, None) {
+            Err(error) => assert_eq!(error.code, SoundTitleErrorCode::InvalidInput),
+            Ok(_) => return Err(test_failure()),
+        }
+    }
+    for cursor in [
+        "",
+        "not-an-event",
+        "evt_zzzz",
+        "evt_00000000000000000000000000000000",
+    ] {
+        match chain.tail(2, Some(cursor)) {
+            Err(error) => assert_eq!(error.code, SoundTitleErrorCode::InvalidInput),
+            Ok(_) => return Err(test_failure()),
+        }
+    }
+    let page = chain.tail(2, None)?;
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].event_id, event.event_id);
+
+    let db = rusqlite::Connection::open(chain.database_path()).map_err(|_| test_failure())?;
+    db.execute(
+        "UPDATE audit_events SET event_json=?1 WHERE event_id=?2",
+        rusqlite::params!["{}", event.event_id],
+    )
+    .map_err(|_| test_failure())?;
+    drop(db);
+
+    match chain.tail(2, None) {
+        Err(error) => assert_eq!(error.code, SoundTitleErrorCode::AuditChainInvalid),
+        Ok(_) => return Err(test_failure()),
+    }
+    let db = rusqlite::Connection::open(chain.database_path()).map_err(|_| test_failure())?;
+    let count: i64 = db
+        .query_row("SELECT COUNT(*) FROM audit_events", [], |row| row.get(0))
+        .map_err(|_| test_failure())?;
+    assert_eq!(count, 1);
+    drop(db);
+    let _ = std::fs::remove_dir_all(root);
+    Ok(())
+}
