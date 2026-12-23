@@ -11,6 +11,7 @@ import 'design/soundtitle_theme.dart';
 import 'pages/audit_page.dart';
 import 'pages/enroll_page.dart';
 import 'pages/gate_page.dart';
+import 'pages/gate_readiness_page.dart';
 import 'pages/home_page.dart';
 import 'pages/post_process_page.dart';
 import 'pages/recordings_page.dart';
@@ -114,6 +115,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       '/enroll': (_) => const EnrollPage(round: 1),
       '/gate': (_) =>
           GatePage(keyState: _latestStatus?.state, readiness: _gateReadiness),
+      '/gate-readiness': (_) => GateReadinessPage(readiness: _gateReadiness),
       '/recordings': (_) => const RecordingsPage(),
       '/post-process': (_) => const PostProcessPage(),
       '/audit': (_) => const AuditPage(),
