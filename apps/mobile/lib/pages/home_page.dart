@@ -12,12 +12,14 @@ class SoundTitleHomePage extends StatelessWidget {
     this.coreReady = false,
     this.enrollmentAvailable = false,
     this.auditValid = false,
+    this.startupFailed = false,
   });
   final bool isGreen;
   final int round;
   final bool coreReady;
   final bool enrollmentAvailable;
   final bool auditValid;
+  final bool startupFailed;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +121,8 @@ class SoundTitleHomePage extends StatelessWidget {
                       width: double.infinity,
                       height: 52,
                       child: FilledButton.icon(
-                        onPressed: enrollmentAvailable
+                        onPressed:
+                            coreReady && auditValid && enrollmentAvailable
                             ? () =>
                                   Navigator.of(context)
                                       .pushNamed(isGreen ? '/gate' : '/enroll')
@@ -177,18 +180,28 @@ class SoundTitleHomePage extends StatelessWidget {
               child: ListTile(
                 contentPadding: EdgeInsets.all(StSpace.md),
                 leading: Icon(
-                  Icons.verified_user_outlined,
-                  color: StColors.accent,
+                  coreReady && auditValid
+                      ? Icons.verified_user_outlined
+                      : Icons.info_outline,
+                  color: coreReady && auditValid
+                      ? StColors.accent
+                      : StColors.warning,
                 ),
                 title: Text(
-                  auditValid ? 'SQLite 审计链一致' : '审计链待验证',
+                  coreReady && auditValid
+                      ? 'SQLite 审计链一致'
+                      : startupFailed
+                      ? '初始化失败，无法验证审计链'
+                      : coreReady
+                      ? '审计链校验失败'
+                      : '审计链待验证',
                   style: StType.label,
                 ),
                 subtitle: Text(
-                  auditValid
+                  coreReady && auditValid
                       ? 'SQLite事件序列与 SHA-256 一致；外部回滚锚点未接入'
                       : coreReady
-                      ? 'SQLite事件链一致；单文件整体回滚锚点未接入'
+                      ? '未通过校验，授权保持关闭'
                       : 'Rust Core 未初始化，尚无审计校验结果',
                   style: StType.caption,
                 ),

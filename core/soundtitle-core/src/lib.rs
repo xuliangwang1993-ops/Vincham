@@ -1,3 +1,4 @@
+#[cfg(feature = "aec3")]
 pub mod aec3;
 pub mod audio;
 pub mod audit;

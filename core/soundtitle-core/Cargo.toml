@@ -7,6 +7,10 @@ rust-version = "1.88"
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]
 
+[features]
+default = ["aec3"]
+aec3 = ["dep:webrtc-audio-processing"]
+
 [dependencies]
 aes-gcm = "=0.10.3"
 base64 = "=0.22.1"
@@ -19,5 +23,5 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "=0.10.9"
 subtle = "=2.6.1"
-webrtc-audio-processing = { version = "=2.1.0", features = ["bundled"] }
+webrtc-audio-processing = { optional = true, version = "=2.1.0", features = ["bundled"] }
 zeroize = "=1.8.1"

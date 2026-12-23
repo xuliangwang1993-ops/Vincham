@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'bridge/st_bridge.dart';
+import 'bridge/generated/key_state.dart' as rust;
 import 'design/soundtitle_theme.dart';
 import 'pages/enroll_page.dart';
 import 'pages/gate_page.dart';
@@ -21,21 +22,13 @@ class SoundTitleApp extends StatefulWidget {
 }
 
 class _SoundTitleAppState extends State<SoundTitleApp> {
-  late final Future<String> _coreStoragePath;
-  late final Future<void> _coreInitialization;
-  late final Future<bool> _auditVerification;
+  late final Future<(rust.KeyStatus, bool)> startup = _start();
 
-  @override
-  void initState() {
-    super.initState();
-    _coreStoragePath = _prepareCoreStorage();
-    _coreInitialization = _coreStoragePath.then((path) async {
-      final deviceId = await _stableInstallId(path);
-      await StBridge.initialize(storagePath: path, deviceId: deviceId);
-    });
-    _auditVerification = _coreInitialization.then(
-      (_) => StBridge.verifyAuditChain(),
-    );
+  Future<(rust.KeyStatus, bool)> _start() async {
+    final path = await _prepareCoreStorage();
+    final id = await _stableInstallId(path);
+    await StBridge.initialize(storagePath: path, deviceId: id);
+    return (await StBridge.getKeyStatus(), await StBridge.verifyAuditChain());
   }
 
   Future<String> _prepareCoreStorage() async {
@@ -47,28 +40,24 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
 
   Future<String> _stableInstallId(String storagePath) async {
     final file = File('$storagePath/device-id');
-    try {
-      final existing = (await file.readAsString()).trim();
-      if (RegExp(r'^[a-f0-9]{32}$').hasMatch(existing)) {
-        return existing;
+    if (await file.exists()) {
+      final id = await file.readAsString();
+      if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) {
+        throw StateError('Invalid installation ID');
       }
-    } on FileSystemException {
-      // First launch creates an installation-scoped stable id below.
+      return id;
+    }
+    if (await File('$storagePath/soundtitle_audit.sqlite3').exists()) {
+      throw StateError('Missing installation ID');
     }
     final random = Random.secure();
     final generated = List<int>.generate(
       16,
       (_) => random.nextInt(256),
     ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
-    final temporary = File('$storagePath/device-id.tmp');
-    await temporary.writeAsString(generated, flush: true);
-    try {
-      await temporary.rename(file.path);
-    } on FileSystemException {
-      if (!await file.exists()) rethrow;
-      await temporary.delete().catchError((_) => temporary);
-    }
-    return (await file.readAsString()).trim();
+    await file.create(exclusive: true);
+    await file.writeAsString(generated, flush: true);
+    return generated;
   }
 
   @override
@@ -83,21 +72,17 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       '/post-process': (_) => const PostProcessPage(),
       '/settings': (_) => const SettingsPage(),
     },
-    home: FutureBuilder<void>(
-      future: _coreInitialization,
+    home: FutureBuilder<(rust.KeyStatus, bool)>(
+      future: startup,
       builder: (context, snapshot) {
-        final ready =
-            snapshot.connectionState == ConnectionState.done &&
-            !snapshot.hasError;
-        return FutureBuilder<bool>(
-          future: ready ? _auditVerification : null,
-          builder: (context, auditSnapshot) => SoundTitleHomePage(
-            isGreen: false,
-            round: 0,
-            enrollmentAvailable: false,
-            coreReady: ready,
-            auditValid: auditSnapshot.data == true,
-          ),
+        final status = snapshot.data?.$1;
+        final verified = snapshot.data?.$2 == true;
+        return SoundTitleHomePage(
+          isGreen: verified && status?.state == rust.KeyState.greenActive,
+          round: status?.enrollmentRound ?? 0,
+          coreReady: status != null,
+          auditValid: verified,
+          startupFailed: snapshot.hasError,
         );
       },
     ),

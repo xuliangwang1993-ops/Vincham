@@ -67,4 +67,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('failed audit never reports consistency or enables enrollment', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SoundTitleHomePage(
+          isGreen: false,
+          round: 0,
+          coreReady: true,
+          enrollmentAvailable: true,
+        ),
+      ),
+    );
+    expect(find.text('审计链校验失败'), findsOneWidget);
+    expect(find.textContaining('一致'), findsNothing);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+  });
 }

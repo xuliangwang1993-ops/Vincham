@@ -30,10 +30,18 @@ workflows:
           cargo fmt --all -- --check
           cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
           cargo test --locked --workspace --all-features
-      - name: Build signed Android App Bundle
+      - name: Compile restricted ARM64 core
+        script: |
+          set -eu
+          rustup target add aarch64-linux-android
+          sdkmanager "ndk;28.2.13676358"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          bash ci/android-core.sh
+      - name: Build ARM64 Android App Bundle
         script: |
           cd apps/mobile
-          flutter build appbundle --release
+          flutter build appbundle --release --target-platform android-arm64
+          unzip -Z1 build/app/outputs/bundle/release/app-release.aab | rg -x base/lib/arm64-v8a/libsoundtitle_core.so
     artifacts:
       - apps/mobile/build/app/outputs/bundle/release/*.aab
       - apps/mobile/coverage/lcov.info
