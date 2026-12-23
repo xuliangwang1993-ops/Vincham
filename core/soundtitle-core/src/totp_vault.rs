@@ -86,6 +86,16 @@ pub struct TotpVaultStatus {
     pub account_count: u32,
 }
 
+/// Read-only snapshot of the TOTP policy posture. No authorization is granted.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TotpPolicyStatus {
+    pub vault_open: bool,
+    pub account_count: u32,
+    pub red_key_requires_biometric: bool,
+    pub green_key_requires_voiceprint: bool,
+    pub production_authorization_enabled: bool,
+}
+
 pub struct TotpVault {
     connection: Connection,
     key: Zeroizing<[u8; KEY_LEN]>,
