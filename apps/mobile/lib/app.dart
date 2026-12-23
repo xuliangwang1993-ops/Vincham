@@ -15,6 +15,7 @@ import 'pages/post_process_page.dart';
 import 'pages/recordings_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/totp_page.dart';
+import 'pages/totp_policy_page.dart';
 import 'platform/secure_key_channel.dart';
 
 class SoundTitleApp extends StatefulWidget {
@@ -116,6 +117,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       '/post-process': (_) => const PostProcessPage(),
       '/settings': (_) => const SettingsPage(),
       '/totp': (_) => const TotpPage(),
+      '/totp-policy': (_) => const TotpPolicyPage(),
     },
     home: FutureBuilder<(rust.KeyStatus, bool)>(
       future: startup,

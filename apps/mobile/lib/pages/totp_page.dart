@@ -90,7 +90,16 @@ class _TotpPageState extends State<TotpPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('验证码', style: StType.title)),
+    appBar: AppBar(
+      title: const Text('验证码', style: StType.title),
+      actions: [
+        IconButton(
+          tooltip: 'TOTP 策略',
+          onPressed: () => Navigator.of(context).pushNamed('/totp-policy'),
+          icon: const Icon(Icons.verified_user_outlined),
+        ),
+      ],
+    ),
     body: FutureBuilder<List<TotpAccountSummary>>(
       future: _accounts,
       builder: (context, snapshot) {

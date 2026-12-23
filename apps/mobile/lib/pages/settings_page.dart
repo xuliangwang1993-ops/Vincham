@@ -38,6 +38,19 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: StSpace.md),
+        Card(
+          child: ListTile(
+            leading: const Icon(
+              Icons.verified_user_outlined,
+              color: StColors.accent,
+            ),
+            title: const Text('TOTP 策略'),
+            subtitle: const Text('只读状态：仓库是否打开与钥匙要求（桥接未生成时显示未接入）'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).pushNamed('/totp-policy'),
+          ),
+        ),
+        const SizedBox(height: StSpace.md),
         const Card(
           child: ListTile(
             leading: Icon(Icons.verified_user_outlined, color: StColors.accent),
