@@ -20,6 +20,7 @@ abstract final class StBridge {
   static Future<KeyStatus> getKeyStatus() => api.getKeyStatus();
   static Future<KeyStatus> suspendKey() => api.suspendKey();
   static Future<KeyStatus> revokeKey() => api.revokeKey();
+  static Future<GateReadiness> getGateReadiness() => api.getGateReadiness();
   static Future<EnrollmentRound> startEnrollment(String phraseId) =>
       api.startEnrollment(phraseId: phraseId);
   static Future<KeyStatus> submitEnrollmentRound(

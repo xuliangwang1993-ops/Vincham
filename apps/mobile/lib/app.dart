@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'bridge/st_bridge.dart';
 import 'bridge/generated/key_state.dart' as rust;
+import 'bridge/generated/gate.dart';
 import 'design/soundtitle_theme.dart';
 import 'pages/enroll_page.dart';
 import 'pages/gate_page.dart';
@@ -25,6 +26,7 @@ class SoundTitleApp extends StatefulWidget {
 
 class _SoundTitleAppState extends State<SoundTitleApp> {
   late final Future<(rust.KeyStatus, bool)> startup = _start();
+  GateReadiness? _gateReadiness;
   bool _lifecycleBusy = false;
 
   Future<void> _runLifecycle(Future<rust.KeyStatus> Function() action) async {
@@ -58,6 +60,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     final id = await _stableInstallId(path);
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
+    _gateReadiness = await StBridge.getGateReadiness();
     return (await StBridge.getKeyStatus(), await StBridge.verifyAuditChain());
   }
 
@@ -107,7 +110,8 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     theme: buildSoundTitleTheme(),
     routes: {
       '/enroll': (_) => const EnrollPage(round: 1),
-      '/gate': (_) => GatePage(keyState: _latestStatus?.state),
+      '/gate': (_) =>
+          GatePage(keyState: _latestStatus?.state, readiness: _gateReadiness),
       '/recordings': (_) => const RecordingsPage(),
       '/post-process': (_) => const PostProcessPage(),
       '/settings': (_) => const SettingsPage(),

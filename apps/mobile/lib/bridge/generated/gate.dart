@@ -127,6 +127,45 @@ class GateDecision {
           auditEventId == other.auditEventId;
 }
 
+class GateReadiness {
+  final bool transportReady;
+  final bool captureReady;
+  final int activeChallenges;
+  final int activeTokens;
+  final bool lowRiskDenoiseAllowed;
+  final bool greenOperationsAllowed;
+
+  const GateReadiness({
+    required this.transportReady,
+    required this.captureReady,
+    required this.activeChallenges,
+    required this.activeTokens,
+    required this.lowRiskDenoiseAllowed,
+    required this.greenOperationsAllowed,
+  });
+
+  @override
+  int get hashCode =>
+      transportReady.hashCode ^
+      captureReady.hashCode ^
+      activeChallenges.hashCode ^
+      activeTokens.hashCode ^
+      lowRiskDenoiseAllowed.hashCode ^
+      greenOperationsAllowed.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GateReadiness &&
+          runtimeType == other.runtimeType &&
+          transportReady == other.transportReady &&
+          captureReady == other.captureReady &&
+          activeChallenges == other.activeChallenges &&
+          activeTokens == other.activeTokens &&
+          lowRiskDenoiseAllowed == other.lowRiskDenoiseAllowed &&
+          greenOperationsAllowed == other.greenOperationsAllowed;
+}
+
 class GateToken {
   final String protocolVersion;
   final String token;

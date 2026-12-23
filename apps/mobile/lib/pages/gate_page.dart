@@ -1,13 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge/generated/gate.dart';
 import '../bridge/generated/key_state.dart' as rust;
 import '../design/soundtitle_tokens.dart';
 
 class GatePage extends StatelessWidget {
-  const GatePage({super.key, this.isGreen = false, this.keyState});
+  const GatePage({
+    super.key,
+    this.isGreen = false,
+    this.keyState,
+    this.readiness,
+  });
 
   final bool isGreen;
   final rust.KeyState? keyState;
+  final GateReadiness? readiness;
 
   bool get _green =>
       keyState == rust.KeyState.greenActive || (keyState == null && isGreen);
@@ -119,7 +126,11 @@ class GatePage extends StatelessWidget {
                 const Text('当前 Challenge', style: StType.label),
                 const SizedBox(height: StSpace.sm),
                 Text(
-                  '暂无。等待 Agent 发起 GateChallengeRequest。',
+                  readiness == null
+                      ? '暂无。等待 Agent 发起 GateChallengeRequest。'
+                      : readiness!.activeChallenges == 0
+                      ? '暂无待验证 Challenge。'
+                      : '有 ${readiness!.activeChallenges} 个待验证 Challenge。',
                   style: StType.body.copyWith(color: StColors.mutedForeground),
                 ),
                 const SizedBox(height: StSpace.sm),

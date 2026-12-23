@@ -13,7 +13,8 @@ use crate::crypto::AesGcmCryptoVault;
 use crate::echo_gate::{EchoGateFrame, EchoGateResult};
 use crate::error::{SoundTitleError, SoundTitleErrorCode};
 use crate::gate::{
-    GateChallenge, GateChallengeRequest, GateDecision, GateVerificationRequest, SoundTitleGate,
+    GateChallenge, GateChallengeRequest, GateDecision, GateReadiness, GateVerificationRequest,
+    SoundTitleGate,
 };
 use crate::key_state::{EnrollmentRound, KeyStateMachine, KeyStatus};
 use crate::post_process::{PostProcessJob, PostProcessRequest};
@@ -161,6 +162,10 @@ pub fn revoke_key() -> Result<KeyStatus, SoundTitleError> {
             .append("key.state", "ffi", "revoked", b"key_revoked");
         Ok(status)
     })
+}
+
+pub fn get_gate_readiness() -> Result<GateReadiness, SoundTitleError> {
+    with_core(|gate| Ok(gate.read_readiness(now_ms())))
 }
 
 pub fn start_enrollment(phrase_id: String) -> Result<EnrollmentRound, SoundTitleError> {

@@ -35,6 +35,9 @@ Future<KeyStatus> suspendKey() =>
 Future<KeyStatus> revokeKey() =>
     SoundTitleBridge.instance.api.crateFfiRevokeKey();
 
+Future<GateReadiness> getGateReadiness() =>
+    SoundTitleBridge.instance.api.crateFfiGetGateReadiness();
+
 Future<EnrollmentRound> startEnrollment({required String phraseId}) =>
     SoundTitleBridge.instance.api.crateFfiStartEnrollment(phraseId: phraseId);
 

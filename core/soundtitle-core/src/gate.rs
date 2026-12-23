@@ -179,6 +179,16 @@ struct ChallengeRecord {
     consumed: bool,
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct GateReadiness {
+    pub transport_ready: bool,
+    pub capture_ready: bool,
+    pub active_challenges: u32,
+    pub active_tokens: u32,
+    pub low_risk_denoise_allowed: bool,
+    pub green_operations_allowed: bool,
+}
+
 pub struct SoundTitleGate {
     vault: Arc<dyn CryptoVault>,
     audit: InMemoryAuditChain,
@@ -273,6 +283,24 @@ impl SoundTitleGate {
         }
         self.expected_audio_session_id = Some(session_id.to_owned());
         Ok(())
+    }
+
+    pub fn read_readiness(&self, now_ms: i64) -> GateReadiness {
+        let active_challenges = self
+            .challenges
+            .values()
+            .filter(|record| !record.consumed && now_ms < record.expires_at_ms)
+            .count() as u32;
+        let status = self.key_state.status();
+        let green_operations_allowed = status.state == KeyState::GreenActive;
+        GateReadiness {
+            transport_ready: false,
+            capture_ready: false,
+            active_challenges,
+            active_tokens: 0,
+            low_risk_denoise_allowed: status.can_gate_agent,
+            green_operations_allowed,
+        }
     }
 
     pub fn key_status(&self) -> KeyStatus {

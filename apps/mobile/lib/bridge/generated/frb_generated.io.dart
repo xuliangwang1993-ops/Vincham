@@ -101,6 +101,9 @@ abstract class SoundTitleBridgeApiImplPlatform
   GateDecision dco_decode_gate_decision(dynamic raw);
 
   @protected
+  GateReadiness dco_decode_gate_readiness(dynamic raw);
+
+  @protected
   GateToken dco_decode_gate_token(dynamic raw);
 
   @protected
@@ -256,6 +259,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   GateDecision sse_decode_gate_decision(SseDeserializer deserializer);
+
+  @protected
+  GateReadiness sse_decode_gate_readiness(SseDeserializer deserializer);
 
   @protected
   GateToken sse_decode_gate_token(SseDeserializer deserializer);
@@ -448,6 +454,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   void sse_encode_gate_decision(GateDecision self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_gate_readiness(GateReadiness self, SseSerializer serializer);
 
   @protected
   void sse_encode_gate_token(GateToken self, SseSerializer serializer);
