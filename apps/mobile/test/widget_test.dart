@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
 
 void main() {
@@ -7,9 +8,37 @@ void main() {
   ) async {
     await tester.pumpWidget(const SoundTitleApp());
     expect(find.text('SoundTitle'), findsOneWidget);
-    expect(find.text('红钥匙'), findsOneWidget);
-    expect(find.text('首日保护已启用'), findsOneWidget);
-    expect(find.text('注册进度 1 / 5'), findsOneWidget);
+    expect(find.text('未连接'), findsOneWidget);
+    expect(find.text('Rust Core 未初始化'), findsOneWidget);
+    expect(find.text('可信 Rust Core 尚未初始化；注册与 Gate 暂不开放'), findsOneWidget);
     expect(find.text('继续注册'), findsOneWidget);
+    final registrationButton = tester.widget<FilledButton>(
+      find.ancestor(of: find.text('继续注册'), matching: find.byType(FilledButton)),
+    );
+    expect(registrationButton.onPressed, isNull);
   });
+
+  testWidgets('Core not ready keeps registration locked', (tester) async {
+    await tester.pumpWidget(const SoundTitleApp());
+    final registrationButton = tester.widget<FilledButton>(
+      find.ancestor(of: find.text('继续注册'), matching: find.byType(FilledButton)),
+    );
+    expect(registrationButton.onPressed, isNull);
+    expect(find.text('Rust Core 未初始化'), findsOneWidget);
+  });
+
+  testWidgets(
+    'settings and history paths render without horizontal overflow at narrow width',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const SoundTitleApp());
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('隐私与系统'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

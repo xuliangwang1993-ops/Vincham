@@ -9,9 +9,11 @@ class SoundTitleHomePage extends StatelessWidget {
     super.key,
     required this.isGreen,
     required this.round,
+    this.coreReady = false,
   });
   final bool isGreen;
   final int round;
+  final bool coreReady;
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +26,7 @@ class SoundTitleHomePage extends StatelessWidget {
         actions: [
           IconButton(
             tooltip: '设置',
-            onPressed: () {},
+            onPressed: () => Navigator.of(context).pushNamed('/settings'),
             icon: const Icon(Icons.tune_rounded),
           ),
         ],
@@ -39,7 +41,7 @@ class SoundTitleHomePage extends StatelessWidget {
                 Flexible(child: Text('声纹语义锁', style: StType.display)),
                 StKeyBadge(
                   color: isGreen ? KeyColorView.green : KeyColorView.red,
-                  label: isGreen ? '绿钥匙' : '红钥匙',
+                  label: isGreen ? '绿钥匙' : (coreReady ? '红钥匙' : '未连接'),
                 ),
               ],
             ),
@@ -73,14 +75,20 @@ class SoundTitleHomePage extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                isGreen ? 'Gate 已就绪' : '首日保护已启用',
+                                isGreen
+                                    ? '绿钥匙策略已就绪'
+                                    : (coreReady
+                                          ? '首日保护已启用'
+                                          : 'Rust Core 未初始化'),
                                 style: StType.title,
                               ),
                               const SizedBox(height: StSpace.xs),
                               Text(
                                 isGreen
-                                    ? '高风险 Agent 操作需要声纹与语义联合核验'
-                                    : '完成 5 轮功能植入式引导，升级为绿钥匙',
+                                    ? '高风险操作仍需真实采集与可信 Gate 令牌'
+                                    : coreReady
+                                    ? '完成 5 轮功能引导，升级为绿钥匙'
+                                    : '可信 Rust Core 尚未初始化；注册与 Gate 暂不开放',
                                 style: StType.body.copyWith(
                                   color: StColors.mutedForeground,
                                 ),
@@ -101,7 +109,11 @@ class SoundTitleHomePage extends StatelessWidget {
                       width: double.infinity,
                       height: 52,
                       child: FilledButton.icon(
-                        onPressed: () {},
+                        onPressed: coreReady
+                            ? () =>
+                                  Navigator.of(context)
+                                      .pushNamed(isGreen ? '/gate' : '/enroll')
+                            : null,
                         icon: Icon(
                           isGreen
                               ? Icons.shield_rounded
@@ -125,32 +137,47 @@ class SoundTitleHomePage extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _MetricCard(
-                    icon: Icons.mic_none_rounded,
-                    value: '监听关闭',
-                    label: '麦克风状态',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(StRadius.md),
+                    onTap: () => Navigator.of(context).pushNamed('/recordings'),
+                    child: const _MetricCard(
+                      icon: Icons.mic_none_rounded,
+                      value: '监听关闭',
+                      label: '麦克风状态',
+                    ),
                   ),
                 ),
                 const SizedBox(width: StSpace.md),
                 Expanded(
-                  child: _MetricCard(
-                    icon: Icons.cloud_done_rounded,
-                    value: '已同步',
-                    label: '录音队列',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(StRadius.md),
+                    onTap: () =>
+                        Navigator.of(context).pushNamed('/post-process'),
+                    child: const _MetricCard(
+                      icon: Icons.cloud_done_rounded,
+                      value: '后期队列',
+                      label: 'RX / True Spectral',
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: StSpace.md),
-            const Card(
+            Card(
               child: ListTile(
                 contentPadding: EdgeInsets.all(StSpace.md),
                 leading: Icon(
                   Icons.verified_user_outlined,
                   color: StColors.accent,
                 ),
-                title: Text('审计链完整', style: StType.label),
-                subtitle: Text('最近验证：刚刚 · SHA-256 链无断点', style: StType.caption),
+                title: Text(
+                  coreReady ? '审计链状态' : '审计链待验证',
+                  style: StType.label,
+                ),
+                subtitle: Text(
+                  coreReady ? '等待 Rust Core 返回校验结果' : 'Rust Core 未初始化，尚无审计校验结果',
+                  style: StType.caption,
+                ),
               ),
             ),
           ],
