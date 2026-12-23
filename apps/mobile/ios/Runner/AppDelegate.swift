@@ -1,4 +1,5 @@
 import Flutter
+import Security
 import UIKit
 #if canImport(WidgetKit)
 import WidgetKit
@@ -11,6 +12,10 @@ import WidgetKit
   private static let appGroupSuite = "group.com.soundtitle.soundtitle"
   private static let urlScheme = "soundtitle"
   private static let urlHost = "action"
+
+  private static let vaultKeyService = "com.soundtitle.soundtitle.vault"
+  private static let vaultKeyAccount = "totp-vault-key-v1"
+  private static let vaultKeyLock = NSLock()
 
   private static let actionListen = "listen"
   private static let actionRecord = "record"
@@ -107,6 +112,52 @@ import WidgetKit
     eventChannel.setStreamHandler(self)
   }
 
+  /// Returns the base64 of the 32-byte vault key, creating it in the Keychain on first use.
+  private static func loadOrCreateVaultKey() -> String? {
+    vaultKeyLock.lock()
+    defer { vaultKeyLock.unlock() }
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: vaultKeyService,
+      kSecAttrAccount as String: vaultKeyAccount,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    let found = SecItemCopyMatching(query as CFDictionary, &item)
+    if found == errSecSuccess {
+      guard let data = item as? Data, data.count == 32 else {
+        return nil
+      }
+      return data.base64EncodedString()
+    }
+    if found != errSecItemNotFound {
+      return nil
+    }
+    var bytes = Data(count: 32)
+    let randomStatus = bytes.withUnsafeMutableBytes { buffer -> OSStatus in
+      guard let base = buffer.baseAddress else {
+        return errSecParam
+      }
+      return SecRandomCopyBytes(kSecRandomDefault, 32, base)
+    }
+    guard randomStatus == errSecSuccess else {
+      return nil
+    }
+    let attributes: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: vaultKeyService,
+      kSecAttrAccount as String: vaultKeyAccount,
+      kSecValueData as String: bytes,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    let added = SecItemAdd(attributes as CFDictionary, nil)
+    guard added == errSecSuccess else {
+      return nil
+    }
+    return bytes.base64EncodedString()
+  }
+
   private func handleMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
     switch call.method {
@@ -145,6 +196,18 @@ import WidgetKit
     case "performAction":
       let action = args["action"] as? String ?? ""
       result(handlePlatformAction(action: action))
+    case "getOrCreateVaultKey":
+      if let key = Self.loadOrCreateVaultKey() {
+        result(key)
+      } else {
+        result(
+          FlutterError(
+            code: "vault_key_unavailable",
+            message: "device vault key is unavailable",
+            details: nil
+          )
+        )
+      }
     case "stopAudioService":
       let reason = args["reason"] as? String ?? "用户已停止"
       let outcome = AudioSessionAdapter.shared.deactivate(reason: reason)

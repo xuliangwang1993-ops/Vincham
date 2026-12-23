@@ -1,5 +1,10 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 
 use zeroize::Zeroize;
 
@@ -12,6 +17,7 @@ use crate::gate::{
 };
 use crate::key_state::{EnrollmentRound, KeyStateMachine, KeyStatus};
 use crate::post_process::{PostProcessJob, PostProcessRequest};
+use crate::totp_vault::{TotpAccountSummary, TotpCode, TotpReadResult, TotpVault, TotpVaultStatus};
 use crate::upload_queue::{UploadJob, UploadStatus};
 
 const VOICEPRINT_KEY_ID: &str = "voiceprint-primary";
@@ -19,6 +25,9 @@ const VOICEPRINT_KEY_ID: &str = "voiceprint-primary";
 struct CoreState {
     gate: SoundTitleGate,
     audit: SqliteAuditChain,
+    storage_root: PathBuf,
+    device_id: String,
+    totp: Option<TotpVault>,
 }
 
 static CORE_STATE: OnceLock<Mutex<Option<CoreState>>> = OnceLock::new();
@@ -62,6 +71,15 @@ fn with_core<T>(
     let mut guard = slot.lock().map_err(|_| core_unavailable())?;
     let state = guard.as_mut().ok_or_else(core_unavailable)?;
     operation(&mut state.gate)
+}
+
+fn with_core_state<T>(
+    operation: impl FnOnce(&mut CoreState) -> Result<T, SoundTitleError>,
+) -> Result<T, SoundTitleError> {
+    let slot = CORE_STATE.get_or_init(|| Mutex::new(None));
+    let mut guard = slot.lock().map_err(|_| core_unavailable())?;
+    let state = guard.as_mut().ok_or_else(core_unavailable)?;
+    operation(state)
 }
 
 fn reject_ffi_operation<T>(event_type: &str) -> Result<T, SoundTitleError> {
@@ -111,7 +129,13 @@ pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), So
     let mut gate = SoundTitleGate::ephemeral(vault, key_state)?;
     gate.configure_enrollment_context(VOICEPRINT_KEY_ID, &device_id)?;
 
-    *guard = Some(CoreState { gate, audit });
+    *guard = Some(CoreState {
+        gate,
+        audit,
+        storage_root: PathBuf::from(&storage_path),
+        device_id: device_id.clone(),
+        totp: None,
+    });
     Ok(())
 }
 
@@ -187,4 +211,117 @@ pub fn verify_audit_chain() -> Result<bool, SoundTitleError> {
     let guard = slot.lock().map_err(|_| core_unavailable())?;
     let state = guard.as_ref().ok_or_else(core_unavailable)?;
     state.audit.verify()
+}
+
+const TOTP_VAULT_KEY_ID: &str = "platform-vault-key-v1";
+
+fn totp_unavailable() -> SoundTitleError {
+    SoundTitleError {
+        code: SoundTitleErrorCode::KeyNotReady,
+        message: "totp vault is not unlocked".to_owned(),
+        retryable: false,
+    }
+}
+
+fn totp_invalid_key() -> SoundTitleError {
+    SoundTitleError {
+        code: SoundTitleErrorCode::InvalidInput,
+        message: "invalid totp vault key".to_owned(),
+        retryable: false,
+    }
+}
+
+fn now_ms() -> i64 {
+    let duration = match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration,
+        Err(_) => return 0,
+    };
+    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+}
+
+/// Unlocks the TOTP vault with the 32-byte key held by Keychain / Keystore.
+pub fn totp_open_vault(mut device_key_b64: String) -> Result<TotpVaultStatus, SoundTitleError> {
+    let decoded = STANDARD.decode(device_key_b64.trim());
+    device_key_b64.zeroize();
+    let mut bytes = decoded.map_err(|_| totp_invalid_key())?;
+    if bytes.len() != 32 {
+        bytes.zeroize();
+        return Err(totp_invalid_key());
+    }
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&bytes);
+    bytes.zeroize();
+    let result = with_core_state(|state| {
+        if state.totp.is_some() {
+            return Err(SoundTitleError {
+                code: SoundTitleErrorCode::InvalidInput,
+                message: "totp vault is already open".to_owned(),
+                retryable: false,
+            });
+        }
+        let vault = TotpVault::open(
+            &state.storage_root,
+            &state.device_id,
+            TOTP_VAULT_KEY_ID,
+            &key,
+        )?;
+        let account_count = vault.account_count()?;
+        state.totp = Some(vault);
+        Ok(TotpVaultStatus { account_count })
+    });
+    key.zeroize();
+    result
+}
+
+/// Stores a scanned `otpauth://` URI encrypted; the URI itself is wiped afterwards.
+pub fn totp_import_account(mut uri: String) -> Result<TotpAccountSummary, SoundTitleError> {
+    let result = with_core_state(|state| {
+        state
+            .totp
+            .as_mut()
+            .ok_or_else(totp_unavailable)?
+            .import_account(&uri, now_ms())
+    });
+    uri.zeroize();
+    result
+}
+
+pub fn totp_list_accounts() -> Result<Vec<TotpAccountSummary>, SoundTitleError> {
+    with_core_state(|state| {
+        state
+            .totp
+            .as_ref()
+            .ok_or_else(totp_unavailable)?
+            .list_accounts()
+    })
+}
+
+pub fn totp_show_code(account_id: String) -> Result<TotpCode, SoundTitleError> {
+    with_core_state(|state| {
+        state
+            .totp
+            .as_mut()
+            .ok_or_else(totp_unavailable)?
+            .show_code(&account_id, now_ms())
+    })
+}
+
+pub fn totp_hear_digit(account_id: String, digit: u8) -> Result<TotpReadResult, SoundTitleError> {
+    with_core_state(|state| {
+        state
+            .totp
+            .as_mut()
+            .ok_or_else(totp_unavailable)?
+            .hear(&account_id, digit, now_ms())
+    })
+}
+
+pub fn totp_remove_account(account_id: String) -> Result<(), SoundTitleError> {
+    with_core_state(|state| {
+        state
+            .totp
+            .as_mut()
+            .ok_or_else(totp_unavailable)?
+            .remove_account(&account_id)
+    })
 }

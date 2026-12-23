@@ -12,9 +12,10 @@ import 'key_state.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'post_process.dart';
+import 'totp_vault.dart';
 import 'upload_queue.dart';
 
-// These functions are ignored because they are not marked as `pub`: `already_initialized`, `core_unavailable`, `ffi_untrusted`, `invalid_input`, `reject_ffi_operation`, `with_core`
+// These functions are ignored because they are not marked as `pub`: `already_initialized`, `core_unavailable`, `ffi_untrusted`, `invalid_input`, `now_ms`, `reject_ffi_operation`, `totp_invalid_key`, `totp_unavailable`, `with_core_state`, `with_core`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CoreState`
 
 Future<void> coreInitialize({
@@ -67,3 +68,32 @@ Future<PostProcessJob> submitPostProcess({
 
 Future<bool> verifyAuditChain() =>
     SoundTitleBridge.instance.api.crateFfiVerifyAuditChain();
+
+/// Unlocks the TOTP vault with the 32-byte key held by Keychain / Keystore.
+Future<TotpVaultStatus> totpOpenVault({required String deviceKeyB64}) =>
+    SoundTitleBridge.instance.api.crateFfiTotpOpenVault(
+      deviceKeyB64: deviceKeyB64,
+    );
+
+/// Stores a scanned `otpauth://` URI encrypted; the URI itself is wiped afterwards.
+Future<TotpAccountSummary> totpImportAccount({required String uri}) =>
+    SoundTitleBridge.instance.api.crateFfiTotpImportAccount(uri: uri);
+
+Future<List<TotpAccountSummary>> totpListAccounts() =>
+    SoundTitleBridge.instance.api.crateFfiTotpListAccounts();
+
+Future<TotpCode> totpShowCode({required String accountId}) =>
+    SoundTitleBridge.instance.api.crateFfiTotpShowCode(accountId: accountId);
+
+Future<TotpReadResult> totpHearDigit({
+  required String accountId,
+  required int digit,
+}) => SoundTitleBridge.instance.api.crateFfiTotpHearDigit(
+  accountId: accountId,
+  digit: digit,
+);
+
+Future<void> totpRemoveAccount({required String accountId}) => SoundTitleBridge
+    .instance
+    .api
+    .crateFfiTotpRemoveAccount(accountId: accountId);

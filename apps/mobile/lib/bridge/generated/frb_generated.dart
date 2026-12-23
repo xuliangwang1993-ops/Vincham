@@ -18,6 +18,7 @@ import 'key_state.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'post_process.dart';
+import 'totp_vault.dart';
 import 'upload_queue.dart';
 
 /// Main entrypoint of the Rust API
@@ -79,7 +80,7 @@ class SoundTitleBridge
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 1865172493;
+  int get rustContentHash => 2104909473;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -119,6 +120,21 @@ abstract class SoundTitleBridgeApi extends BaseApi {
   Future<PostProcessJob> crateFfiSubmitPostProcess({
     required PostProcessRequest request,
   });
+
+  Future<TotpReadResult> crateFfiTotpHearDigit({
+    required String accountId,
+    required int digit,
+  });
+
+  Future<TotpAccountSummary> crateFfiTotpImportAccount({required String uri});
+
+  Future<List<TotpAccountSummary>> crateFfiTotpListAccounts();
+
+  Future<TotpVaultStatus> crateFfiTotpOpenVault({required String deviceKeyB64});
+
+  Future<void> crateFfiTotpRemoveAccount({required String accountId});
+
+  Future<TotpCode> crateFfiTotpShowCode({required String accountId});
 
   Future<void> crateFfiUpdateSemanticPassword({required String password});
 
@@ -429,6 +445,185 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   );
 
   @override
+  Future<TotpReadResult> crateFfiTotpHearDigit({
+    required String accountId,
+    required int digit,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(accountId, serializer);
+          sse_encode_u_8(digit, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_totp_read_result,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiTotpHearDigitConstMeta,
+        argValues: [accountId, digit],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiTotpHearDigitConstMeta => const TaskConstMeta(
+    debugName: "totp_hear_digit",
+    argNames: ["accountId", "digit"],
+  );
+
+  @override
+  Future<TotpAccountSummary> crateFfiTotpImportAccount({required String uri}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(uri, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_totp_account_summary,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiTotpImportAccountConstMeta,
+        argValues: [uri],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiTotpImportAccountConstMeta =>
+      const TaskConstMeta(debugName: "totp_import_account", argNames: ["uri"]);
+
+  @override
+  Future<List<TotpAccountSummary>> crateFfiTotpListAccounts() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_totp_account_summary,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiTotpListAccountsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiTotpListAccountsConstMeta =>
+      const TaskConstMeta(debugName: "totp_list_accounts", argNames: []);
+
+  @override
+  Future<TotpVaultStatus> crateFfiTotpOpenVault({
+    required String deviceKeyB64,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(deviceKeyB64, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_totp_vault_status,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiTotpOpenVaultConstMeta,
+        argValues: [deviceKeyB64],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiTotpOpenVaultConstMeta => const TaskConstMeta(
+    debugName: "totp_open_vault",
+    argNames: ["deviceKeyB64"],
+  );
+
+  @override
+  Future<void> crateFfiTotpRemoveAccount({required String accountId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(accountId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiTotpRemoveAccountConstMeta,
+        argValues: [accountId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiTotpRemoveAccountConstMeta => const TaskConstMeta(
+    debugName: "totp_remove_account",
+    argNames: ["accountId"],
+  );
+
+  @override
+  Future<TotpCode> crateFfiTotpShowCode({required String accountId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(accountId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_totp_code,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiTotpShowCodeConstMeta,
+        argValues: [accountId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiTotpShowCodeConstMeta =>
+      const TaskConstMeta(debugName: "totp_show_code", argNames: ["accountId"]);
+
+  @override
   Future<void> crateFfiUpdateSemanticPassword({required String password}) {
     return handler.executeNormal(
       NormalTask(
@@ -438,7 +633,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 16,
             port: port_,
           );
         },
@@ -468,7 +663,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 17,
             port: port_,
           );
         },
@@ -498,7 +693,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 18,
             port: port_,
           );
         },
@@ -787,6 +982,12 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  List<TotpAccountSummary> dco_decode_list_totp_account_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_totp_account_summary).toList();
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
@@ -845,6 +1046,57 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   StorageBackend dco_decode_storage_backend(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return StorageBackend.values[raw as int];
+  }
+
+  @protected
+  TotpAccountSummary dco_decode_totp_account_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return TotpAccountSummary(
+      accountId: dco_decode_String(arr[0]),
+      issuer: dco_decode_String(arr[1]),
+      label: dco_decode_String(arr[2]),
+      algorithm: dco_decode_String(arr[3]),
+      digits: dco_decode_u_32(arr[4]),
+      periodMs: dco_decode_i_64(arr[5]),
+    );
+  }
+
+  @protected
+  TotpCode dco_decode_totp_code(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TotpCode(
+      accountId: dco_decode_String(arr[0]),
+      code: dco_decode_String(arr[1]),
+      remainingMs: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  TotpReadResult dco_decode_totp_read_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TotpReadResult(
+      accountId: dco_decode_String(arr[0]),
+      status: dco_decode_String(arr[1]),
+      matched: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  TotpVaultStatus dco_decode_totp_vault_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 1)
+      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
+    return TotpVaultStatus(accountCount: dco_decode_u_32(arr[0]));
   }
 
   @protected
@@ -1228,6 +1480,20 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  List<TotpAccountSummary> sse_decode_list_totp_account_summary(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TotpAccountSummary>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_totp_account_summary(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1308,6 +1574,60 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return StorageBackend.values[inner];
+  }
+
+  @protected
+  TotpAccountSummary sse_decode_totp_account_summary(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_accountId = sse_decode_String(deserializer);
+    var var_issuer = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    var var_algorithm = sse_decode_String(deserializer);
+    var var_digits = sse_decode_u_32(deserializer);
+    var var_periodMs = sse_decode_i_64(deserializer);
+    return TotpAccountSummary(
+      accountId: var_accountId,
+      issuer: var_issuer,
+      label: var_label,
+      algorithm: var_algorithm,
+      digits: var_digits,
+      periodMs: var_periodMs,
+    );
+  }
+
+  @protected
+  TotpCode sse_decode_totp_code(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_accountId = sse_decode_String(deserializer);
+    var var_code = sse_decode_String(deserializer);
+    var var_remainingMs = sse_decode_i_64(deserializer);
+    return TotpCode(
+      accountId: var_accountId,
+      code: var_code,
+      remainingMs: var_remainingMs,
+    );
+  }
+
+  @protected
+  TotpReadResult sse_decode_totp_read_result(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_accountId = sse_decode_String(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_matched = sse_decode_u_32(deserializer);
+    return TotpReadResult(
+      accountId: var_accountId,
+      status: var_status,
+      matched: var_matched,
+    );
+  }
+
+  @protected
+  TotpVaultStatus sse_decode_totp_vault_status(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_accountCount = sse_decode_u_32(deserializer);
+    return TotpVaultStatus(accountCount: var_accountCount);
   }
 
   @protected
@@ -1655,6 +1975,18 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_totp_account_summary(
+    List<TotpAccountSummary> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_totp_account_summary(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1729,6 +2061,48 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_totp_account_summary(
+    TotpAccountSummary self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.accountId, serializer);
+    sse_encode_String(self.issuer, serializer);
+    sse_encode_String(self.label, serializer);
+    sse_encode_String(self.algorithm, serializer);
+    sse_encode_u_32(self.digits, serializer);
+    sse_encode_i_64(self.periodMs, serializer);
+  }
+
+  @protected
+  void sse_encode_totp_code(TotpCode self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.accountId, serializer);
+    sse_encode_String(self.code, serializer);
+    sse_encode_i_64(self.remainingMs, serializer);
+  }
+
+  @protected
+  void sse_encode_totp_read_result(
+    TotpReadResult self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.accountId, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_u_32(self.matched, serializer);
+  }
+
+  @protected
+  void sse_encode_totp_vault_status(
+    TotpVaultStatus self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.accountCount, serializer);
   }
 
   @protected

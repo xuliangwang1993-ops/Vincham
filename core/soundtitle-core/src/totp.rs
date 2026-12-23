@@ -19,13 +19,32 @@ pub enum OtpAlgorithm {
     Sha512,
 }
 
+impl OtpAlgorithm {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Sha1 => "SHA1",
+            Self::Sha256 => "SHA256",
+            Self::Sha512 => "SHA512",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "SHA1" => Some(Self::Sha1),
+            "SHA256" => Some(Self::Sha256),
+            "SHA512" => Some(Self::Sha512),
+            _ => None,
+        }
+    }
+}
+
 pub struct TotpAccount {
-    issuer: String,
-    label: String,
-    secret: Zeroizing<Vec<u8>>,
-    algorithm: OtpAlgorithm,
-    digits: u32,
-    period_ms: i64,
+    pub(crate) issuer: String,
+    pub(crate) label: String,
+    pub(crate) secret: Zeroizing<Vec<u8>>,
+    pub(crate) algorithm: OtpAlgorithm,
+    pub(crate) digits: u32,
+    pub(crate) period_ms: i64,
 }
 
 impl std::fmt::Debug for TotpAccount {
@@ -35,6 +54,34 @@ impl std::fmt::Debug for TotpAccount {
 }
 
 impl TotpAccount {
+    /// Rebuilds an account from stored fields, applying the same limits as the parser.
+    pub(crate) fn from_parts(
+        issuer: String,
+        label: String,
+        secret: Zeroizing<Vec<u8>>,
+        algorithm: OtpAlgorithm,
+        digits: u32,
+        period_ms: i64,
+    ) -> Result<Self, SoundTitleError> {
+        if !(MIN_SECRET_BYTES..=MAX_SECRET_BYTES).contains(&secret.len()) {
+            return Err(invalid("otp secret has an unsupported length"));
+        }
+        if !(6..=8).contains(&digits) {
+            return Err(invalid("invalid otp digits"));
+        }
+        if !(1_000..=300_000).contains(&period_ms) || period_ms % 1_000 != 0 {
+            return Err(invalid("invalid otp period"));
+        }
+        Ok(Self {
+            issuer,
+            label,
+            secret,
+            algorithm,
+            digits,
+            period_ms,
+        })
+    }
+
     /// Parses the `otpauth://totp/...` text found in a website's setup QR code.
     pub fn from_otpauth_uri(uri: &str) -> Result<Self, SoundTitleError> {
         const PREFIX: &str = "otpauth://totp/";
@@ -192,11 +239,20 @@ pub struct TotpReader {
 
 impl TotpReader {
     pub fn new(account: TotpAccount) -> Self {
+        Self::with_last_used_step(account, None)
+    }
+
+    /// Restores the spent-code marker a previous process already recorded.
+    pub fn with_last_used_step(account: TotpAccount, last_used_step: Option<i64>) -> Self {
         Self {
             account,
-            last_used_step: None,
+            last_used_step,
             reading: None,
         }
+    }
+
+    pub fn last_used_step(&self) -> Option<i64> {
+        self.last_used_step
     }
 
     /// Returns the code to show and starts a fresh reading. Each code completes once.

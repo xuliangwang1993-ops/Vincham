@@ -12,6 +12,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.service.quicksettings.TileService
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
@@ -19,6 +22,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -102,6 +111,17 @@ class MainActivity : FlutterActivity() {
                 pendingActionEvent = null
                 result.success(pending)
             }
+            "getOrCreateVaultKey" -> {
+                try {
+                    result.success(loadOrCreateVaultKey())
+                } catch (error: Exception) {
+                    result.error(
+                        "vault_key_unavailable",
+                        error.message ?: "device vault key is unavailable",
+                        null
+                    )
+                }
+            }
             "updateWidgetSnapshot" -> {
                 val keyLabel = call.argument<String>("keyColorLabel") ?: "红钥匙"
                 val isGreen = call.argument<Boolean>("isGreenKey") ?: false
@@ -128,6 +148,68 @@ class MainActivity : FlutterActivity() {
             )
             else -> result.notImplemented()
         }
+    }
+
+    @Synchronized
+    private fun loadOrCreateVaultKey(): String {
+        val vaultPrefs = getSharedPreferences(VAULT_PREFS_NAME, Context.MODE_PRIVATE)
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existingKey = (keyStore.getEntry(VAULT_KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+        val stored = vaultPrefs.getString(VAULT_WRAPPED_KEY, null)
+        if (existingKey == null && stored == null) {
+            return createVaultKey(vaultPrefs)
+        }
+        if (existingKey == null || stored == null) {
+            // Never silently mint a new key: the stored TOTP vault would stop opening.
+            throw IllegalStateException("vault key storage is incomplete")
+        }
+        val parts = stored.split(":", limit = 2)
+        if (parts.size != 2) {
+            throw IllegalStateException("vault key blob is invalid")
+        }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            existingKey,
+            GCMParameterSpec(128, Base64.decode(parts[0], Base64.DEFAULT))
+        )
+        val raw = cipher.doFinal(Base64.decode(parts[1], Base64.DEFAULT))
+        if (raw.size != 32) {
+            raw.fill(0)
+            throw IllegalStateException("vault key has an invalid length")
+        }
+        val encoded = Base64.encodeToString(raw, Base64.NO_WRAP)
+        raw.fill(0)
+        return encoded
+    }
+
+    private fun createVaultKey(vaultPrefs: android.content.SharedPreferences): String {
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                VAULT_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setUserAuthenticationRequired(false)
+                .build()
+        )
+        val key = generator.generateKey()
+        val raw = ByteArray(32)
+        SecureRandom().nextBytes(raw)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val wrapped = cipher.doFinal(raw)
+        val encoded = Base64.encodeToString(raw, Base64.NO_WRAP)
+        raw.fill(0)
+        val blob = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(wrapped, Base64.NO_WRAP)
+        if (!vaultPrefs.edit().putString(VAULT_WRAPPED_KEY, blob).commit()) {
+            throw IllegalStateException("vault key could not be stored")
+        }
+        return encoded
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -447,6 +529,11 @@ class MainActivity : FlutterActivity() {
         const val METHOD_CHANNEL = "com.soundtitle.soundtitle/platform"
         const val EVENT_CHANNEL = "com.soundtitle.soundtitle/platform_events"
         const val PREFS_NAME = "soundtitle_platform_state"
+        const val VAULT_PREFS_NAME = "soundtitle_secure_store"
+        const val VAULT_WRAPPED_KEY = "totp_vault_key_v1"
+        const val VAULT_KEY_ALIAS = "soundtitle.totp.vault.key.v1"
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
 
         const val ACTION_PLATFORM_COMMAND = "com.soundtitle.soundtitle.ACTION_PLATFORM_COMMAND"
         const val EXTRA_ACTION = "soundtitle_action"

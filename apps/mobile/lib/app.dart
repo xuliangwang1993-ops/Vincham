@@ -13,6 +13,7 @@ import 'pages/home_page.dart';
 import 'pages/post_process_page.dart';
 import 'pages/recordings_page.dart';
 import 'pages/settings_page.dart';
+import 'platform/secure_key_channel.dart';
 
 class SoundTitleApp extends StatefulWidget {
   const SoundTitleApp({super.key});
@@ -28,7 +29,18 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     final path = await _prepareCoreStorage();
     final id = await _stableInstallId(path);
     await StBridge.initialize(storagePath: path, deviceId: id);
+    await _unlockTotpVault();
     return (await StBridge.getKeyStatus(), await StBridge.verifyAuditChain());
+  }
+
+  Future<void> _unlockTotpVault() async {
+    final deviceKey = await SecureKeyChannel.vaultKey();
+    if (deviceKey == null) return;
+    try {
+      await StBridge.openTotpVault(deviceKey);
+    } on Object catch (_) {
+      // Vault stays closed; one-time codes remain unavailable.
+    }
   }
 
   Future<String> _prepareCoreStorage() async {
