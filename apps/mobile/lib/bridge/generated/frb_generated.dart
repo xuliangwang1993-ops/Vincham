@@ -80,7 +80,7 @@ class SoundTitleBridge
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 2104909473;
+  int get rustContentHash => 2058740089;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -110,6 +110,8 @@ abstract class SoundTitleBridgeApi extends BaseApi {
     required GateChallengeRequest request,
   });
 
+  Future<KeyStatus> crateFfiRevokeKey();
+
   Future<EnrollmentRound> crateFfiStartEnrollment({required String phraseId});
 
   Future<KeyStatus> crateFfiSubmitEnrollmentRound({
@@ -120,6 +122,8 @@ abstract class SoundTitleBridgeApi extends BaseApi {
   Future<PostProcessJob> crateFfiSubmitPostProcess({
     required PostProcessRequest request,
   });
+
+  Future<KeyStatus> crateFfiSuspendKey();
 
   Future<TotpReadResult> crateFfiTotpHearDigit({
     required String accountId,
@@ -345,6 +349,33 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   );
 
   @override
+  Future<KeyStatus> crateFfiRevokeKey() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_key_status,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiRevokeKeyConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiRevokeKeyConstMeta =>
+      const TaskConstMeta(debugName: "revoke_key", argNames: []);
+
+  @override
   Future<EnrollmentRound> crateFfiStartEnrollment({required String phraseId}) {
     return handler.executeNormal(
       NormalTask(
@@ -354,7 +385,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 8,
             port: port_,
           );
         },
@@ -388,7 +419,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 9,
             port: port_,
           );
         },
@@ -424,7 +455,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -445,6 +476,33 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   );
 
   @override
+  Future<KeyStatus> crateFfiSuspendKey() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_key_status,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiSuspendKeyConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiSuspendKeyConstMeta =>
+      const TaskConstMeta(debugName: "suspend_key", argNames: []);
+
+  @override
   Future<TotpReadResult> crateFfiTotpHearDigit({
     required String accountId,
     required int digit,
@@ -458,7 +516,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 12,
             port: port_,
           );
         },
@@ -488,7 +546,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 13,
             port: port_,
           );
         },
@@ -515,7 +573,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 14,
             port: port_,
           );
         },
@@ -545,7 +603,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 15,
             port: port_,
           );
         },
@@ -575,7 +633,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 16,
             port: port_,
           );
         },
@@ -605,7 +663,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 17,
             port: port_,
           );
         },
@@ -633,7 +691,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 18,
             port: port_,
           );
         },
@@ -663,7 +721,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -693,7 +751,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },

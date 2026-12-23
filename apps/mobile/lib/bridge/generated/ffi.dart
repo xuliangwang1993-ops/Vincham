@@ -29,6 +29,12 @@ Future<void> coreInitialize({
 Future<KeyStatus> getKeyStatus() =>
     SoundTitleBridge.instance.api.crateFfiGetKeyStatus();
 
+Future<KeyStatus> suspendKey() =>
+    SoundTitleBridge.instance.api.crateFfiSuspendKey();
+
+Future<KeyStatus> revokeKey() =>
+    SoundTitleBridge.instance.api.crateFfiRevokeKey();
+
 Future<EnrollmentRound> startEnrollment({required String phraseId}) =>
     SoundTitleBridge.instance.api.crateFfiStartEnrollment(phraseId: phraseId);
 
