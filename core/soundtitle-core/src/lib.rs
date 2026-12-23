@@ -11,4 +11,5 @@ pub mod gate;
 pub mod key_state;
 pub mod post_process;
 pub mod totp;
+pub mod totp_vault;
 pub mod upload_queue;

@@ -17,6 +17,7 @@ import 'key_state.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
 import 'post_process.dart';
+import 'totp_vault.dart';
 import 'upload_queue.dart';
 
 abstract class SoundTitleBridgeApiImplPlatform
@@ -124,6 +125,9 @@ abstract class SoundTitleBridgeApiImplPlatform
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<TotpAccountSummary> dco_decode_list_totp_account_summary(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -143,6 +147,18 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   StorageBackend dco_decode_storage_backend(dynamic raw);
+
+  @protected
+  TotpAccountSummary dco_decode_totp_account_summary(dynamic raw);
+
+  @protected
+  TotpCode dco_decode_totp_code(dynamic raw);
+
+  @protected
+  TotpReadResult dco_decode_totp_read_result(dynamic raw);
+
+  @protected
+  TotpVaultStatus dco_decode_totp_vault_status(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -268,6 +284,11 @@ abstract class SoundTitleBridgeApiImplPlatform
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<TotpAccountSummary> sse_decode_list_totp_account_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -291,6 +312,20 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   StorageBackend sse_decode_storage_backend(SseDeserializer deserializer);
+
+  @protected
+  TotpAccountSummary sse_decode_totp_account_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TotpCode sse_decode_totp_code(SseDeserializer deserializer);
+
+  @protected
+  TotpReadResult sse_decode_totp_read_result(SseDeserializer deserializer);
+
+  @protected
+  TotpVaultStatus sse_decode_totp_vault_status(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -445,6 +480,12 @@ abstract class SoundTitleBridgeApiImplPlatform
   );
 
   @protected
+  void sse_encode_list_totp_account_summary(
+    List<TotpAccountSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -480,6 +521,27 @@ abstract class SoundTitleBridgeApiImplPlatform
   @protected
   void sse_encode_storage_backend(
     StorageBackend self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_totp_account_summary(
+    TotpAccountSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_totp_code(TotpCode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_totp_read_result(
+    TotpReadResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_totp_vault_status(
+    TotpVaultStatus self,
     SseSerializer serializer,
   );
 

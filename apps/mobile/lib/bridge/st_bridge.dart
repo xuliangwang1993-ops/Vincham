@@ -4,6 +4,7 @@ import 'generated/frb_generated.dart';
 import 'generated/gate.dart';
 import 'generated/key_state.dart';
 import 'generated/post_process.dart';
+import 'generated/totp_vault.dart';
 import 'generated/upload_queue.dart';
 
 /// Typed Dart facade for the locked Rust FFI contract.
@@ -39,4 +40,17 @@ abstract final class StBridge {
   static Future<PostProcessJob> submitPostProcess(PostProcessRequest request) =>
       api.submitPostProcess(request: request);
   static Future<bool> verifyAuditChain() => api.verifyAuditChain();
+
+  static Future<TotpVaultStatus> openTotpVault(String deviceKeyB64) =>
+      api.totpOpenVault(deviceKeyB64: deviceKeyB64);
+  static Future<TotpAccountSummary> totpImportAccount(String uri) =>
+      api.totpImportAccount(uri: uri);
+  static Future<List<TotpAccountSummary>> totpListAccounts() =>
+      api.totpListAccounts();
+  static Future<TotpCode> totpShowCode(String accountId) =>
+      api.totpShowCode(accountId: accountId);
+  static Future<TotpReadResult> totpHearDigit(String accountId, int digit) =>
+      api.totpHearDigit(accountId: accountId, digit: digit);
+  static Future<void> totpRemoveAccount(String accountId) =>
+      api.totpRemoveAccount(accountId: accountId);
 }
