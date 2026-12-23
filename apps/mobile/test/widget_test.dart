@@ -7,6 +7,7 @@ import 'package:soundtitle/pages/settings_page.dart';
 import 'package:soundtitle/pages/gate_page.dart';
 import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
+import 'package:soundtitle/pages/totp_policy_page.dart';
 
 void main() {
   test('TOTP page widget builds', () {
@@ -218,4 +219,56 @@ void main() {
     expect(find.byType(AuditPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('TOTP policy page reports 未接入 while the bridge is ungenerated', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: TotpPolicyPage()));
+    expect(find.text('TOTP 策略'), findsNWidgets(2));
+    expect(find.text('策略快照'), findsOneWidget);
+    expect(find.text('未接入'), findsNWidgets(6));
+    for (final field in const [
+      'vault_open',
+      'account_count',
+      'red_key_requires_biometric',
+      'green_key_requires_voiceprint',
+      'production_authorization_enabled',
+    ]) {
+      expect(find.text(field), findsOneWidget);
+    }
+    expect(find.text('false'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.byType(TextButton), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'TOTP policy page renders the read-only snapshot without toggles',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: TotpPolicyPage(
+            snapshot: TotpPolicySnapshot(
+              vaultOpen: true,
+              accountCount: 2,
+              redKeyRequiresBiometric: true,
+              greenKeyRequiresVoiceprint: true,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('只读'), findsOneWidget);
+      expect(find.text('未接入'), findsNothing);
+      expect(find.text('true'), findsNWidgets(3));
+      expect(find.text('false'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('production_authorization_enabled'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(TextButton), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
