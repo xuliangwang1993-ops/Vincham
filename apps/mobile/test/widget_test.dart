@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
 import 'package:soundtitle/pages/home_page.dart';
 import 'package:soundtitle/pages/gate_page.dart';
+import 'package:soundtitle/pages/gate_readiness_page.dart';
+import 'package:soundtitle/bridge/generated/gate.dart';
 import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
 
@@ -93,6 +95,39 @@ void main() {
       const MaterialApp(home: GatePage(keyState: KeyState.greenActive)),
     );
     expect(find.text('绿钥匙 · 可申请 Gate'), findsOneWidget);
+    expect(find.text('生产授权入口关闭'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Gate readiness page shows unconnected state without authorizing',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: GateReadinessPage()));
+      expect(find.text('只读 readiness'), findsOneWidget);
+      expect(find.text('生产授权入口关闭'), findsOneWidget);
+      expect(find.textContaining('readiness 为 false'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Gate readiness renders read-only values', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GateReadinessPage(
+          readiness: GateReadiness(
+            transportReady: false,
+            captureReady: false,
+            activeChallenges: 0,
+            activeTokens: 0,
+            lowRiskDenoiseAllowed: true,
+            greenOperationsAllowed: false,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('false'), findsWidgets);
+    expect(find.text('0'), findsNWidgets(2));
+    expect(find.text('true'), findsOneWidget);
     expect(find.text('生产授权入口关闭'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

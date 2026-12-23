@@ -75,6 +75,14 @@ class GatePage extends StatelessWidget {
                   title: Text('生产授权入口关闭'),
                   subtitle: Text('可信声纹采集与设备密钥安全存储尚未接通。'),
                 ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.list_alt_outlined),
+                  title: const Text('查看只读 readiness'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () =>
+                      Navigator.of(context).pushNamed('/gate-readiness'),
+                ),
                 SizedBox(
                   width: double.infinity,
                   height: 52,
