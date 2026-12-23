@@ -32,6 +32,43 @@ class _TotpPageState extends State<TotpPage> {
     });
   }
 
+  Future<void> _refreshAccounts() async {
+    setState(() {
+      _loaded = true;
+      _accounts = StBridge.totpListAccounts();
+    });
+  }
+
+  Future<void> _removeAccount(TotpAccountSummary account) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除验证码'),
+        content: Text('删除 ${account.issuer} / ${account.label}？此操作不可撤销。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await StBridge.totpRemoveAccount(account.accountId);
+      if (!mounted) return;
+      await _refreshAccounts();
+    } on rust.SoundTitleError catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+
   Future<void> _addAccount() async {
     final uri = await showDialog<String>(
       context: context,
@@ -85,7 +122,10 @@ class _TotpPageState extends State<TotpPage> {
                 ),
               ),
             for (final account in accounts) ...[
-              _TotpAccountTile(account: account),
+              _TotpAccountTile(
+                account: account,
+                onRemove: () => _removeAccount(account),
+              ),
               const SizedBox(height: StSpace.md),
             ],
             const SizedBox(height: StSpace.md),
@@ -107,9 +147,10 @@ class _TotpPageState extends State<TotpPage> {
 }
 
 class _TotpAccountTile extends StatelessWidget {
-  const _TotpAccountTile({required this.account});
+  const _TotpAccountTile({required this.account, required this.onRemove});
 
   final TotpAccountSummary account;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -120,7 +161,17 @@ class _TotpAccountTile extends StatelessWidget {
         '${account.label} · ${account.digits} 位 · ${account.algorithm}',
         style: StType.caption.copyWith(color: StColors.mutedForeground),
       ),
-      trailing: const Icon(Icons.chevron_right_rounded),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: '删除验证码',
+            onPressed: onRemove,
+            icon: const Icon(Icons.delete_outline_rounded),
+          ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => TotpReadPage(account: account)),
       ),
