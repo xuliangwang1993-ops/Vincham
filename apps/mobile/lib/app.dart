@@ -8,6 +8,7 @@ import 'bridge/st_bridge.dart';
 import 'bridge/generated/key_state.dart' as rust;
 import 'bridge/generated/gate.dart';
 import 'design/soundtitle_theme.dart';
+import 'pages/audit_page.dart';
 import 'pages/enroll_page.dart';
 import 'pages/gate_page.dart';
 import 'pages/home_page.dart';
@@ -114,6 +115,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
           GatePage(keyState: _latestStatus?.state, readiness: _gateReadiness),
       '/recordings': (_) => const RecordingsPage(),
       '/post-process': (_) => const PostProcessPage(),
+      '/audit': (_) => const AuditPage(),
       '/settings': (_) => const SettingsPage(),
       '/totp': (_) => const TotpPage(),
     },

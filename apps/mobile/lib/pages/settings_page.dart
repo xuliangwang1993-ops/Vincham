@@ -38,11 +38,16 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: StSpace.md),
-        const Card(
+        Card(
           child: ListTile(
-            leading: Icon(Icons.verified_user_outlined, color: StColors.accent),
-            title: Text('SHA-256 审计链'),
-            subtitle: Text('状态查看可用；持久化受保护锚点仍待接线。'),
+            leading: const Icon(
+              Icons.verified_user_outlined,
+              color: StColors.accent,
+            ),
+            title: const Text('SHA-256 审计链'),
+            subtitle: const Text('只读查看审计明细；StBridge.getAuditTail 尚未接入。'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).pushNamed('/audit'),
           ),
         ),
         const SizedBox(height: StSpace.md),
