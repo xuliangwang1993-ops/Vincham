@@ -1,0 +1,42 @@
+import 'generated/echo_gate.dart';
+import 'generated/ffi.dart' as api;
+import 'generated/frb_generated.dart';
+import 'generated/gate.dart';
+import 'generated/key_state.dart';
+import 'generated/post_process.dart';
+import 'generated/upload_queue.dart';
+
+/// Typed Dart facade for the locked Rust FFI contract.
+/// Does not bypass Rust policy or claim an enrollment/authentication succeeded.
+abstract final class StBridge {
+  static Future<void> initialize({
+    required String storagePath,
+    required String deviceId,
+  }) => SoundTitleBridge.init().then(
+    (_) => api.coreInitialize(storagePath: storagePath, deviceId: deviceId),
+  );
+
+  static Future<KeyStatus> getKeyStatus() => api.getKeyStatus();
+  static Future<EnrollmentRound> startEnrollment(String phraseId) =>
+      api.startEnrollment(phraseId: phraseId);
+  static Future<KeyStatus> submitEnrollmentRound(
+    EnrollmentRound round,
+    String vectorB64,
+  ) => api.submitEnrollmentRound(round: round, vectorB64: vectorB64);
+  static Future<void> updateSemanticPassword(String password) =>
+      api.updateSemanticPassword(password: password);
+  static Future<GateChallenge> issueGateChallenge(
+    GateChallengeRequest request,
+  ) => api.issueGateChallenge(request: request);
+  static Future<GateDecision> verifyGate(GateVerificationRequest request) =>
+      api.verifyGate(request: request);
+  static Future<EchoGateResult> classifyEchoFrame(EchoGateFrame frame) =>
+      api.classifyEchoFrame(frame: frame);
+  static Future<String> enqueueRecording(UploadJob job) =>
+      api.enqueueRecording(job: job);
+  static Future<UploadStatus> getUploadStatus(String jobId) =>
+      api.getUploadStatus(jobId: jobId);
+  static Future<PostProcessJob> submitPostProcess(PostProcessRequest request) =>
+      api.submitPostProcess(request: request);
+  static Future<bool> verifyAuditChain() => api.verifyAuditChain();
+}

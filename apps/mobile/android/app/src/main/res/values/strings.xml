@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="st_app_name">SoundTitle</string>
+    <string name="st_tile_label">SoundTitle 监听</string>
+    <string name="st_widget_name">SoundTitle 声纹锁</string>
+    <string name="st_widget_description">查看钥匙状态并快速发起监听、录音或锁状态校验请求。</string>
+
+    <string name="st_shortcut_listen_short">监听</string>
+    <string name="st_shortcut_listen_long">请求开启 SoundTitle 监听</string>
+    <string name="st_shortcut_record_short">录音</string>
+    <string name="st_shortcut_record_long">请求开始主动录音</string>
+    <string name="st_shortcut_lock_short">锁状态</string>
+    <string name="st_shortcut_lock_long">查看声纹锁与 Gate 状态</string>
+
+    <string name="st_notif_channel_name">SoundTitle 音频服务</string>
+    <string name="st_notif_channel_desc">显示声纹监听、主动录音状态与权限失败提示。</string>
+    <string name="st_notif_stop_action">停止</string>
+
+    <string name="st_state_idle">监听关闭</string>
+    <string name="st_state_listening">监听中</string>
+    <string name="st_state_recording">录音中</string>
+    <string name="st_state_key_red">红钥匙</string>
+    <string name="st_state_default_hint">操作将由主应用进行权限与 Gate 校验</string>
+    <string name="st_btn_listen">监听</string>
+    <string name="st_btn_record">录音</string>
+    <string name="st_btn_lock">锁状态</string>
+
+    <string name="st_mic_denied_hint">未获得麦克风权限，请前往系统设置 &gt; 应用 &gt; SoundTitle &gt; 权限 &gt; 麦克风开启。</string>
+    <string name="st_notif_denied_hint">通知权限未开启，前后台状态提示可能被隐藏，请前往系统设置 &gt; 应用 &gt; SoundTitle &gt; 通知开启。</string>
+    <string name="st_gate_required_hint">后台入口无法绕过绿钥匙 Gate，请在主应用中完成校验。</string>
+</resources>

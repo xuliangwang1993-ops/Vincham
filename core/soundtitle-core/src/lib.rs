@@ -5,6 +5,7 @@ pub mod crypto;
 pub mod echo_gate;
 pub mod error;
 pub mod ffi;
+mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
 pub mod gate;
 pub mod key_state;
 pub mod post_process;

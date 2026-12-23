@@ -2,10 +2,15 @@
 name = "soundtitle-core"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.88"
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 aes-gcm = "=0.10.3"
 base64 = "=0.22.1"
+flutter_rust_bridge = "=2.11.1"
 hmac = "=0.12.1"
 rand = "=0.8.5"
 rusqlite = { version = "=0.32.1", features = ["bundled"] }

@@ -1,0 +1,84 @@
+workflows:
+  soundtitle-android:
+    name: SoundTitle Android
+    instance_type: linux_x2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      java: 21
+      groups:
+        - soundtitle-signing
+      vars:
+        PACKAGE_NAME: com.soundtitle.soundtitle
+    scripts:
+      - name: Resolve dependencies
+        script: |
+          cd apps/mobile
+          flutter pub get
+      - name: Analyze and test
+        script: |
+          cd apps/mobile
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test --coverage
+      - name: Install Rust toolchain
+        script: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+      - name: Rust checks
+        script: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+          cargo test --locked --workspace --all-features
+      - name: Build signed Android App Bundle
+        script: |
+          cd apps/mobile
+          flutter build appbundle --release
+    artifacts:
+      - apps/mobile/build/app/outputs/bundle/release/*.aab
+      - apps/mobile/coverage/lcov.info
+
+  soundtitle-ios:
+    name: SoundTitle iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      groups:
+        - soundtitle-signing
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.soundtitle.soundtitle
+    scripts:
+      - name: Resolve dependencies
+        script: |
+          cd apps/mobile
+          flutter pub get
+          pod install --project-directory=ios
+      - name: Analyze and test
+        script: |
+          cd apps/mobile
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test --coverage
+      - name: Install Rust toolchain
+        script: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+      - name: Rust checks
+        script: |
+          cargo fmt --all -- --check
+          cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+          cargo test --locked --workspace --all-features
+      - name: Apply Codemagic iOS signing profiles
+        script: |
+          xcode-project use-profiles
+      - name: Build signed IPA
+        script: |
+          cd apps/mobile
+          flutter build ipa --release
+    artifacts:
+      - apps/mobile/build/ios/ipa/*.ipa
+      - apps/mobile/coverage/lcov.info
