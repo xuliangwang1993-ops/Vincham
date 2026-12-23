@@ -25,6 +25,33 @@ class SoundTitleApp extends StatefulWidget {
 
 class _SoundTitleAppState extends State<SoundTitleApp> {
   late final Future<(rust.KeyStatus, bool)> startup = _start();
+  bool _lifecycleBusy = false;
+
+  Future<void> _runLifecycle(Future<rust.KeyStatus> Function() action) async {
+    if (_lifecycleBusy) return;
+    setState(() => _lifecycleBusy = true);
+    try {
+      await action();
+      final next = await StBridge.getKeyStatus();
+      if (!mounted) return;
+      // `startup` is the source for the initial page; rebuild with the latest
+      // Core status by replacing the future when the lifecycle changes.
+      setAudioState(next);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('钥匙操作失败：$error')));
+    } finally {
+      if (mounted) setState(() => _lifecycleBusy = false);
+    }
+  }
+
+  void setAudioState(rust.KeyStatus status) {
+    _latestStatus = status;
+    setState(() {});
+  }
+
+  rust.KeyStatus? _latestStatus;
 
   Future<(rust.KeyStatus, bool)> _start() async {
     final path = await _prepareCoreStorage();
@@ -89,7 +116,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     home: FutureBuilder<(rust.KeyStatus, bool)>(
       future: startup,
       builder: (context, snapshot) {
-        final status = snapshot.data?.$1;
+        final status = _latestStatus ?? snapshot.data?.$1;
         final verified = snapshot.data?.$2 == true;
         return SoundTitleHomePage(
           keyState: status?.state,
@@ -100,6 +127,9 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
               status?.state == rust.KeyState.redDayOne && verified,
           auditValid: verified,
           startupFailed: snapshot.hasError,
+          lifecycleBusy: _lifecycleBusy,
+          onSuspendKey: () => _runLifecycle(StBridge.suspendKey),
+          onRevokeKey: () => _runLifecycle(StBridge.revokeKey),
         );
       },
     ),

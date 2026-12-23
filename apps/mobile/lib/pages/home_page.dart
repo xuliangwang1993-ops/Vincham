@@ -15,6 +15,9 @@ class SoundTitleHomePage extends StatelessWidget {
     this.enrollmentAvailable = false,
     this.auditValid = false,
     this.startupFailed = false,
+    this.onSuspendKey,
+    this.onRevokeKey,
+    this.lifecycleBusy = false,
   });
 
   final rust.KeyState? keyState;
@@ -24,6 +27,9 @@ class SoundTitleHomePage extends StatelessWidget {
   final bool enrollmentAvailable;
   final bool auditValid;
   final bool startupFailed;
+  final Future<void> Function()? onSuspendKey;
+  final Future<void> Function()? onRevokeKey;
+  final bool lifecycleBusy;
 
   String get _label {
     final state = keyState;
@@ -162,6 +168,49 @@ class SoundTitleHomePage extends StatelessWidget {
                     const SizedBox(height: StSpace.lg),
                     StMeter(value: meterValue, label: meterLabel, color: tone),
                     const SizedBox(height: StSpace.lg),
+                    if (!frozen && !unregistered && coreReady && auditValid)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: StSpace.md),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: lifecycleBusy
+                                    ? null
+                                    : onSuspendKey == null
+                                    ? null
+                                    : () => _confirmLifecycle(
+                                        context,
+                                        title: '暂停钥匙',
+                                        message: '暂停后当前钥匙不能授权，也不能恢复。',
+                                        actionLabel: '确认暂停',
+                                        action: onSuspendKey!,
+                                      ),
+                                icon: const Icon(Icons.pause_circle_outline),
+                                label: const Text('暂停钥匙'),
+                              ),
+                            ),
+                            const SizedBox(width: StSpace.sm),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: lifecycleBusy
+                                    ? null
+                                    : onRevokeKey == null
+                                    ? null
+                                    : () => _confirmLifecycle(
+                                        context,
+                                        title: '吊销钥匙',
+                                        message: '吊销是终态，当前身份不可恢复，确定继续？',
+                                        actionLabel: '确认吊销',
+                                        action: onRevokeKey!,
+                                      ),
+                                icon: const Icon(Icons.delete_forever_outlined),
+                                label: const Text('吊销钥匙'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     SizedBox(
                       width: double.infinity,
                       height: 52,
@@ -246,6 +295,33 @@ class SoundTitleHomePage extends StatelessWidget {
   }
 
   double get earningValue => enrollmentAvailable ? round / 5 : 0.0;
+}
+
+Future<void> _confirmLifecycle(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String actionLabel,
+  required Future<void> Function() action,
+}) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(actionLabel),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true) await action();
 }
 
 class _MetricCard extends StatelessWidget {

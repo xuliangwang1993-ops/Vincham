@@ -47,6 +47,11 @@ void main() {
     expect(find.text('红钥匙 · 受限'), findsOneWidget);
     expect(find.text('Rust Core 已连接'), findsOneWidget);
     expect(find.textContaining('钥匙状态与安全密钥恢复未接通'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('SQLite 审计链一致'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
     expect(find.text('SQLite 审计链一致'), findsOneWidget);
     expect(find.textContaining('外部回滚锚点未接入'), findsOneWidget);
     expect(find.text('注册待安全密钥接入'), findsOneWidget);
@@ -76,6 +81,31 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('key lifecycle buttons require confirmation', (tester) async {
+    var suspended = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SoundTitleHomePage(
+          keyState: KeyState.redDayOne,
+          round: 0,
+          coreReady: true,
+          enrollmentAvailable: false,
+          auditValid: true,
+          onSuspendKey: () async {
+            suspended = true;
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('暂停钥匙'));
+    await tester.pumpAndSettle();
+    expect(find.text('确认暂停'), findsOneWidget);
+    expect(suspended, isFalse);
+    await tester.tap(find.text('确认暂停'));
+    await tester.pumpAndSettle();
+    expect(suspended, isTrue);
+  });
 
   testWidgets('suspended and revoked keys render explicit non-red states', (
     tester,
