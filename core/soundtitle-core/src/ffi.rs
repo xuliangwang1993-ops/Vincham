@@ -18,7 +18,9 @@ use crate::gate::{
 };
 use crate::key_state::{EnrollmentRound, KeyStateMachine, KeyStatus};
 use crate::post_process::{PostProcessJob, PostProcessRequest};
-use crate::totp_vault::{TotpAccountSummary, TotpCode, TotpReadResult, TotpVault, TotpVaultStatus};
+use crate::totp_vault::{
+    TotpAccountSummary, TotpCode, TotpPolicyStatus, TotpReadResult, TotpVault, TotpVaultStatus,
+};
 use crate::upload_queue::{UploadJob, UploadStatus};
 
 const VOICEPRINT_KEY_ID: &str = "voiceprint-primary";
@@ -296,6 +298,23 @@ pub fn totp_open_vault(mut device_key_b64: String) -> Result<TotpVaultStatus, So
     });
     key.zeroize();
     result
+}
+
+/// Read-only TOTP policy snapshot; never opens the vault or grants authorization.
+pub fn get_totp_policy_status() -> Result<TotpPolicyStatus, SoundTitleError> {
+    with_core_state(|state| {
+        let account_count = match state.totp.as_ref() {
+            Some(vault) => vault.account_count()?,
+            None => 0,
+        };
+        Ok(TotpPolicyStatus {
+            vault_open: state.totp.is_some(),
+            account_count,
+            red_key_requires_biometric: true,
+            green_key_requires_voiceprint: true,
+            production_authorization_enabled: false,
+        })
+    })
 }
 
 /// Stores a scanned `otpauth://` URI encrypted; the URI itself is wiped afterwards.
