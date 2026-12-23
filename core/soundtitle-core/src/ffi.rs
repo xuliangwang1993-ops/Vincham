@@ -89,7 +89,18 @@ pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), So
     }
 
     let mut audit = SqliteAuditChain::open(&storage_path)?;
-    let _ = audit.append("core.initialize", &device_id, "ready", b"core_initialized")?;
+    let existing_events = audit.events()?;
+    if let Some(first) = existing_events.first() {
+        if first.event_type != "core.initialize" || first.actor != device_id {
+            return Err(SoundTitleError {
+                code: SoundTitleErrorCode::PermissionDenied,
+                message: "audit database belongs to a different installation".to_owned(),
+                retryable: false,
+            });
+        }
+    } else {
+        let _ = audit.append("core.initialize", &device_id, "ready", b"core_initialized")?;
+    }
     let mut vault_key = crate::gate::generate_secret_key()?;
     let vault: Arc<dyn crate::crypto::CryptoVault> =
         Arc::new(AesGcmCryptoVault::in_memory(VOICEPRINT_KEY_ID, vault_key));
