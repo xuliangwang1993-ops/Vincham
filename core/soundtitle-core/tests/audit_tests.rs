@@ -1,5 +1,5 @@
 use sha2::{Digest, Sha256};
-use soundtitle_core::audit::{AuditChain, AuditEvent, InMemoryAuditChain};
+use soundtitle_core::audit::{AuditChain, AuditEvent, InMemoryAuditChain, SqliteAuditChain};
 use soundtitle_core::error::{SoundTitleError, SoundTitleErrorCode};
 use std::collections::HashSet;
 
@@ -356,5 +356,88 @@ fn errors_do_not_leak_sensitive_values() -> Result<(), SoundTitleError> {
         ],
     );
 
+    Ok(())
+}
+use std::fs;
+
+fn root() -> std::path::PathBuf {
+    let id = format!(
+        "st-audit-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|x| x.as_nanos())
+            .unwrap_or(0)
+    );
+    std::env::temp_dir().join(id)
+}
+
+#[test]
+fn sqlite_chain_persists_and_verifies_across_reopen() -> Result<(), SoundTitleError> {
+    let root = root();
+    let mut first = SqliteAuditChain::open(&root)?;
+    let one = first.append("gate.challenge", "agent", "issued", b"private-payload")?;
+    let two = first.append("gate.verify", "agent", "denied", b"voice-rejected")?;
+    assert_eq!(one.previous_hash, "0".repeat(64));
+    assert_eq!(two.previous_hash, one.event_hash);
+    assert!(first.verify()?);
+    drop(first);
+    let reopened = SqliteAuditChain::open(&root)?;
+    assert!(reopened.verify()?);
+    let events = reopened.events()?;
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].event_hash, one.event_hash);
+    let exported = reopened.export_jsonl()?;
+    assert_eq!(exported.lines().count(), 2);
+    assert!(!exported.contains("private-payload"));
+    let mode = std::os::unix::fs::PermissionsExt::mode(
+        &fs::metadata(root.join("soundtitle_audit.sqlite3"))
+            .map_err(|_| SoundTitleError {
+                code: SoundTitleErrorCode::StorageFailure,
+                message: "test metadata failed".to_owned(),
+                retryable: false,
+            })?
+            .permissions(),
+    ) & 0o777;
+    assert_eq!(mode, 0o600);
+    let _ = fs::remove_dir_all(root);
+    Ok(())
+}
+
+#[test]
+fn sqlite_chain_rejects_tampering_and_non_private_paths() -> Result<(), SoundTitleError> {
+    let root = root();
+    let mut chain = SqliteAuditChain::open(&root)?;
+    let event = chain.append("gate.test", "actor", "accepted", b"payload")?;
+    drop(chain);
+    let path = root.join("soundtitle_audit.sqlite3");
+    let db = rusqlite::Connection::open(&path).map_err(|_| SoundTitleError {
+        code: SoundTitleErrorCode::StorageFailure,
+        message: "test database open failed".to_owned(),
+        retryable: false,
+    })?;
+    db.execute(
+        "UPDATE audit_events SET event_json=?1 WHERE event_id=?2",
+        rusqlite::params!["{}", event.event_id],
+    )
+    .map_err(|_| SoundTitleError {
+        code: SoundTitleErrorCode::StorageFailure,
+        message: "test mutation failed".to_owned(),
+        retryable: false,
+    })?;
+    drop(db);
+    match SqliteAuditChain::open(&root) {
+        Err(error) => assert_eq!(error.code, SoundTitleErrorCode::AuditChainInvalid),
+        Ok(_) => {
+            return Err(SoundTitleError {
+                code: SoundTitleErrorCode::Internal,
+                message: "tampered audit chain accepted".to_owned(),
+                retryable: false,
+            })
+        }
+    }
+    let relative = SqliteAuditChain::open("relative-soundtitle-audit-path");
+    assert!(relative.is_err());
+    let _ = fs::remove_dir_all(root);
     Ok(())
 }

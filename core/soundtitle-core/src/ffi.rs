@@ -3,6 +3,7 @@ use std::sync::{Mutex, OnceLock};
 
 use zeroize::Zeroize;
 
+use crate::audit::{AuditChain, SqliteAuditChain};
 use crate::crypto::AesGcmCryptoVault;
 use crate::echo_gate::{EchoGateFrame, EchoGateResult};
 use crate::error::{SoundTitleError, SoundTitleErrorCode};
@@ -17,7 +18,7 @@ const VOICEPRINT_KEY_ID: &str = "voiceprint-primary";
 
 struct CoreState {
     gate: SoundTitleGate,
-    _storage_path: String,
+    audit: SqliteAuditChain,
 }
 
 static CORE_STATE: OnceLock<Mutex<Option<CoreState>>> = OnceLock::new();
@@ -64,10 +65,16 @@ fn with_core<T>(
 }
 
 fn reject_ffi_operation<T>(event_type: &str) -> Result<T, SoundTitleError> {
-    with_core(|gate| {
-        gate.record_ffi_rejection(event_type)?;
-        Err(ffi_untrusted())
-    })
+    let slot = CORE_STATE.get_or_init(|| Mutex::new(None));
+    let mut guard = slot.lock().map_err(|_| core_unavailable())?;
+    let state = guard.as_mut().ok_or_else(core_unavailable)?;
+    state.audit.append(
+        event_type,
+        "ffi",
+        "rejected",
+        b"trusted_native_authorization_required",
+    )?;
+    Err(ffi_untrusted())
 }
 
 pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), SoundTitleError> {
@@ -81,6 +88,8 @@ pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), So
         return Err(already_initialized());
     }
 
+    let mut audit = SqliteAuditChain::open(&storage_path)?;
+    let _ = audit.append("core.initialize", &device_id, "ready", b"core_initialized")?;
     let mut vault_key = crate::gate::generate_secret_key()?;
     let vault: Arc<dyn crate::crypto::CryptoVault> =
         Arc::new(AesGcmCryptoVault::in_memory(VOICEPRINT_KEY_ID, vault_key));
@@ -91,10 +100,7 @@ pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), So
     let mut gate = SoundTitleGate::ephemeral(vault, key_state)?;
     gate.configure_enrollment_context(VOICEPRINT_KEY_ID, &device_id)?;
 
-    *guard = Some(CoreState {
-        gate,
-        _storage_path: storage_path,
-    });
+    *guard = Some(CoreState { gate, audit });
     Ok(())
 }
 
@@ -166,5 +172,8 @@ pub fn submit_post_process(request: PostProcessRequest) -> Result<PostProcessJob
 }
 
 pub fn verify_audit_chain() -> Result<bool, SoundTitleError> {
-    with_core(|gate| gate.audit_is_valid())
+    let slot = CORE_STATE.get_or_init(|| Mutex::new(None));
+    let guard = slot.lock().map_err(|_| core_unavailable())?;
+    let state = guard.as_ref().ok_or_else(core_unavailable)?;
+    state.audit.verify()
 }

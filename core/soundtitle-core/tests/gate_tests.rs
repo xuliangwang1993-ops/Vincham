@@ -769,7 +769,10 @@ fn suspended_or_revoked_key_invalidates_issued_tokens() -> Result<(), SoundTitle
 #[test]
 fn ffi_rejects_untrusted_enrollment_authorization_and_password_without_state_change(
 ) -> Result<(), SoundTitleError> {
-    ffi::core_initialize("memory://soundtitle-test".to_owned(), SESSION_ID.to_owned())?;
+    let audit_root =
+        std::env::temp_dir().join(format!("soundtitle-ffi-test-{}", std::process::id()));
+    let audit_path = audit_root.to_string_lossy().into_owned();
+    ffi::core_initialize(audit_path, SESSION_ID.to_owned())?;
     let initial = ffi::get_key_status()?;
     assert_eq!(initial.state, KeyState::RedDayOne);
     assert_eq!(initial.color, KeyColor::Red);
@@ -852,5 +855,6 @@ fn ffi_rejects_untrusted_enrollment_authorization_and_password_without_state_cha
     assert!(final_status.can_gate_agent);
     assert!(!final_status.can_passive_enroll);
     assert!(ffi::verify_audit_chain()?);
+    let _ = std::fs::remove_dir_all(audit_root);
     Ok(())
 }
