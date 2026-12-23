@@ -107,7 +107,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     theme: buildSoundTitleTheme(),
     routes: {
       '/enroll': (_) => const EnrollPage(round: 1),
-      '/gate': (_) => const GatePage(isGreen: false),
+      '/gate': (_) => GatePage(keyState: _latestStatus?.state),
       '/recordings': (_) => const RecordingsPage(),
       '/post-process': (_) => const PostProcessPage(),
       '/settings': (_) => const SettingsPage(),

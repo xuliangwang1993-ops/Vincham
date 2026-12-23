@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
 import 'package:soundtitle/pages/home_page.dart';
+import 'package:soundtitle/pages/gate_page.dart';
 import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
 
@@ -81,6 +82,20 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Gate page shows red and green key states', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: GatePage(keyState: KeyState.redDayOne)),
+    );
+    expect(find.text('红钥匙 · 限低风险 denoise'), findsOneWidget);
+    expect(find.text('生产授权入口关闭'), findsOneWidget);
+    await tester.pumpWidget(
+      const MaterialApp(home: GatePage(keyState: KeyState.greenActive)),
+    );
+    expect(find.text('绿钥匙 · 可申请 Gate'), findsOneWidget);
+    expect(find.text('生产授权入口关闭'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('key lifecycle buttons require confirmation', (tester) async {
     var suspended = false;
