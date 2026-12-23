@@ -143,6 +143,26 @@ pub fn get_key_status() -> Result<KeyStatus, SoundTitleError> {
     with_core(|gate| Ok(gate.key_status()))
 }
 
+pub fn suspend_key() -> Result<KeyStatus, SoundTitleError> {
+    with_core_state(|state| {
+        let status = state.gate.suspend_key()?;
+        let _ = state
+            .audit
+            .append("key.state", "ffi", "suspended", b"key_suspended");
+        Ok(status)
+    })
+}
+
+pub fn revoke_key() -> Result<KeyStatus, SoundTitleError> {
+    with_core_state(|state| {
+        let status = state.gate.revoke_key()?;
+        let _ = state
+            .audit
+            .append("key.state", "ffi", "revoked", b"key_revoked");
+        Ok(status)
+    })
+}
+
 pub fn start_enrollment(phrase_id: String) -> Result<EnrollmentRound, SoundTitleError> {
     let _ = phrase_id;
     reject_ffi_operation("enrollment.start")

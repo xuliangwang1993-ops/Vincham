@@ -3,10 +3,26 @@ use soundtitle_core::ffi;
 use soundtitle_core::gate::{AgentTransport, GateChallengeRequest};
 
 #[test]
-fn ffi_scaffold_returns_safe_error() {
-    let result = ffi::get_key_status();
-    let err = result.err().ok_or("unexpected initialization");
-    assert!(matches!(err,Ok(e) if e.code==SoundTitleErrorCode::Internal && !e.retryable));
+fn ffi_suspend_and_revoke_are_terminal_for_the_current_session() {
+    let root =
+        std::env::temp_dir().join(format!("soundtitle-key-lifecycle-{}", std::process::id()));
+    let path = root.to_string_lossy().into_owned();
+    ffi::core_initialize(path, "lifecycle-device-0001".to_owned()).expect("init");
+    let initial = ffi::get_key_status().expect("status");
+    assert_eq!(
+        initial.state,
+        soundtitle_core::key_state::KeyState::RedDayOne
+    );
+    let suspended = ffi::suspend_key().expect("suspend");
+    assert_eq!(
+        suspended.state,
+        soundtitle_core::key_state::KeyState::Suspended
+    );
+    let revoked = ffi::revoke_key().expect("revoked");
+    assert_eq!(revoked.state, soundtitle_core::key_state::KeyState::Revoked);
+    let second_revoke = ffi::revoke_key().expect_err("revoked key cannot be revoked twice");
+    assert_eq!(second_revoke.code, SoundTitleErrorCode::PermissionDenied);
+    assert!(ffi::verify_audit_chain().expect("audit"));
 }
 
 #[test]

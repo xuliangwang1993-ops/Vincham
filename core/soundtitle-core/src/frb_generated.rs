@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2104909473;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2058740089;
 
 // Section: executor
 
@@ -244,6 +244,38 @@ fn wire__crate__ffi__issue_gate_challenge_impl(
         },
     )
 }
+fn wire__crate__ffi__revoke_key_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "revoke_key",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::revoke_key()?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__ffi__start_enrollment_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -338,6 +370,38 @@ fn wire__crate__ffi__submit_post_process_impl(
             move |context| {
                 transform_result_sse::<_, crate::error::SoundTitleError>((move || {
                     let output_ok = crate::ffi::submit_post_process(api_request)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__suspend_key_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "suspend_key",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::suspend_key()?;
                     Ok(output_ok)
                 })())
             }
@@ -1245,18 +1309,20 @@ fn pde_ffi_dispatcher_primary_impl(
         4 => wire__crate__ffi__get_key_status_impl(port, ptr, rust_vec_len, data_len),
         5 => wire__crate__ffi__get_upload_status_impl(port, ptr, rust_vec_len, data_len),
         6 => wire__crate__ffi__issue_gate_challenge_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__ffi__start_enrollment_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__ffi__submit_enrollment_round_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__ffi__submit_post_process_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__ffi__totp_hear_digit_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__ffi__totp_import_account_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__ffi__totp_list_accounts_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__ffi__totp_open_vault_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__ffi__totp_remove_account_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__ffi__totp_show_code_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__ffi__update_semantic_password_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__ffi__verify_audit_chain_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__ffi__verify_gate_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__ffi__revoke_key_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__ffi__start_enrollment_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__ffi__submit_enrollment_round_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__ffi__submit_post_process_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__ffi__suspend_key_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__ffi__totp_hear_digit_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__ffi__totp_import_account_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__ffi__totp_list_accounts_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__ffi__totp_open_vault_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__ffi__totp_remove_account_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__ffi__totp_show_code_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__ffi__update_semantic_password_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__ffi__verify_audit_chain_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__ffi__verify_gate_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
