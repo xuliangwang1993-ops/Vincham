@@ -6,6 +6,7 @@ import '../bridge/generated/error.dart' as rust;
 import '../bridge/generated/totp_vault.dart';
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
+import '../util/soundtitle_format.dart';
 
 class TotpPage extends StatefulWidget {
   const TotpPage({super.key});
@@ -307,16 +308,16 @@ class _TotpReadPageState extends State<TotpReadPage> {
         case 'mismatch':
           setState(() {
             _matched = 0;
-            _error = '读错一位，已从头开始';
+            _error = totpHearMessage('mismatch');
           });
         case 'expired':
           setState(() {
             _matched = 0;
-            _error = '验证码已过期，已显示新码';
+            _error = totpHearMessage('expired');
           });
           await _loadCode();
         default:
-          setState(() => _error = '验证状态未知');
+          setState(() => _error = totpHearMessage('unknown'));
       }
     } on rust.SoundTitleError catch (error) {
       if (!mounted) return;
@@ -365,7 +366,7 @@ class _TotpReadPageState extends State<TotpReadPage> {
                   Text(
                     code == null
                         ? '正在读取验证码'
-                        : '剩余 ${((code.remainingMs + 999) ~/ 1000)} 秒',
+                        : '剩余 ${totpRemainingSeconds(code.remainingMs)} 秒',
                     style: StType.caption.copyWith(
                       color: StColors.mutedForeground,
                     ),

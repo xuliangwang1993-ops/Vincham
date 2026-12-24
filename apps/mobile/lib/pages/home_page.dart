@@ -4,6 +4,7 @@ import '../bridge/generated/key_state.dart' as rust;
 import '../components/st_key_badge.dart';
 import '../components/st_meter.dart';
 import '../design/soundtitle_tokens.dart';
+import '../util/soundtitle_format.dart';
 
 class SoundTitleHomePage extends StatelessWidget {
   const SoundTitleHomePage({
@@ -31,14 +32,8 @@ class SoundTitleHomePage extends StatelessWidget {
   final Future<void> Function()? onRevokeKey;
   final bool lifecycleBusy;
 
-  String get _label {
-    final state = keyState;
-    if (state == rust.KeyState.suspended) return '已暂停';
-    if (state == rust.KeyState.revoked) return '已吊销';
-    if (state == rust.KeyState.unregistered) return '未登记';
-    if (isGreen) return '绿钥匙';
-    return coreReady ? '红钥匙 · 受限' : '未连接';
-  }
+  String get _label =>
+      keyStateLabel(keyState, isGreen: isGreen, coreReady: coreReady);
 
   @override
   Widget build(BuildContext context) {
@@ -53,38 +48,34 @@ class SoundTitleHomePage extends StatelessWidget {
     final soft = green ? StColors.greenKeySoft : StColors.redKeySoft;
     final badgeColor = green ? KeyColorView.green : KeyColorView.red;
     final canAct =
-        coreReady &&
-        auditValid &&
-        enrollmentAvailable &&
-        !frozen &&
-        !unregistered;
+        homeActionUnavailableReason(
+          state: state,
+          coreReady: coreReady,
+          auditValid: auditValid,
+          enrollmentAvailable: enrollmentAvailable,
+        ) ==
+        null;
     final actionLabel = green ? '测试 Gate' : '继续注册';
-    final meterLabel = green
-        ? '注册完成'
-        : frozen
-        ? '钥匙状态不可操作'
-        : unregistered
-        ? '尚未开始注册'
-        : enrollmentAvailable
-        ? '注册进度 $round / 5'
-        : '注册待安全密钥接入';
+    final meterLabel = homeMeterLabel(
+      state: state,
+      isGreen: green,
+      enrollmentAvailable: enrollmentAvailable,
+      round: round,
+    );
     final meterValue = green
         ? 1.0
         : frozen || unregistered
         ? 0.0
         : earningValue;
-    final auditLabel = coreReady && auditValid
-        ? 'SQLite 审计链一致'
-        : startupFailed
-        ? '初始化失败，无法验证审计链'
-        : coreReady
-        ? '审计链校验失败'
-        : '审计链待验证';
-    final auditSubtitle = coreReady && auditValid
-        ? 'SQLite事件序列与 SHA-256 一致；外部回滚锚点未接入'
-        : coreReady
-        ? '未通过校验，授权保持关闭'
-        : 'Rust Core 未初始化，尚无审计校验结果';
+    final auditLabel = homeAuditLabel(
+      coreReady: coreReady,
+      auditValid: auditValid,
+      startupFailed: startupFailed,
+    );
+    final auditSubtitle = homeAuditSubtitle(
+      coreReady: coreReady,
+      auditValid: auditValid,
+    );
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,

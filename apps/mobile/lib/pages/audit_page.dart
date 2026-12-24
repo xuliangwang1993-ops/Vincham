@@ -4,6 +4,7 @@ import '../bridge/generated/audit.dart';
 import '../bridge/generated/error.dart';
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
+import '../util/soundtitle_format.dart';
 
 /// Read-only audit detail page backed by the Rust Core audit tail.
 ///
@@ -20,7 +21,7 @@ class AuditPage extends StatefulWidget {
 }
 
 class _AuditPageState extends State<AuditPage> {
-  static const int _pageSize = 50;
+  static const int _pageSize = defaultAuditTailLimit;
 
   final List<AuditEvent> _events = [];
   bool _loading = true;
@@ -269,12 +270,12 @@ class _AuditEventCard extends StatelessWidget {
           const SizedBox(height: StSpace.sm),
           _EventField(
             label: '时间（本地）',
-            value: _formatLocalTime(event.timestampMs),
+            value: formatLocalTime(event.timestampMs),
           ),
           const SizedBox(height: StSpace.sm),
           _EventField(
             label: 'event_hash 前缀',
-            value: _hashPrefix(event.eventHash),
+            value: hashPrefix(event.eventHash),
           ),
         ],
       ),
@@ -301,18 +302,3 @@ class _EventField extends StatelessWidget {
     ],
   );
 }
-
-String _twoDigits(int value) => value.toString().padLeft(2, '0');
-
-String _formatLocalTime(Object timestampMs) {
-  final int millis = timestampMs is BigInt
-      ? timestampMs.toInt()
-      : timestampMs as int;
-  final local = DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
-  return '${local.year}-${_twoDigits(local.month)}-${_twoDigits(local.day)} '
-      '${_twoDigits(local.hour)}:${_twoDigits(local.minute)}:'
-      '${_twoDigits(local.second)}';
-}
-
-String _hashPrefix(String eventHash) =>
-    eventHash.length <= 12 ? eventHash : eventHash.substring(0, 12);
