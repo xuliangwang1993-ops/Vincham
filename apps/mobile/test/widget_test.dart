@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
@@ -6,6 +8,8 @@ import 'package:soundtitle/pages/home_page.dart';
 import 'package:soundtitle/pages/settings_page.dart';
 import 'package:soundtitle/pages/gate_page.dart';
 import 'package:soundtitle/pages/gate_readiness_page.dart';
+import 'package:soundtitle/bridge/generated/audit.dart';
+import 'package:soundtitle/bridge/generated/error.dart';
 import 'package:soundtitle/bridge/generated/gate.dart';
 import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
@@ -212,25 +216,183 @@ void main() {
     );
   });
 
-  testWidgets('audit page honestly shows not wired and fabricates no events', (
+  testWidgets(
+    'audit page shows loading then Rust error message without claiming consistency',
+    (tester) async {
+      final completer = Completer<List<AuditEvent>>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuditPage(
+            loadEvents: ({int limit = 50, String? cursor}) => completer.future,
+          ),
+        ),
+      );
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('加载中…'), findsOneWidget);
+      completer.completeError(
+        const SoundTitleError(
+          code: SoundTitleErrorCode.auditChainInvalid,
+          message: 'audit chain verification failed',
+          retryable: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('审计明细加载失败'), findsOneWidget);
+      expect(find.text('audit chain verification failed'), findsOneWidget);
+      expect(find.textContaining('一致'), findsNothing);
+      expect(find.textContaining('evt_'), findsNothing);
+      expect(find.text('外部回滚锚点未接入'), findsOneWidget);
+      expect(find.textContaining('只读，不写事件'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('audit page renders real events and loads more by last eventId', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: AuditPage()));
-    expect(find.text('只读审计明细'), findsOneWidget);
-    expect(find.text('审计明细接口未接入'), findsOneWidget);
-    expect(find.textContaining('StBridge 尚未提供 getAuditTail'), findsOneWidget);
-    expect(find.textContaining('evt_'), findsNothing);
-    expect(find.textContaining('event_id:'), findsNothing);
+    final limits = <int>[];
+    final cursors = <String?>[];
+    final first = _auditEvent(
+      eventId: 'evt_00000000000000000000000000000001',
+      eventType: 'enrollment.password',
+      actor: 'owner-device-0001',
+      outcome: 'denied',
+      timestampMs: 1767225600000,
+      payloadSha256: 'payload-secret-abc123',
+      eventHash: 'abcdef0123456789'.padRight(64, '0'),
+    );
+    final second = _auditEvent(
+      eventId: 'evt_00000000000000000000000000000002',
+      eventType: 'gate.verify',
+      actor: 'agent-01',
+      outcome: 'allowed',
+      timestampMs: 1767225660000,
+      payloadSha256: 'another-payload-secret',
+      eventHash: '1234567890abcdef'.padRight(64, 'f'),
+    );
+    final older = _auditEvent(
+      eventId: 'evt_00000000000000000000000000000003',
+      eventType: 'core.initialize',
+      actor: 'owner-device-0001',
+      outcome: 'ok',
+      timestampMs: 1767225540000,
+      payloadSha256: 'older-payload-secret',
+      eventHash: 'fedcba9876543210'.padRight(64, 'a'),
+    );
+    Future<List<AuditEvent>> loader({int limit = 50, String? cursor}) async {
+      limits.add(limit);
+      cursors.add(cursor);
+      if (cursor == null) return [first, second];
+      if (cursor == second.eventId) return [older];
+      return const <AuditEvent>[];
+    }
+
+    await tester.pumpWidget(MaterialApp(home: AuditPage(loadEvents: loader)));
+    await tester.pumpAndSettle();
+    expect(limits, [50]);
+    expect(cursors, [null]);
+    expect(find.text('enrollment.password'), findsOneWidget);
+    expect(find.text('denied'), findsOneWidget);
+    expect(find.text('owner-device-0001'), findsOneWidget);
+    expect(find.text(_formatLocalTime(1767225600000)), findsOneWidget);
+    expect(find.text('abcdef012345'), findsOneWidget);
+    expect(find.textContaining('payload-secret'), findsNothing);
+    expect(find.text('abcdef0123456789'.padRight(64, '0')), findsNothing);
+
     await tester.scrollUntilVisible(
-      find.text('接入后的展示字段'),
-      200,
+      find.text('加载更多'),
+      250,
       scrollable: find.byType(Scrollable),
     );
-    expect(find.text('接入后的展示字段'), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    expect(cursors, [null, second.eventId]);
+    expect(limits, [50, 50]);
+    await tester.scrollUntilVisible(
+      find.text('core.initialize'),
+      250,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(find.text('core.initialize'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('加载更多'),
+      250,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('加载更多'));
+    await tester.pumpAndSettle();
+    expect(cursors, [null, second.eventId, older.eventId]);
+    await tester.scrollUntilVisible(
+      find.text('已到最早事件'),
+      250,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(find.text('已到最早事件'), findsOneWidget);
+    expect(find.text('加载更多'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('settings opens the read-only audit page at narrow width', (
+  testWidgets('audit page shows empty hint and invents no events', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuditPage(
+          loadEvents: ({int limit = 50, String? cursor}) async =>
+              const <AuditEvent>[],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('暂无审计事件'), findsOneWidget);
+    expect(find.textContaining('evt_'), findsNothing);
+    expect(find.text('加载更多'), findsNothing);
+    expect(find.text('外部回滚锚点未接入'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('audit page renders real rows without overflow at narrow width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final event = _auditEvent(
+      eventId: 'evt_00000000000000000000000000000004',
+      eventType: 'gate.challenge.replay.detected',
+      actor: 'owner-device-0001-with-a-long-installation-identifier',
+      outcome: 'denied',
+      timestampMs: 1767225900000,
+      payloadSha256: 'narrow-payload-secret',
+      eventHash: '0011223344556677'.padRight(64, 'b'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuditPage(
+          loadEvents: ({int limit = 50, String? cursor}) async => [event],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(event.eventType), findsOneWidget);
+    expect(find.text(event.actor), findsOneWidget);
+    expect(find.text('001122334455'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('加载更多'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('settings opens the live audit page at narrow width', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -239,7 +401,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
-        routes: {'/audit': (_) => const AuditPage()},
+        routes: {
+          '/audit': (_) => AuditPage(
+            loadEvents: ({int limit = 50, String? cursor}) async =>
+                const <AuditEvent>[],
+          ),
+        },
         home: const SettingsPage(),
       ),
     );
@@ -250,10 +417,11 @@ void main() {
     );
     await tester.tap(find.text('SHA-256 审计链'));
     await tester.pumpAndSettle();
-    expect(find.text('审计明细接口未接入'), findsOneWidget);
     expect(find.byType(AuditPage), findsOneWidget);
+    expect(find.text('暂无审计事件'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
   testWidgets('TOTP policy page reports 未接入 while the bridge is ungenerated', (
     tester,
   ) async {
@@ -306,4 +474,32 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+AuditEvent _auditEvent({
+  required String eventId,
+  required String eventType,
+  required String actor,
+  required String outcome,
+  required int timestampMs,
+  required String payloadSha256,
+  required String eventHash,
+}) => AuditEvent(
+  eventId: eventId,
+  eventType: eventType,
+  actor: actor,
+  outcome: outcome,
+  timestampMs: timestampMs,
+  payloadSha256: payloadSha256,
+  previousHash: '0' * 64,
+  eventHash: eventHash,
+);
+
+String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+String _formatLocalTime(int timestampMs) {
+  final local = DateTime.fromMillisecondsSinceEpoch(timestampMs).toLocal();
+  return '${local.year}-${_twoDigits(local.month)}-${_twoDigits(local.day)} '
+      '${_twoDigits(local.hour)}:${_twoDigits(local.minute)}:'
+      '${_twoDigits(local.second)}';
 }

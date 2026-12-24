@@ -1,15 +1,112 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge/generated/audit.dart';
+import '../bridge/generated/error.dart';
+import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
 
-/// Read-only audit detail page.
+/// Read-only audit detail page backed by the Rust Core audit tail.
 ///
-/// The Rust Core already exposes `get_audit_tail` (read-only, paginated,
-/// chronological), but the generated Dart bridge and [StBridge] do not yet
-/// expose `getAuditTail`. Until they do, this page shows an explicit
-/// "not wired" state and never fabricates audit events.
-class AuditPage extends StatelessWidget {
-  const AuditPage({super.key});
+/// It never appends events, opens the Gate, or unlocks the TOTP vault.
+class AuditPage extends StatefulWidget {
+  const AuditPage({super.key, this.loadEvents});
+
+  /// Optional reader for tests; defaults to [StBridge.getAuditTail].
+  final Future<List<AuditEvent>> Function({int limit, String? cursor})?
+  loadEvents;
+
+  @override
+  State<AuditPage> createState() => _AuditPageState();
+}
+
+class _AuditPageState extends State<AuditPage> {
+  static const int _pageSize = 50;
+
+  final List<AuditEvent> _events = [];
+  bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  String? _error;
+  String? _loadMoreError;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchInitial();
+  }
+
+  Future<List<AuditEvent>> _load({int limit = _pageSize, String? cursor}) {
+    final loader = widget.loadEvents;
+    if (loader != null) return loader(limit: limit, cursor: cursor);
+    return StBridge.getAuditTail(limit: limit, cursor: cursor);
+  }
+
+  Future<void> _fetchInitial() async {
+    try {
+      final page = await _load(limit: _pageSize);
+      if (!mounted) return;
+      setState(() {
+        _events
+          ..clear()
+          ..addAll(page);
+        _loading = false;
+        _hasMore = page.isNotEmpty;
+      });
+    } on SoundTitleError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _reload() {
+    setState(() {
+      _loading = true;
+      _error = null;
+      _loadMoreError = null;
+      _hasMore = true;
+      _events.clear();
+    });
+    return _fetchInitial();
+  }
+
+  Future<void> _loadMore() async {
+    if (_loadingMore || _events.isEmpty) return;
+    final cursor = _events.last.eventId;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = null;
+    });
+    try {
+      final page = await _load(limit: _pageSize, cursor: cursor);
+      if (!mounted) return;
+      setState(() {
+        _events.addAll(page);
+        _loadingMore = false;
+        _hasMore = page.isNotEmpty;
+      });
+    } on SoundTitleError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadMoreError = error.message;
+        _loadingMore = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadMoreError = error.toString();
+        _loadingMore = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -20,10 +117,43 @@ class AuditPage extends StatelessWidget {
         Text('只读审计明细', style: StType.display),
         const SizedBox(height: StSpace.sm),
         Text(
-          '查看 SQLite 审计链中的真实事件；只读，不追加记录，也不打开 Gate 或 TOTP 保险库。',
+          '只读，不写事件；仅展示 SQLite 审计链中的真实事件，不打开 Gate 或 TOTP 保险库。',
           style: StType.body.copyWith(color: StColors.mutedForeground),
         ),
+        const SizedBox(height: StSpace.xs),
+        Text(
+          '外部回滚锚点未接入',
+          style: StType.caption.copyWith(color: StColors.warning),
+        ),
         const SizedBox(height: StSpace.lg),
+        ..._buildBody(),
+      ],
+    ),
+  );
+
+  List<Widget> _buildBody() {
+    if (_loading) {
+      return const [
+        Card(
+          child: Padding(
+            padding: EdgeInsets.all(StSpace.lg),
+            child: Column(
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(height: StSpace.md),
+                Text('加载中…', style: StType.body),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    if (_error != null) {
+      return [
         Card(
           child: Padding(
             padding: const EdgeInsets.all(StSpace.lg),
@@ -31,100 +161,158 @@ class AuditPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Icon(
-                  Icons.link_off_rounded,
+                  Icons.error_outline_rounded,
                   size: 36,
-                  color: StColors.warning,
+                  color: StColors.redKey,
                 ),
                 const SizedBox(height: StSpace.md),
-                const Text('审计明细接口未接入', style: StType.title),
+                const Text('审计明细加载失败', style: StType.title),
                 const SizedBox(height: StSpace.sm),
                 Text(
-                  'StBridge 尚未提供 getAuditTail，当前无法读取真实审计事件。',
+                  _error!,
                   style: StType.body.copyWith(color: StColors.mutedForeground),
                 ),
                 const SizedBox(height: StSpace.md),
-                const Divider(color: StColors.divider),
-                const _StatusRow(
-                  icon: Icons.memory_rounded,
-                  label: 'Rust Core',
-                  value: '已提供 get_audit_tail（只读分页）',
-                ),
-                const _StatusRow(
-                  icon: Icons.hub_outlined,
-                  label: 'Dart 桥接',
-                  value: 'StBridge.getAuditTail 尚未生成',
-                ),
-                const _StatusRow(
-                  icon: Icons.list_alt_outlined,
-                  label: '事件列表',
-                  value: '未加载，不显示占位事件',
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: OutlinedButton(
+                    onPressed: _reload,
+                    child: const Text('重试'),
+                  ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: StSpace.md),
-        const Card(
+      ];
+    }
+    if (_events.isEmpty) {
+      return [
+        Card(
           child: Padding(
-            padding: EdgeInsets.all(StSpace.md),
+            padding: const EdgeInsets.all(StSpace.lg),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('接入后的展示字段', style: StType.label),
-                SizedBox(height: StSpace.sm),
-                Text(
-                  'event_id · event_type · actor · outcome · timestamp_ms',
-                  style: StType.mono,
+                const Icon(
+                  Icons.inbox_outlined,
+                  size: 36,
+                  color: StColors.mutedForeground,
                 ),
-                SizedBox(height: StSpace.xs),
+                const SizedBox(height: StSpace.md),
+                const Text('暂无审计事件', style: StType.title),
+                const SizedBox(height: StSpace.sm),
                 Text(
-                  'payload_sha256 · previous_hash · event_hash',
-                  style: StType.mono,
+                  'SQLite 审计链中还没有记录；事件出现后会按真实数据列出。',
+                  style: StType.body.copyWith(color: StColors.mutedForeground),
                 ),
-                SizedBox(height: StSpace.sm),
-                Text('接通后按最新事件向前分页，每页按时间正序排列。', style: StType.caption),
               ],
             ),
           ),
         ),
+      ];
+    }
+    return [
+      for (final event in _events) ...[
+        _AuditEventCard(event: event),
+        const SizedBox(height: StSpace.md),
       ],
+      if (_loadMoreError != null) ...[
+        Text(
+          _loadMoreError!,
+          style: StType.body.copyWith(color: StColors.redKey),
+        ),
+        const SizedBox(height: StSpace.sm),
+      ],
+      if (_hasMore)
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: OutlinedButton(
+            onPressed: _loadingMore ? null : _loadMore,
+            child: Text(_loadingMore ? '加载中…' : '加载更多'),
+          ),
+        )
+      else
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: StSpace.sm),
+          child: Center(
+            child: Text(
+              '已到最早事件',
+              style: StType.caption.copyWith(color: StColors.mutedForeground),
+            ),
+          ),
+        ),
+    ];
+  }
+}
+
+class _AuditEventCard extends StatelessWidget {
+  const _AuditEventCard({required this.event});
+
+  final AuditEvent event;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    key: ValueKey('audit-event-${event.eventId}'),
+    child: Padding(
+      padding: const EdgeInsets.all(StSpace.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _EventField(label: 'event_type', value: event.eventType),
+          const SizedBox(height: StSpace.sm),
+          _EventField(label: 'outcome', value: event.outcome),
+          const SizedBox(height: StSpace.sm),
+          _EventField(label: 'actor', value: event.actor),
+          const SizedBox(height: StSpace.sm),
+          _EventField(
+            label: '时间（本地）',
+            value: _formatLocalTime(event.timestampMs),
+          ),
+          const SizedBox(height: StSpace.sm),
+          _EventField(
+            label: 'event_hash 前缀',
+            value: _hashPrefix(event.eventHash),
+          ),
+        ],
+      ),
     ),
   );
 }
 
-class _StatusRow extends StatelessWidget {
-  const _StatusRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+class _EventField extends StatelessWidget {
+  const _EventField({required this.label, required this.value});
 
-  final IconData icon;
   final String label;
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: StSpace.xs),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: StColors.mutedForeground),
-        const SizedBox(width: StSpace.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: StType.label),
-              const SizedBox(height: StSpace.xs),
-              Text(
-                value,
-                style: StType.body.copyWith(color: StColors.mutedForeground),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: StType.label.copyWith(color: StColors.mutedForeground),
+      ),
+      const SizedBox(height: StSpace.xs),
+      Text(value, style: StType.body),
+    ],
   );
 }
+
+String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+String _formatLocalTime(Object timestampMs) {
+  final int millis = timestampMs is BigInt
+      ? timestampMs.toInt()
+      : timestampMs as int;
+  final local = DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
+  return '${local.year}-${_twoDigits(local.month)}-${_twoDigits(local.day)} '
+      '${_twoDigits(local.hour)}:${_twoDigits(local.minute)}:'
+      '${_twoDigits(local.second)}';
+}
+
+String _hashPrefix(String eventHash) =>
+    eventHash.length <= 12 ? eventHash : eventHash.substring(0, 12);
