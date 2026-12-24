@@ -6,13 +6,21 @@ import WebKit
 /// Loads the bundled SoundTitle control-panel preview (www/index.html) inside a
 /// WKWebView. The page is the same HTML prototype used on Android/desktop; this
 /// shell only provides the native container so the iOS device can be tested
-/// before the Flutter iOS build is available.
+/// before the Flutter iOS build is available. The navigation bar exposes the
+/// SoundTitle account sign-in (account.soundtitle.org).
 final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
     private let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    private let accountButton = UIBarButtonItem()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        navigationItem.title = "SoundTitle"
+        accountButton.target = self
+        accountButton.action = #selector(openAccount)
+        navigationItem.rightBarButtonItem = accountButton
+        updateAccountButton()
+
         webView.navigationDelegate = self
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
@@ -23,6 +31,30 @@ final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         loadBundledPage()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        updateAccountButton()
+    }
+
+    private func updateAccountButton() {
+        if let id = AccountIdentity.load() {
+            accountButton.title = "账号 ✓"
+            accountButton.accessibilityLabel = "已登录 SoundTitle 账号 \(id.subject)"
+        } else {
+            accountButton.title = "账号"
+            accountButton.accessibilityLabel = "登录 SoundTitle 账号"
+        }
+    }
+
+    @objc private func openAccount() {
+        let vc = AccountLoginViewController()
+        vc.onSignedIn = { [weak self] _ in
+            DispatchQueue.main.async { self?.updateAccountButton() }
+        }
+        let nav = UINavigationController(rootViewController: vc)
+        present(nav, animated: true)
     }
 
     private func loadBundledPage() {
@@ -45,7 +77,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let ws = scene as? UIWindowScene else { return }
         let w = UIWindow(windowScene: ws)
-        w.rootViewController = SoundTitleViewController()
+        w.rootViewController = UINavigationController(rootViewController: SoundTitleViewController())
         w.makeKeyAndVisible()
         window = w
     }
