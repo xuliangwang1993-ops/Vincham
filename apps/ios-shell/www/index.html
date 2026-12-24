@@ -41,6 +41,7 @@ nav [aria-current]{color:#fff;font-weight:700}nav [aria-current] svg{stroke-widt
 .kb{position:fixed;bottom:0;left:0;right:0;background:#111B30;border-top:1px solid var(--line);padding:16px 16px calc(16px + env(safe-area-inset-bottom))}.kb .cta{margin-top:12px}
 .live i{height:64px;font-size:32px}.live .hit{background:var(--grnS);border-color:var(--grn);color:var(--grnT)}.sys{min-height:44px;background:none;border:0;padding:0;font-size:14px;display:flex;align-items:center}
 .red{--tone:var(--red);--toneT:var(--redT);--soft:var(--redS)}.green{--tone:var(--grn);--toneT:var(--grnT);--soft:var(--grnS)}.amber{--tone:var(--amb);--toneT:var(--ambT);--soft:var(--ambS)}
+.code.huge i{height:86px;font-size:46px;letter-spacing:2px}.code.huge .hit{background:var(--grnS);border-color:var(--grn);color:var(--grnT)}
 .bigcode{font:700 64px/1.1 ui-monospace,Menlo,monospace;letter-spacing:14px;text-align:center;margin:18px 0 10px}.bigcode small{display:block;font:400 13px/1.4 -apple-system,sans-serif;letter-spacing:0;color:var(--muted-foreground);margin-top:10px}
 </style></head><body>
 <div class="demo"><label for="st">演示状态</label><select id="st">
@@ -84,11 +85,11 @@ const badge=()=>`<span class="badge">${ic('key')}${S[st].b}</span>`;
 const audit=()=>st=='fail'?['无法校验','bad']:['链一致','ok'];
 const P={
 handoff(){const a=pendingAgent||'agent';return `<h1>待读的密码</h1>
-<section class="card key"><p class="sub">${a} 请求交麦 · 请读出这 6 位</p>
-<div class="bigcode">${pendingCode}<small>${a}</small></div>
+<section class="card key"><p class="sub">${a} 请求二次验证 · 请读出这 6 位</p>
+<div class="code huge" id="handoffCode" role="img" aria-label="待读密码 ${pendingCode}">${[0,1,2,3,4,5].map(n=>`<i>${pendingCode[n]||''}</i>`).join('')}</div>
 <button class="cta" id="handoffVoiceBtn">语音读码</button>
 <p class="sub" id="handoffStatus" aria-live="polite"></p></section>
-<p class="sub">读完自动回填到 ${a} 的认证框，不需要手动输入。</p>`},
+<p class="sub">读完由麦克注入 ${a} 的认证框，不需要手动输入。</p>`},
 home(){const s=S[st],reg=st=='red'||st=='none';return `<h1>控制台</h1>
 <section class="card key">${badge()}<p class="big">${s.t}</p><p>${s.d}</p>
 ${reg||st=='green'?steps()+`<p class="sub">注册进度 ${rounds()} / 5 轮</p>`:''}
@@ -151,7 +152,7 @@ $('#st').onchange=e=>{st=e.target.value;clearInterval(tm);fs=ip=0;ot=0;heard='';
 $('#adv').onclick=()=>{if(++done>=5)st='green';draw()};
 draw();
 
-window.__soundtitleVoiceResult=function(digits,err){const hs=document.getElementById('handoffStatus');const dd=(digits||'').slice(0,6);if(hs){hs.textContent=err?err:(dd.length>=6?(dd==pendingCode?'读对了，已回填（演示）':'读错了，再读一次'):'没听清，请再读一次')};
+window.__soundtitleVoiceResult=function(digits,err){const hs=document.getElementById('handoffStatus');const dd=(digits||'').slice(0,6);if(hs){const ok=!err&&dd.length>=6&&dd==pendingCode;hs.textContent=err?err:(dd.length>=6?(ok?'读对了，已注入（演示）':'读错了，再读一遍'):'没听清，请再读一次');const box=document.getElementById('handoffCode');if(box){[...box.children].forEach((c,i)=>{c.className=(!err&&dd[i]===pendingCode[i])?'hit':''})}}
   const gm=document.getElementById('gateVoiceMsg');
   const d=(digits||'').slice(0,6);
   if(gm){ gm.textContent = err ? err : (d.length>=6 ? (d=='482913'?'语音读码通过（演示）':'动态码不一致') : '没听清，请再读一次'); }
