@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/generated/audit.dart';
@@ -10,11 +11,15 @@ import '../util/soundtitle_format.dart';
 ///
 /// It never appends events, opens the Gate, or unlocks the TOTP vault.
 class AuditPage extends StatefulWidget {
-  const AuditPage({super.key, this.loadEvents});
+  const AuditPage({super.key, this.loadEvents, this.exportJsonl});
 
   /// Optional reader for tests; defaults to [StBridge.getAuditTail].
   final Future<List<AuditEvent>> Function({int limit, String? cursor})?
   loadEvents;
+
+  /// Optional read-only JSONL exporter for tests and future FRB wiring.
+  /// When null, the export button stays disabled and marked as unbound.
+  final Future<String> Function()? exportJsonl;
 
   @override
   State<AuditPage> createState() => _AuditPageState();
@@ -27,8 +32,11 @@ class _AuditPageState extends State<AuditPage> {
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
+  bool _exporting = false;
   String? _error;
   String? _loadMoreError;
+  String? _exportError;
+  String? _exportNotice;
 
   @override
   void initState() {
@@ -109,6 +117,91 @@ class _AuditPageState extends State<AuditPage> {
     }
   }
 
+  Future<void> _exportJsonl() async {
+    final exporter = widget.exportJsonl;
+    if (exporter == null || _exporting) return;
+    setState(() {
+      _exporting = true;
+      _exportError = null;
+      _exportNotice = null;
+    });
+    try {
+      final jsonl = await exporter();
+      await Clipboard.setData(ClipboardData(text: jsonl));
+      if (!mounted) return;
+      setState(() {
+        _exporting = false;
+        _exportNotice = '已复制 JSONL 到剪贴板';
+      });
+    } on SoundTitleError catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _exporting = false;
+        _exportError = error.message;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _exporting = false;
+        _exportError = error.toString();
+      });
+    }
+  }
+
+  Widget _buildExportCard() {
+    final exporterAvailable = widget.exportJsonl != null;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(StSpace.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('只读导出', style: StType.title),
+            const SizedBox(height: StSpace.xs),
+            Text(
+              '从 Rust Core 读取完整审计链并复制 JSONL 到剪贴板；不追加事件，也不写入本地文件。',
+              style: StType.body.copyWith(color: StColors.mutedForeground),
+            ),
+            const SizedBox(height: StSpace.md),
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: OutlinedButton.icon(
+                key: const ValueKey('audit-export-jsonl'),
+                onPressed: exporterAvailable && !_exporting
+                    ? _exportJsonl
+                    : null,
+                icon: const Icon(Icons.copy_all_outlined),
+                label: Text(_exporting ? '导出中…' : '导出 JSONL'),
+              ),
+            ),
+            if (!exporterAvailable) ...[
+              const SizedBox(height: StSpace.sm),
+              Text(
+                '待绑定：FRB 导出绑定尚未生成，按钮暂不可用。',
+                style: StType.caption.copyWith(color: StColors.warning),
+              ),
+            ],
+            if (_exportNotice != null) ...[
+              const SizedBox(height: StSpace.sm),
+              Text(
+                _exportNotice!,
+                style: StType.caption.copyWith(color: StColors.accent),
+              ),
+            ],
+            if (_exportError != null) ...[
+              const SizedBox(height: StSpace.sm),
+              Text(
+                _exportError!,
+                style: StType.body.copyWith(color: StColors.redKey),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('审计明细', style: StType.title)),
@@ -126,6 +219,8 @@ class _AuditPageState extends State<AuditPage> {
           '外部回滚锚点未接入',
           style: StType.caption.copyWith(color: StColors.warning),
         ),
+        const SizedBox(height: StSpace.lg),
+        _buildExportCard(),
         const SizedBox(height: StSpace.lg),
         ..._buildBody(),
       ],
