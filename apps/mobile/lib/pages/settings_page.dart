@@ -65,6 +65,18 @@ class SettingsPage extends StatelessWidget {
         ),
         const SizedBox(height: StSpace.md),
         const Card(
+          key: ValueKey('key-backup-info'),
+          child: ListTile(
+            leading: Icon(Icons.shield_outlined),
+            title: Text('密钥与备份'),
+            subtitle: Text(
+              '当前无密钥备份或迁移能力；密钥仅存本机安全存储，换机需重新绑定 TOTP 账号。详见 docs/key-backup.md。',
+            ),
+            isThreeLine: true,
+          ),
+        ),
+        const SizedBox(height: StSpace.md),
+        const Card(
           child: ListTile(
             leading: Icon(Icons.info_outline),
             title: Text('SoundTitle'),
