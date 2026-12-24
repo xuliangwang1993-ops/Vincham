@@ -6,6 +6,8 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'audit.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -52,6 +54,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   AgentTransport dco_decode_agent_transport(dynamic raw);
+
+  @protected
+  AuditEvent dco_decode_audit_event(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
@@ -127,6 +132,9 @@ abstract class SoundTitleBridgeApiImplPlatform
   KeyStatus dco_decode_key_status(dynamic raw);
 
   @protected
+  List<AuditEvent> dco_decode_list_audit_event(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -158,6 +166,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   TotpCode dco_decode_totp_code(dynamic raw);
+
+  @protected
+  TotpPolicyStatus dco_decode_totp_policy_status(dynamic raw);
 
   @protected
   TotpReadResult dco_decode_totp_read_result(dynamic raw);
@@ -206,6 +217,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   AgentTransport sse_decode_agent_transport(SseDeserializer deserializer);
+
+  @protected
+  AuditEvent sse_decode_audit_event(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
@@ -289,6 +303,9 @@ abstract class SoundTitleBridgeApiImplPlatform
   KeyStatus sse_decode_key_status(SseDeserializer deserializer);
 
   @protected
+  List<AuditEvent> sse_decode_list_audit_event(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -328,6 +345,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   TotpCode sse_decode_totp_code(SseDeserializer deserializer);
+
+  @protected
+  TotpPolicyStatus sse_decode_totp_policy_status(SseDeserializer deserializer);
 
   @protected
   TotpReadResult sse_decode_totp_read_result(SseDeserializer deserializer);
@@ -381,6 +401,9 @@ abstract class SoundTitleBridgeApiImplPlatform
     AgentTransport self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_audit_event(AuditEvent self, SseSerializer serializer);
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
@@ -485,6 +508,12 @@ abstract class SoundTitleBridgeApiImplPlatform
   void sse_encode_key_status(KeyStatus self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_audit_event(
+    List<AuditEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -543,6 +572,12 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   void sse_encode_totp_code(TotpCode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_totp_policy_status(
+    TotpPolicyStatus self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_totp_read_result(

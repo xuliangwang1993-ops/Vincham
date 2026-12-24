@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import 'audit.dart';
 import 'echo_gate.dart';
 import 'error.dart';
 import 'frb_generated.dart';
@@ -78,11 +79,26 @@ Future<PostProcessJob> submitPostProcess({
 Future<bool> verifyAuditChain() =>
     SoundTitleBridge.instance.api.crateFfiVerifyAuditChain();
 
+/// Read-only paginated view of the newest audit events in chronological order.
+/// `cursor` is the `event_id` of the oldest event already returned; `None` starts at the tail.
+/// Never appends audit events and never opens the Gate or TOTP vault.
+Future<List<AuditEvent>> getAuditTail({
+  required BigInt limit,
+  String? cursor,
+}) => SoundTitleBridge.instance.api.crateFfiGetAuditTail(
+  limit: limit,
+  cursor: cursor,
+);
+
 /// Unlocks the TOTP vault with the 32-byte key held by Keychain / Keystore.
 Future<TotpVaultStatus> totpOpenVault({required String deviceKeyB64}) =>
     SoundTitleBridge.instance.api.crateFfiTotpOpenVault(
       deviceKeyB64: deviceKeyB64,
     );
+
+/// Read-only TOTP policy snapshot; never opens the vault or grants authorization.
+Future<TotpPolicyStatus> getTotpPolicyStatus() =>
+    SoundTitleBridge.instance.api.crateFfiGetTotpPolicyStatus();
 
 /// Stores a scanned `otpauth://` URI encrypted; the URI itself is wiped afterwards.
 Future<TotpAccountSummary> totpImportAccount({required String uri}) =>

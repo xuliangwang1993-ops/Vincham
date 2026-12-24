@@ -70,6 +70,43 @@ class TotpCode {
           remainingMs == other.remainingMs;
 }
 
+/// Read-only snapshot of the TOTP policy posture. No authorization is granted.
+class TotpPolicyStatus {
+  final bool vaultOpen;
+  final int accountCount;
+  final bool redKeyRequiresBiometric;
+  final bool greenKeyRequiresVoiceprint;
+  final bool productionAuthorizationEnabled;
+
+  const TotpPolicyStatus({
+    required this.vaultOpen,
+    required this.accountCount,
+    required this.redKeyRequiresBiometric,
+    required this.greenKeyRequiresVoiceprint,
+    required this.productionAuthorizationEnabled,
+  });
+
+  @override
+  int get hashCode =>
+      vaultOpen.hashCode ^
+      accountCount.hashCode ^
+      redKeyRequiresBiometric.hashCode ^
+      greenKeyRequiresVoiceprint.hashCode ^
+      productionAuthorizationEnabled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TotpPolicyStatus &&
+          runtimeType == other.runtimeType &&
+          vaultOpen == other.vaultOpen &&
+          accountCount == other.accountCount &&
+          redKeyRequiresBiometric == other.redKeyRequiresBiometric &&
+          greenKeyRequiresVoiceprint == other.greenKeyRequiresVoiceprint &&
+          productionAuthorizationEnabled ==
+              other.productionAuthorizationEnabled;
+}
+
 class TotpReadResult {
   final String accountId;
 

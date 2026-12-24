@@ -3,6 +3,8 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'audit.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -80,7 +82,7 @@ class SoundTitleBridge
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 1214759235;
+  int get rustContentHash => 268065911;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -102,9 +104,16 @@ abstract class SoundTitleBridgeApi extends BaseApi {
 
   Future<String> crateFfiEnqueueRecording({required UploadJob job});
 
+  Future<List<AuditEvent>> crateFfiGetAuditTail({
+    required BigInt limit,
+    String? cursor,
+  });
+
   Future<GateReadiness> crateFfiGetGateReadiness();
 
   Future<KeyStatus> crateFfiGetKeyStatus();
+
+  Future<TotpPolicyStatus> crateFfiGetTotpPolicyStatus();
 
   Future<UploadStatus> crateFfiGetUploadStatus({required String jobId});
 
@@ -264,6 +273,40 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       const TaskConstMeta(debugName: "enqueue_recording", argNames: ["job"]);
 
   @override
+  Future<List<AuditEvent>> crateFfiGetAuditTail({
+    required BigInt limit,
+    String? cursor,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_usize(limit, serializer);
+          sse_encode_opt_String(cursor, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_audit_event,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiGetAuditTailConstMeta,
+        argValues: [limit, cursor],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiGetAuditTailConstMeta => const TaskConstMeta(
+    debugName: "get_audit_tail",
+    argNames: ["limit", "cursor"],
+  );
+
+  @override
   Future<GateReadiness> crateFfiGetGateReadiness() {
     return handler.executeNormal(
       NormalTask(
@@ -272,7 +315,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 5,
             port: port_,
           );
         },
@@ -299,7 +342,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 6,
             port: port_,
           );
         },
@@ -318,6 +361,33 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       const TaskConstMeta(debugName: "get_key_status", argNames: []);
 
   @override
+  Future<TotpPolicyStatus> crateFfiGetTotpPolicyStatus() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_totp_policy_status,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiGetTotpPolicyStatusConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiGetTotpPolicyStatusConstMeta =>
+      const TaskConstMeta(debugName: "get_totp_policy_status", argNames: []);
+
+  @override
   Future<UploadStatus> crateFfiGetUploadStatus({required String jobId}) {
     return handler.executeNormal(
       NormalTask(
@@ -327,7 +397,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 8,
             port: port_,
           );
         },
@@ -357,7 +427,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 9,
             port: port_,
           );
         },
@@ -386,7 +456,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 10,
             port: port_,
           );
         },
@@ -414,7 +484,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 11,
             port: port_,
           );
         },
@@ -448,7 +518,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 12,
             port: port_,
           );
         },
@@ -484,7 +554,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 13,
             port: port_,
           );
         },
@@ -513,7 +583,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 14,
             port: port_,
           );
         },
@@ -545,7 +615,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 15,
             port: port_,
           );
         },
@@ -575,7 +645,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 16,
             port: port_,
           );
         },
@@ -602,7 +672,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 17,
             port: port_,
           );
         },
@@ -632,7 +702,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 18,
             port: port_,
           );
         },
@@ -662,7 +732,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -692,7 +762,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },
@@ -720,7 +790,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 21,
             port: port_,
           );
         },
@@ -750,7 +820,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 22,
             port: port_,
           );
         },
@@ -780,7 +850,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 23,
             port: port_,
           );
         },
@@ -834,6 +904,24 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   AgentTransport dco_decode_agent_transport(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return AgentTransport.values[raw as int];
+  }
+
+  @protected
+  AuditEvent dco_decode_audit_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return AuditEvent(
+      eventId: dco_decode_String(arr[0]),
+      eventType: dco_decode_String(arr[1]),
+      actor: dco_decode_String(arr[2]),
+      outcome: dco_decode_String(arr[3]),
+      timestampMs: dco_decode_i_64(arr[4]),
+      payloadSha256: dco_decode_String(arr[5]),
+      previousHash: dco_decode_String(arr[6]),
+      eventHash: dco_decode_String(arr[7]),
+    );
   }
 
   @protected
@@ -1079,6 +1167,12 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  List<AuditEvent> dco_decode_list_audit_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_audit_event).toList();
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
@@ -1177,6 +1271,21 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       accountId: dco_decode_String(arr[0]),
       code: dco_decode_String(arr[1]),
       remainingMs: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  TotpPolicyStatus dco_decode_totp_policy_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return TotpPolicyStatus(
+      vaultOpen: dco_decode_bool(arr[0]),
+      accountCount: dco_decode_u_32(arr[1]),
+      redKeyRequiresBiometric: dco_decode_bool(arr[2]),
+      greenKeyRequiresVoiceprint: dco_decode_bool(arr[3]),
+      productionAuthorizationEnabled: dco_decode_bool(arr[4]),
     );
   }
 
@@ -1309,6 +1418,29 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return AgentTransport.values[inner];
+  }
+
+  @protected
+  AuditEvent sse_decode_audit_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_eventId = sse_decode_String(deserializer);
+    var var_eventType = sse_decode_String(deserializer);
+    var var_actor = sse_decode_String(deserializer);
+    var var_outcome = sse_decode_String(deserializer);
+    var var_timestampMs = sse_decode_i_64(deserializer);
+    var var_payloadSha256 = sse_decode_String(deserializer);
+    var var_previousHash = sse_decode_String(deserializer);
+    var var_eventHash = sse_decode_String(deserializer);
+    return AuditEvent(
+      eventId: var_eventId,
+      eventType: var_eventType,
+      actor: var_actor,
+      outcome: var_outcome,
+      timestampMs: var_timestampMs,
+      payloadSha256: var_payloadSha256,
+      previousHash: var_previousHash,
+      eventHash: var_eventHash,
+    );
   }
 
   @protected
@@ -1595,6 +1727,18 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  List<AuditEvent> sse_decode_list_audit_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <AuditEvent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_audit_event(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -1729,6 +1873,23 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       accountId: var_accountId,
       code: var_code,
       remainingMs: var_remainingMs,
+    );
+  }
+
+  @protected
+  TotpPolicyStatus sse_decode_totp_policy_status(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_vaultOpen = sse_decode_bool(deserializer);
+    var var_accountCount = sse_decode_u_32(deserializer);
+    var var_redKeyRequiresBiometric = sse_decode_bool(deserializer);
+    var var_greenKeyRequiresVoiceprint = sse_decode_bool(deserializer);
+    var var_productionAuthorizationEnabled = sse_decode_bool(deserializer);
+    return TotpPolicyStatus(
+      vaultOpen: var_vaultOpen,
+      accountCount: var_accountCount,
+      redKeyRequiresBiometric: var_redKeyRequiresBiometric,
+      greenKeyRequiresVoiceprint: var_greenKeyRequiresVoiceprint,
+      productionAuthorizationEnabled: var_productionAuthorizationEnabled,
     );
   }
 
@@ -1871,6 +2032,19 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_audit_event(AuditEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.eventId, serializer);
+    sse_encode_String(self.eventType, serializer);
+    sse_encode_String(self.actor, serializer);
+    sse_encode_String(self.outcome, serializer);
+    sse_encode_i_64(self.timestampMs, serializer);
+    sse_encode_String(self.payloadSha256, serializer);
+    sse_encode_String(self.previousHash, serializer);
+    sse_encode_String(self.eventHash, serializer);
   }
 
   @protected
@@ -2098,6 +2272,18 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_list_audit_event(
+    List<AuditEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_audit_event(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -2216,6 +2402,19 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     sse_encode_String(self.accountId, serializer);
     sse_encode_String(self.code, serializer);
     sse_encode_i_64(self.remainingMs, serializer);
+  }
+
+  @protected
+  void sse_encode_totp_policy_status(
+    TotpPolicyStatus self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.vaultOpen, serializer);
+    sse_encode_u_32(self.accountCount, serializer);
+    sse_encode_bool(self.redKeyRequiresBiometric, serializer);
+    sse_encode_bool(self.greenKeyRequiresVoiceprint, serializer);
+    sse_encode_bool(self.productionAuthorizationEnabled, serializer);
   }
 
   @protected
