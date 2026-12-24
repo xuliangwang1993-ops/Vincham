@@ -128,7 +128,9 @@ otp(){const can=st=='red'||st=='green',g=st=='green';return back('gate','Gate')+
 <p class="sub">${ot==3?'等下一组数字出现后再读一次。':'读完自动比对，不用复制，也不用切回来粘贴。'}</p></section>
 <section class="card" aria-live="polite"><h2>核验结果</h2>${item('动态码',...[['等待'],['正在听'],['通过','ok'],['未通过','bad']][ot])}${item('声纹',...(g?(ot==2?['通过','ok']:['同时核验']):['红钥匙阶段不核验']))}
 ${ot==2?item('可以放行',g?'本次请求的操作':'仅低风险降噪',g?'ok':'warn'):''}
-${can?`<div class="two"><button class="ghost" data-say="1">演示读对</button><button class="ghost" data-say="0">演示读错</button></div>`:why('当前钥匙状态不允许授权。')}</section>
+${can?`<div class="two"><button class="ghost" data-say="1">演示读对</button><button class="ghost" data-say="0">演示读错</button></div>
+<button class="cta" id="voiceBtn" style="margin-top:10px">语音读码</button>
+<p class="sub" id="voiceMsg" aria-live="polite"></p>`:why('当前钥匙状态不允许授权。')}</section>
 <p class="sub">以上是模拟，没有使用麦克风，也没有真的授权。</p>`},
 log(){const a=audit();return `<h1>审计</h1><section class="card"><h2>完整性</h2>${item('事件顺序与 SHA-256',...a)}${item('整库回滚保护','未接入','warn')}</section>
 <section class="card"><h2>授权、断连、吊销</h2><p style="margin-top:12px">暂时看不到明细</p><p class="sub">核心目前只返回校验结果，还没有读取事件列表的接口。</p></section>`},
@@ -137,8 +139,10 @@ set(){return `<h1>设置</h1><section class="card"><h2>安全</h2><button class=
 function draw(){if(page=='enroll'&&st!='red'&&st!='none')page='home';
 $('nav').hidden=page=='fill'||page=='ios';$('#app').className=S[st].c;$('#app').innerHTML=P[page]();$('#st').value=st;$('#adv').disabled=st!='red';
 $('#nav').innerHTML=[['home','控制台'],['gate','Gate'],['log','审计'],['set','设置']].map(([k,t])=>`<button data-p="${k}" ${k==page||(k=='home'&&page=='enroll')||(k=='set'&&page=='sem')||(k=='gate'&&page=='otp')?'aria-current="page"':''}>${ic(k)}${t}</button>`).join('')}
-document.addEventListener('click',e=>{const w=e.target.closest('[data-w]'),y=e.target.closest('[data-say]');if(w){way=w.dataset.w;draw();$('[data-w='+way+']').focus()}if(y)say(y.dataset.say=='1');const i=e.target.closest('[data-i]'),v=e.target.closest('[data-r]');if(i){clearInterval(tm);heard='';ip=+i.dataset.i;draw()}if(v)v.dataset.r=='ret'?ret():read(v.dataset.r);const f=e.target.closest('[data-f]'),h=e.target.closest('[data-h]');if(f){fs=+f.dataset.f;clearInterval(tm);heard='';draw()}if(h)hear(h.dataset.h);const b=e.target.closest('[data-p]');if(b){clearInterval(tm);fs=ip=0;ot=0;heard='';page=b.dataset.p;draw();scrollTo(0,0)}});
+document.addEventListener('click',e=>{if(e.target.closest('#voiceBtn')){const m=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.soundtitleVoice;if(m){document.getElementById('voiceMsg').textContent='正在听…';m.postMessage('listen')}else{document.getElementById('voiceMsg').textContent='此设备不支持语音读码'}return}const w=e.target.closest('[data-w]'),y=e.target.closest('[data-say]');if(w){way=w.dataset.w;draw();$('[data-w='+way+']').focus()}if(y)say(y.dataset.say=='1');const i=e.target.closest('[data-i]'),v=e.target.closest('[data-r]');if(i){clearInterval(tm);heard='';ip=+i.dataset.i;draw()}if(v)v.dataset.r=='ret'?ret():read(v.dataset.r);const f=e.target.closest('[data-f]'),h=e.target.closest('[data-h]');if(f){fs=+f.dataset.f;clearInterval(tm);heard='';draw()}if(h)hear(h.dataset.h);const b=e.target.closest('[data-p]');if(b){clearInterval(tm);fs=ip=0;ot=0;heard='';page=b.dataset.p;draw();scrollTo(0,0)}});
 $('#st').onchange=e=>{st=e.target.value;clearInterval(tm);fs=ip=0;ot=0;heard='';if(st=='red')done=1;draw()};
 $('#adv').onclick=()=>{if(++done>=5)st='green';draw()};
 draw();
+
+window.__soundtitleVoiceResult=function(digits,err){const m=document.getElementById('voiceMsg');if(err){m.textContent=err;return}heard=(digits||'').slice(0,6);if(heard.length>=6){const ok=heard=='482913';ot=ok?2:3;m.textContent=ok?'语音读码通过（演示）':'动态码不一致'}else{m.textContent='没听清，请再读一次'}draw()};
 </script></body></html>

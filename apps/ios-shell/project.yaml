@@ -9,11 +9,13 @@ min_ios: "17.0"
 language: swift
 sources: [src/*.swift]
 resources: [www/index.html]
-frameworks: [UIKit, WebKit, Foundation]
+frameworks: [UIKit, WebKit, Foundation, AVFoundation, Speech]
 info:
   UIApplicationSceneManifest:
     UIApplicationSupportsMultipleScenes: false
   UILaunchScreen: {}
+  NSSpeechRecognitionUsageDescription: 语音读码时用系统离线语音识别来听 6 位数字。
+  NSMicrophoneUsageDescription: 语音读码时用麦克风听你读出的验证码数字。
   UISupportedInterfaceOrientations:
     - UIInterfaceOrientationPortrait
 sign:
