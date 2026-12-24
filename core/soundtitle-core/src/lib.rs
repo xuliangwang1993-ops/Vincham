@@ -10,6 +10,7 @@ mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be
 pub mod gate;
 pub mod key_state;
 pub mod mcp_hub;
+pub mod mcp_transport;
 pub mod mic_handoff;
 pub mod post_process;
 pub mod totp;
