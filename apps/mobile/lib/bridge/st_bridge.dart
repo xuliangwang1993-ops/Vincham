@@ -50,6 +50,8 @@ abstract final class StBridge {
     int limit = 50,
     String? cursor,
   }) => api.getAuditTail(limit: BigInt.from(limit), cursor: cursor);
+  static Future<TotpPolicyStatus> getTotpPolicyStatus() =>
+      api.getTotpPolicyStatus();
 
   static Future<TotpVaultStatus> openTotpVault(String deviceKeyB64) =>
       api.totpOpenVault(deviceKeyB64: deviceKeyB64);
