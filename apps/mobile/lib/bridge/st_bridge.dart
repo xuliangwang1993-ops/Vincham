@@ -1,3 +1,4 @@
+import 'generated/audit.dart';
 import 'generated/echo_gate.dart';
 import 'generated/ffi.dart' as api;
 import 'generated/frb_generated.dart';
@@ -43,6 +44,12 @@ abstract final class StBridge {
   static Future<PostProcessJob> submitPostProcess(PostProcessRequest request) =>
       api.submitPostProcess(request: request);
   static Future<bool> verifyAuditChain() => api.verifyAuditChain();
+
+  /// Read-only, paginated view of the newest audit events.
+  static Future<List<AuditEvent>> getAuditTail({
+    int limit = 50,
+    String? cursor,
+  }) => api.getAuditTail(limit: BigInt.from(limit), cursor: cursor);
 
   static Future<TotpVaultStatus> openTotpVault(String deviceKeyB64) =>
       api.totpOpenVault(deviceKeyB64: deviceKeyB64);
