@@ -628,6 +628,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'settings shows read-only key backup guidance pointing to docs at narrow width',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
+      await tester.scrollUntilVisible(
+        find.text('密钥与备份'),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('密钥与备份'), findsOneWidget);
+      expect(find.textContaining('docs/key-backup.md'), findsOneWidget);
+      expect(find.textContaining('重新绑定 TOTP 账号'), findsOneWidget);
+      expect(find.textContaining('导出'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(ElevatedButton), findsNothing);
+      expect(find.byType(OutlinedButton), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('TOTP policy page can be constructed with the default loader', () {
     expect(
       const TotpPolicyPage(key: ValueKey('totp-policy')),
