@@ -654,6 +654,122 @@ void main() {
     },
   );
 
+  testWidgets('settings entries open their injected read-only routes', (
+    tester,
+  ) async {
+    final navigatorKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        routes: {
+          '/totp': (_) => const Scaffold(body: Text('验证码路由')),
+          '/totp-policy': (_) => TotpPolicyPage(
+            loadStatus: () async => const TotpPolicyStatus(
+              vaultOpen: false,
+              accountCount: 0,
+              redKeyRequiresBiometric: true,
+              greenKeyRequiresVoiceprint: true,
+              productionAuthorizationEnabled: false,
+            ),
+          ),
+          '/audit': (_) => AuditPage(
+            loadEvents: ({int limit = 50, String? cursor}) async =>
+                const <AuditEvent>[],
+          ),
+        },
+        home: const SettingsPage(),
+      ),
+    );
+
+    await tester.tap(find.text('验证码'));
+    await tester.pumpAndSettle();
+    expect(find.text('验证码路由'), findsOneWidget);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('TOTP 策略'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TotpPolicyPage), findsOneWidget);
+    expect(find.text('只读状态，不授权：不打开验证码仓库，也不授予生产授权。'), findsOneWidget);
+    navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('SHA-256 审计链'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.tap(find.text('SHA-256 审计链'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AuditPage), findsOneWidget);
+    expect(find.text('暂无审计事件'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'settings has accurate read-only entries, privacy text, no switches at narrow width',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
+
+      expect(find.byType(Switch), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.byType(CheckboxListTile), findsNothing);
+
+      final totpTile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, '验证码'),
+      );
+      expect(totpTile.onTap, isNotNull);
+
+      final policyTile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, 'TOTP 策略'),
+      );
+      expect(policyTile.onTap, isNotNull);
+      expect(find.textContaining('只读状态，不授权'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('SHA-256 审计链'),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
+      final auditTile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, 'SHA-256 审计链'),
+      );
+      expect(auditTile.onTap, isNotNull);
+
+      await tester.scrollUntilVisible(
+        find.text('密钥与备份'),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
+      final backupTile = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, '密钥与备份'),
+      );
+      expect(backupTile.onTap, isNull);
+      expect(backupTile.trailing, isNull);
+
+      await tester.scrollUntilVisible(
+        find.text('隐私'),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('隐私'), findsOneWidget);
+      expect(find.textContaining('声纹模板加密存储'), findsOneWidget);
+      expect(find.textContaining('原始注册音频不保存'), findsOneWidget);
+      expect(find.textContaining('审计只存 hash'), findsOneWidget);
+      expect(find.textContaining('TOTP 密钥用系统安全存储加密'), findsOneWidget);
+      expect(find.textContaining('生产授权未开放'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('TOTP policy page can be constructed with the default loader', () {
     expect(
       const TotpPolicyPage(key: ValueKey('totp-policy')),
