@@ -25,6 +25,12 @@ use crate::upload_queue::{UploadJob, UploadStatus};
 
 const VOICEPRINT_KEY_ID: &str = "voiceprint-primary";
 
+// Fail-closed contract marker: no trusted native capture/secure-storage bridge is wired yet.
+// See docs/capture-bridge.md for the minimum bridge protocol and the compile-time/platform
+// admission conditions required before the trusted FFI entries can stop rejecting.
+// This constant is private and must not change runtime behavior.
+const TRUSTED_CAPTURE_BRIDGE_REQUIRED: bool = true;
+
 struct CoreState {
     gate: SoundTitleGate,
     audit: SqliteAuditChain,
@@ -85,7 +91,11 @@ fn with_core_state<T>(
     operation(state)
 }
 
+// Keep the trusted-bridge contract marker compiled in without changing the fail-closed behavior.
+// While TRUSTED_CAPTURE_BRIDGE_REQUIRED is true, every trusted FFI entry is rejected here and
+// can never be bypassed by UI-supplied vectors, sessions, or readiness flags.
 fn reject_ffi_operation<T>(event_type: &str) -> Result<T, SoundTitleError> {
+    let _ = TRUSTED_CAPTURE_BRIDGE_REQUIRED;
     let slot = CORE_STATE.get_or_init(|| Mutex::new(None));
     let mut guard = slot.lock().map_err(|_| core_unavailable())?;
     let state = guard.as_mut().ok_or_else(core_unavailable)?;
