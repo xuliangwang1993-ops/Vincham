@@ -11,6 +11,7 @@ import WebKit
 final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
     private let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     private let accountButton = UIBarButtonItem()
+    private var voiceHandler: VoiceMessageHandler?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -22,6 +23,11 @@ final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
         updateAccountButton()
 
         webView.navigationDelegate = self
+        let vh = VoiceMessageHandler { [weak self] digits, err in
+            self?.deliverVoiceResult(digits: digits, error: err)
+        }
+        voiceHandler = vh
+        webView.configuration.userContentController.add(vh, name: "soundtitleVoice")
         webView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(webView)
         NSLayoutConstraint.activate([
@@ -69,6 +75,36 @@ final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         title = webView.title
+    }
+
+    private func deliverVoiceResult(digits: String, error: String?) {
+        let encodedDigits = jsString(digits)
+        let encodedError = error.map { jsString($0) } ?? "null"
+        let js = "window.__soundtitleVoiceResult && window.__soundtitleVoiceResult(\(encodedDigits), \(encodedError))"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    private func jsString(_ v: String) -> String {
+        let data = try? JSONSerialization.data(withJSONObject: [v], options: [])
+        if let data = data, let s = String(data: data, encoding: .utf8) {
+            return String(s.dropFirst().dropLast())
+        }
+        return "\"\""
+    }
+}
+
+final class VoiceMessageHandler: NSObject, WKScriptMessageHandler {
+    private let onResult: (String, String?) -> Void
+    init(onResult: @escaping (String, String?) -> Void) { self.onResult = onResult; super.init() }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "soundtitleVoice" else { return }
+        VoiceDigitsRecognizer.requestAuthorization { [weak self] ok in
+            guard ok else { self?.onResult("", "需要语音识别和麦克风权限"); return }
+            VoiceDigitsRecognizer.shared.listen { digits in
+                self?.onResult(digits, digits.isEmpty ? "没听清，请再读一次" : nil)
+            }
+        }
     }
 }
 
