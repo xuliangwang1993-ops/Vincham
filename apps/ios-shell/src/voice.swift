@@ -17,6 +17,7 @@ final class VoiceDigitsRecognizer {
     private var task: SFSpeechRecognitionTask?
     private var timeoutWork: DispatchWorkItem?
     private var finished = false
+    private var finishHandler: ((String) -> Void)?
 
     private(set) var lastErrorMessage: String?
 
@@ -83,20 +84,30 @@ final class VoiceDigitsRecognizer {
         self.request = request
 
         var best = ""
+        var didFinish = false
+
+        // All cleanup runs on the main queue so removeTapOnBus can never race
+        // with installTap/engine.stop and is invoked at most once.
         let finish: (String) -> Void = { [weak self] digits in
-            guard let self = self, !self.finished else { return }
-            self.finished = true
-            self.timeoutWork?.cancel()
-            self.task?.cancel()
-            self.task = nil
-            input.removeTap(onBus: 0)
-            self.audioEngine?.stop()
-            self.audioEngine = nil
-            self.request = nil
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
-            onDigits(digits)
+            DispatchQueue.main.async {
+                guard let self = self, !didFinish else { return }
+                didFinish = true
+                self.finished = true
+                self.timeoutWork?.cancel()
+                self.task?.cancel()
+                self.task = nil
+                if let e = self.audioEngine {
+                    e.inputNode.removeTap(onBus: 0)
+                    e.stop()
+                }
+                self.audioEngine = nil
+                self.request = nil
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                onDigits(digits)
+            }
         }
 
+        self.finishHandler = finish
         let work = DispatchWorkItem { finish(best) }
         self.timeoutWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + timeoutSeconds, execute: work)
@@ -117,14 +128,12 @@ final class VoiceDigitsRecognizer {
 
     func cancel() {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, !self.finished else { return }
-            self.finished = true
-            self.timeoutWork?.cancel()
-            self.task?.cancel()
-            self.audioEngine?.stop()
-            self.audioEngine = nil
+            guard let self = self else { return }
+            self.finishHandler?("")
+            self.finishHandler = nil
         }
     }
+
 }
 
 /// Converts spoken Chinese digit words ("四八二九一三") into ASCII digits.
