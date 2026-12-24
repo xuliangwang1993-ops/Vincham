@@ -54,6 +54,17 @@
     "mic_handoff": {
       "type": "boolean",
       "description": "agent 在认证前把自己的麦克风交给声纹锁（见 docs/gate-mic-handoff.md）"
+    },
+    "voice_control": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "raise_to_front",
+          "handoff_to_background"
+        ]
+      },
+      "description": "Gate agent 接受的两类语音指令：把后台 agent 拉到前台 / 把前台麦克风传到后台"
     }
   },
   "required": [

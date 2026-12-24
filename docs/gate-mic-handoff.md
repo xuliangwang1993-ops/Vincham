@@ -58,3 +58,24 @@ RestWebhook）。本规范要求：
 - **iOS**：系统不允许盖在别的 App 之上；后台录音靠 `UIBackgroundModes: audio` 保持；
   交接入口通常是通知 / Live Activity（灵动岛）提示用户点开声纹锁，由声纹锁拿麦读码。
   取麦者 agent 在 iOS 上需通过系统允许的方式（通知引用 / 同 App 内嵌 WebView）把请求交给声纹锁。
+
+## Gate agent 的附加能力（语音驱动）
+
+安装了 Gate 的 agent 比普通 App 多出两项能力，由 Gate 授权并通过声纹锁的语音指令触发：
+
+1. **语音把后台 agent 拉到前台**
+   - agent 在后台（未占屏）时，用户在声纹锁说出指定指令（如「把 X 拉出来」），
+     Gate 将对应 agent 的界面带到前台。
+   - 只对**装了 Gate 的 agent** 生效；不是 Gate agent 的东西不在这个能力里。
+2. **前台麦克风传到后台**
+   - 前台 agent（或声纹锁）正在占麦克风时，用户语音指令可把麦克风交到后台
+     （例如「转到后台」「把麦交给 X」）：前台释放 audio session → 后台 agent
+     通过 Gate 的前台服务接麦继续听。
+
+对应 Gate 协议字段（均为 `additionalProperties: true`，向后兼容）：
+- `mic_handoff: true` —— agent 承诺交麦/接麦（已有）
+- `voice_control: ["raise_to_front", "handoff_to_background"]` —— agent 在 Gate 注册时声明
+  它接受上述两类语音指令
+
+Android 实现：前台服务（`FOREGROUND_SERVICE_TYPE_MICROPHONE`）+ `AudioFocus` +
+语音命令识别；iOS 受系统限制（后台靠 `UIBackgroundModes: audio`，无法盖在其他 App 上）。
