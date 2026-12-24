@@ -1,0 +1,24 @@
+# SoundTitle iOS shell — UIKit + WKWebView loading the bundled www/index.html
+# Signing: p12 from the user's paid developer account (set after the profile exists).
+name: SoundTitle
+display_name: SoundTitle
+bundle_id: com.soundtitle.soundtitle   # must match the App ID / provisioning profile
+version: "0.1.0"
+build: "1"
+min_ios: "17.0"
+language: swift
+sources: [src/*.swift]
+resources: [www/index.html]
+frameworks: [UIKit, WebKit, Foundation]
+info:
+  UIApplicationSceneManifest:
+    UIApplicationSupportsMultipleScenes: false
+  UILaunchScreen: {}
+  UISupportedInterfaceOrientations:
+    - UIInterfaceOrientationPortrait
+sign:
+  mode: p12
+  p12: ~/.ios-signer/keys/dev.p12
+  password_env: IOSDEV_P12_PASS
+  profile: /var/minis/workspace/SoundTitle_Dev.mobileprovision
+  udid: 00008150-001064481ED8401C
