@@ -26,7 +26,11 @@
     },
     "transport": {
       "type": "string",
-      "enum": ["Mcp", "LocalIpc", "RestWebhook"]
+      "enum": [
+        "Mcp",
+        "LocalIpc",
+        "RestWebhook"
+      ]
     },
     "nonce": {
       "type": "string",
@@ -42,10 +46,19 @@
     },
     "required_key": {
       "type": "string",
-      "enum": ["Red", "Green"]
+      "enum": [
+        "Red",
+        "Green"
+      ]
+    },
+    "mic_handoff": {
+      "type": "boolean",
+      "description": "agent 在认证前把自己的麦克风交给声纹锁（见 docs/gate-mic-handoff.md）"
     }
   },
-  "required": ["protocol_version"],
+  "required": [
+    "protocol_version"
+  ],
   "anyOf": [
     {
       "required": [

@@ -64,6 +64,10 @@ pub struct GateChallengeRequest {
     pub transport: AgentTransport,
     pub nonce: String,
     pub issued_at_ms: i64,
+    /// Agent promises to hand its microphone to the voice lock for read-out
+    /// (see docs/gate-mic-handoff.md). Optional; defaults to false.
+    #[serde(default)]
+    pub mic_handoff: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

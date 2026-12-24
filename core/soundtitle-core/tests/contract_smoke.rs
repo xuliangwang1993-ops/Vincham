@@ -35,6 +35,7 @@ fn gate_challenge_request_serializes_locked_fields() {
         transport: AgentTransport::LocalIpc,
         nonce: "0123456789abcdef".to_owned(),
         issued_at_ms: 1,
+        mic_handoff: false,
     };
 
     let value = serde_json::to_value(request);

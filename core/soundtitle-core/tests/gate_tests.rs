@@ -86,6 +86,7 @@ fn request(
         transport: AgentTransport::LocalIpc,
         nonce: nonce.to_owned(),
         issued_at_ms,
+        mic_handoff: false,
     }
 }
 

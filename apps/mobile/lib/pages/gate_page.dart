@@ -51,6 +51,7 @@ class _GatePageState extends State<GatePage> {
       transport: AgentTransport.localIpc,
       nonce: _generateNonce(),
       issuedAtMs: DateTime.now().millisecondsSinceEpoch,
+      micHandoff: true,
     );
     try {
       final issue = widget.issueChallenge ?? StBridge.issueGateChallenge;

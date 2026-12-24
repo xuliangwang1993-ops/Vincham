@@ -59,6 +59,7 @@ fn ffi_trusted_entries_fail_closed_without_leaking_raw_vector() -> Result<(), So
         transport: AgentTransport::LocalIpc,
         nonce: "trusted-bridge-nonce-0001".to_owned(),
         issued_at_ms: 1_700_000_000_000,
+        mic_handoff: false,
     };
     let verification = GateVerificationRequest {
         protocol_version: "1.0".to_owned(),

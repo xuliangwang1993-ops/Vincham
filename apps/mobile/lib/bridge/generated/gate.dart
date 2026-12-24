@@ -62,6 +62,10 @@ class GateChallengeRequest {
   final String nonce;
   final PlatformInt64 issuedAtMs;
 
+  /// Agent promises to hand its microphone to the voice lock for read-out
+  /// (see docs/gate-mic-handoff.md). Optional; defaults to false.
+  final bool micHandoff;
+
   const GateChallengeRequest({
     required this.protocolVersion,
     required this.agentId,
@@ -70,6 +74,7 @@ class GateChallengeRequest {
     required this.transport,
     required this.nonce,
     required this.issuedAtMs,
+    required this.micHandoff,
   });
 
   @override
@@ -80,7 +85,8 @@ class GateChallengeRequest {
       riskLevel.hashCode ^
       transport.hashCode ^
       nonce.hashCode ^
-      issuedAtMs.hashCode;
+      issuedAtMs.hashCode ^
+      micHandoff.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -93,7 +99,8 @@ class GateChallengeRequest {
           riskLevel == other.riskLevel &&
           transport == other.transport &&
           nonce == other.nonce &&
-          issuedAtMs == other.issuedAtMs;
+          issuedAtMs == other.issuedAtMs &&
+          micHandoff == other.micHandoff;
 }
 
 class GateDecision {

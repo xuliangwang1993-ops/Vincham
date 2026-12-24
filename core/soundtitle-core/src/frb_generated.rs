@@ -1023,6 +1023,7 @@ impl SseDecode for crate::gate::GateChallengeRequest {
         let mut var_transport = <crate::gate::AgentTransport>::sse_decode(deserializer);
         let mut var_nonce = <String>::sse_decode(deserializer);
         let mut var_issuedAtMs = <i64>::sse_decode(deserializer);
+        let mut var_micHandoff = <bool>::sse_decode(deserializer);
         return crate::gate::GateChallengeRequest {
             protocol_version: var_protocolVersion,
             agent_id: var_agentId,
@@ -1031,6 +1032,7 @@ impl SseDecode for crate::gate::GateChallengeRequest {
             transport: var_transport,
             nonce: var_nonce,
             issued_at_ms: var_issuedAtMs,
+            mic_handoff: var_micHandoff,
         };
     }
 }
@@ -1735,6 +1737,7 @@ impl flutter_rust_bridge::IntoDart for crate::gate::GateChallengeRequest {
             self.transport.into_into_dart().into_dart(),
             self.nonce.into_into_dart().into_dart(),
             self.issued_at_ms.into_into_dart().into_dart(),
+            self.mic_handoff.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2352,6 +2355,7 @@ impl SseEncode for crate::gate::GateChallengeRequest {
         <crate::gate::AgentTransport>::sse_encode(self.transport, serializer);
         <String>::sse_encode(self.nonce, serializer);
         <i64>::sse_encode(self.issued_at_ms, serializer);
+        <bool>::sse_encode(self.mic_handoff, serializer);
     }
 }
 

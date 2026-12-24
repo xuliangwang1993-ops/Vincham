@@ -1078,8 +1078,8 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   GateChallengeRequest dco_decode_gate_challenge_request(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return GateChallengeRequest(
       protocolVersion: dco_decode_String(arr[0]),
       agentId: dco_decode_String(arr[1]),
@@ -1088,6 +1088,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       transport: dco_decode_agent_transport(arr[4]),
       nonce: dco_decode_String(arr[5]),
       issuedAtMs: dco_decode_i_64(arr[6]),
+      micHandoff: dco_decode_bool(arr[7]),
     );
   }
 
@@ -1621,6 +1622,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     var var_transport = sse_decode_agent_transport(deserializer);
     var var_nonce = sse_decode_String(deserializer);
     var var_issuedAtMs = sse_decode_i_64(deserializer);
+    var var_micHandoff = sse_decode_bool(deserializer);
     return GateChallengeRequest(
       protocolVersion: var_protocolVersion,
       agentId: var_agentId,
@@ -1629,6 +1631,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       transport: var_transport,
       nonce: var_nonce,
       issuedAtMs: var_issuedAtMs,
+      micHandoff: var_micHandoff,
     );
   }
 
@@ -2216,6 +2219,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     sse_encode_agent_transport(self.transport, serializer);
     sse_encode_String(self.nonce, serializer);
     sse_encode_i_64(self.issuedAtMs, serializer);
+    sse_encode_bool(self.micHandoff, serializer);
   }
 
   @protected
