@@ -253,6 +253,22 @@ pub fn get_audit_tail(
     state.audit.tail(limit, cursor.as_deref())
 }
 
+/// Read-only JSONL export of the SQLite audit chain.
+/// Verifies chain integrity before export, never appends events, and returns
+/// only sanitized errors without raw payloads or secrets.
+pub fn export_audit_jsonl() -> Result<String, SoundTitleError> {
+    with_core_state(|state| {
+        if !state.audit.verify()? {
+            return Err(SoundTitleError {
+                code: SoundTitleErrorCode::AuditChainInvalid,
+                message: "audit chain verification failed".to_owned(),
+                retryable: false,
+            });
+        }
+        state.audit.export_jsonl()
+    })
+}
+
 const TOTP_VAULT_KEY_ID: &str = "platform-vault-key-v1";
 
 fn totp_unavailable() -> SoundTitleError {

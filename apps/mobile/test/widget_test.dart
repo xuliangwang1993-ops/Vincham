@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
@@ -391,6 +392,122 @@ void main() {
       200,
       scrollable: find.byType(Scrollable),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'audit page shows export disabled with 待绑定 until binding is wired',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuditPage(
+            loadEvents: ({int limit = 50, String? cursor}) async =>
+                const <AuditEvent>[],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('导出 JSONL'), findsOneWidget);
+      expect(find.textContaining('待绑定'), findsOneWidget);
+      final button = tester.widget<OutlinedButton>(
+        find.byKey(const ValueKey('audit-export-jsonl')),
+      );
+      expect(button.onPressed, isNull);
+      expect(find.textContaining('已复制'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('audit page exports JSONL to clipboard through wired exporter', (
+    tester,
+  ) async {
+    final copied = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map<Object?, Object?>;
+            copied.add(args['text'] as String);
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const jsonl = '{"event_type":"core.initialize"}\n';
+    var exports = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuditPage(
+          loadEvents: ({int limit = 50, String? cursor}) async =>
+              const <AuditEvent>[],
+          exportJsonl: () async {
+            exports += 1;
+            return jsonl;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('待绑定'), findsNothing);
+    await tester.ensureVisible(find.text('导出 JSONL'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导出 JSONL'));
+    await tester.pumpAndSettle();
+    expect(exports, 1);
+    expect(copied, [jsonl]);
+    expect(find.text('已复制 JSONL 到剪贴板'), findsOneWidget);
+    expect(find.text('导出 JSONL'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('audit page shows Rust export error without copying', (
+    tester,
+  ) async {
+    final copied = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map<Object?, Object?>;
+            copied.add(args['text'] as String);
+          }
+          return null;
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuditPage(
+          loadEvents: ({int limit = 50, String? cursor}) async =>
+              const <AuditEvent>[],
+          exportJsonl: () async {
+            throw const SoundTitleError(
+              code: SoundTitleErrorCode.auditChainInvalid,
+              message: 'audit chain verification failed',
+              retryable: false,
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('导出 JSONL'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('导出 JSONL'));
+    await tester.pumpAndSettle();
+    expect(copied, isEmpty);
+    expect(find.text('audit chain verification failed'), findsOneWidget);
+    expect(find.textContaining('已复制'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
