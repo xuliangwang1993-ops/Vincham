@@ -19,9 +19,9 @@ class RecordingsPage extends StatelessWidget {
         const SizedBox(height: StSpace.lg),
         const Card(
           child: ListTile(
-            leading: Icon(Icons.cloud_queue_outlined, color: StColors.accent),
-            title: Text('当前队列为空'),
-            subtitle: Text('上传任务将在 StorageAdapter 接线后显示。'),
+            leading: Icon(Icons.cloud_off_outlined, color: StColors.warning),
+            title: Text('队列未接入'),
+            subtitle: Text('StorageAdapter 未接线，录音上传任务与队列状态暂不显示。'),
           ),
         ),
         const SizedBox(height: StSpace.md),
