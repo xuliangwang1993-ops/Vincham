@@ -80,6 +80,24 @@ workflows:
           cargo fmt --all -- --check
           cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
           cargo test --locked --workspace --all-features
+      - name: Rust Apple targets cross-compile check
+        script: |
+          set -eu
+          # Placeholder for full Apple rustc target matrix (aarch64-apple-ios,
+          # aarch64-apple-ios-sim, x86_64-apple-ios); only device target is checked.
+          if ! command -v rustup >/dev/null 2>&1; then
+            echo "BLOCKED: rustup unavailable; Rust Apple target cross-compile cannot run." >&2
+            exit 1
+          fi
+          rustup target add aarch64-apple-ios
+          cargo check --locked --workspace --target aarch64-apple-ios
+      - name: Verify Xcode targets and widget plists
+        script: |
+          set -eu
+          cd apps/mobile/ios
+          xcodebuild -list -project Runner.xcodeproj
+          plutil -lint Runner/Info.plist Widgets/Info.plist Runner/Runner.entitlements Widgets/SoundTitleWidgetExtension.entitlements
+          xcodebuild -project Runner.xcodeproj -target SoundTitleWidgetExtension -showBuildSettings >/dev/null
       - name: Apply Codemagic iOS signing profiles
         script: |
           xcode-project use-profiles
@@ -87,6 +105,7 @@ workflows:
         script: |
           cd apps/mobile
           flutter build ipa --release
+          unzip -Z1 build/ios/ipa/*.ipa | rg 'PlugIns/SoundTitleWidgetExtension.appex'
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
       - apps/mobile/coverage/lcov.info

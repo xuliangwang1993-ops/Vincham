@@ -220,6 +220,9 @@ struct SoundTitleWidgetEntryView: View {
   }
 }
 
+/// Entry point of the SoundTitleWidgetExtension target.
+/// App Intents / ControlWidget live in the Runner app target instead.
+@main
 struct SoundTitleWidget: Widget {
   let kind: String = "SoundTitleWidget"
 

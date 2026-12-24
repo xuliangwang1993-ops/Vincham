@@ -14,3 +14,7 @@ SoundTitle protocol contracts and Rust core workspace. The repository is at T0: 
 - Seven independent protocol schemas with `additionalProperties: true`.
 
 Flutter, native adapters, workers, CI, and business logic are deferred to later work orders.
+
+## iOS Widget / ControlWidget
+
+See [docs/ios-widget.md](docs/ios-widget.md) for the `SoundTitleWidgetExtension` target, App Group entitlements, local macOS build commands, and items unverified on Linux.
