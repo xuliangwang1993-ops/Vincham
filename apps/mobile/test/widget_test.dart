@@ -483,7 +483,7 @@ void main() {
   });
 
   testWidgets(
-    'audit page shows export disabled with 待绑定 until binding is wired',
+    'audit page export button is enabled by default once binding is wired',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
@@ -494,17 +494,17 @@ void main() {
           home: AuditPage(
             loadEvents: ({int limit = 50, String? cursor}) async =>
                 const <AuditEvent>[],
+            exportJsonl: () async => '{}\n',
           ),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('导出 JSONL'), findsOneWidget);
-      expect(find.textContaining('待绑定'), findsOneWidget);
       final button = tester.widget<OutlinedButton>(
         find.byKey(const ValueKey('audit-export-jsonl')),
       );
-      expect(button.onPressed, isNull);
-      expect(find.textContaining('已复制'), findsNothing);
+      expect(button.onPressed, isNotNull);
+      expect(find.textContaining('待绑定'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

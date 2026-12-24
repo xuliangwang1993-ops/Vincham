@@ -44,6 +44,7 @@ abstract final class StBridge {
   static Future<PostProcessJob> submitPostProcess(PostProcessRequest request) =>
       api.submitPostProcess(request: request);
   static Future<bool> verifyAuditChain() => api.verifyAuditChain();
+  static Future<String> exportAuditJsonl() => api.exportAuditJsonl();
 
   /// Read-only, paginated view of the newest audit events.
   static Future<List<AuditEvent>> getAuditTail({

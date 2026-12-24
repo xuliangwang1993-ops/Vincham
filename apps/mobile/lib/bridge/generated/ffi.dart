@@ -90,6 +90,12 @@ Future<List<AuditEvent>> getAuditTail({
   cursor: cursor,
 );
 
+/// Read-only JSONL export of the SQLite audit chain.
+/// Verifies chain integrity before export, never appends events, and returns
+/// only sanitized errors without raw payloads or secrets.
+Future<String> exportAuditJsonl() =>
+    SoundTitleBridge.instance.api.crateFfiExportAuditJsonl();
+
 /// Unlocks the TOTP vault with the 32-byte key held by Keychain / Keystore.
 Future<TotpVaultStatus> totpOpenVault({required String deviceKeyB64}) =>
     SoundTitleBridge.instance.api.crateFfiTotpOpenVault(

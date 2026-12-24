@@ -118,8 +118,8 @@ class _AuditPageState extends State<AuditPage> {
   }
 
   Future<void> _exportJsonl() async {
-    final exporter = widget.exportJsonl;
-    if (exporter == null || _exporting) return;
+    final exporter = widget.exportJsonl ?? StBridge.exportAuditJsonl;
+    if (_exporting) return;
     setState(() {
       _exporting = true;
       _exportError = null;
@@ -149,7 +149,7 @@ class _AuditPageState extends State<AuditPage> {
   }
 
   Widget _buildExportCard() {
-    final exporterAvailable = widget.exportJsonl != null;
+    const exporterAvailable = true;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(StSpace.md),
@@ -175,13 +175,6 @@ class _AuditPageState extends State<AuditPage> {
                 label: Text(_exporting ? '导出中…' : '导出 JSONL'),
               ),
             ),
-            if (!exporterAvailable) ...[
-              const SizedBox(height: StSpace.sm),
-              Text(
-                '待绑定：FRB 导出绑定尚未生成，按钮暂不可用。',
-                style: StType.caption.copyWith(color: StColors.warning),
-              ),
-            ],
             if (_exportNotice != null) ...[
               const SizedBox(height: StSpace.sm),
               Text(
