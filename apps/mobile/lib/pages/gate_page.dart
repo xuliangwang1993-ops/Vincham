@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/generated/error.dart';
@@ -44,21 +46,18 @@ class _GatePageState extends State<GatePage> {
     final request = GateChallengeRequest(
       protocolVersion: '1.0',
       agentId: 'soundtitle-mobile',
-      operation: 'gate.challenge',
+      operation: 'denoise',
       riskLevel: 1,
       transport: AgentTransport.localIpc,
-      nonce: 'mobile-local-challenge-request',
+      nonce: _generateNonce(),
       issuedAtMs: DateTime.now().millisecondsSinceEpoch,
     );
     try {
-      final challenge = widget.issueChallenge == null
-          ? await StBridge.issueGateChallenge(request)
-          : await widget.issueChallenge!(request);
+      final issue = widget.issueChallenge ?? StBridge.issueGateChallenge;
+      await issue(request);
       if (!mounted) return;
       setState(() {
-        _challengeMessage =
-            '收到 Challenge ${challenge.challengeId}；'
-            'Challenge 不授权，授权仍需一次性校验。';
+        _challengeMessage = '收到 Challenge；仍需一次性校验';
       });
     } on SoundTitleError catch (error) {
       if (!mounted) return;
@@ -267,6 +266,15 @@ class _GatePageState extends State<GatePage> {
         ],
       ),
     );
+  }
+
+  String _generateNonce() {
+    final random = Random.secure();
+    final buffer = StringBuffer();
+    for (var i = 0; i < 16; i++) {
+      buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+    return buffer.toString();
   }
 
   String get _keyLabel => keyStateLabel(

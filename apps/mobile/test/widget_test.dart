@@ -197,6 +197,104 @@ void main() {
     },
   );
 
+  testWidgets('Gate challenge request uses denoise and fresh random nonces', (
+    tester,
+  ) async {
+    final requests = <GateChallengeRequest>[];
+    const readiness = GateReadiness(
+      transportReady: true,
+      captureReady: true,
+      activeChallenges: 0,
+      activeTokens: 0,
+      lowRiskDenoiseAllowed: true,
+      greenOperationsAllowed: true,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GatePage(
+          keyState: KeyState.greenActive,
+          readiness: readiness,
+          issueChallenge: (request) async {
+            requests.add(request);
+            throw const SoundTitleError(
+              code: SoundTitleErrorCode.permissionDenied,
+              message: 'ffi requires trusted capture and secure storage',
+              retryable: false,
+            );
+          },
+        ),
+      ),
+    );
+    expect(find.text('申请 Challenge'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.text('申请 Challenge'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    final first = requests.first;
+    expect(first.protocolVersion, '1.0');
+    expect(first.operation, 'denoise');
+    expect(first.riskLevel, lessThan(7));
+    expect(first.nonce.length, greaterThanOrEqualTo(16));
+    expect(RegExp(r'^[0-9a-f]+$').hasMatch(first.nonce), isTrue);
+    expect(first.nonce, isNot('mobile-local-challenge-request'));
+    expect(
+      find.text('ffi requires trusted capture and secure storage'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('已授权'), findsNothing);
+    expect(find.textContaining('收到 Challenge'), findsNothing);
+
+    await tester.tap(find.text('申请 Challenge'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(2));
+    expect(requests[1].nonce.length, greaterThanOrEqualTo(16));
+    expect(requests[1].nonce, isNot(first.nonce));
+    expect(requests[1].operation, 'denoise');
+    expect(requests[1].riskLevel, lessThan(7));
+    expect(find.textContaining('已授权'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Gate challenge success only reports received challenge without authorizing',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GatePage(
+            keyState: KeyState.greenActive,
+            readiness: const GateReadiness(
+              transportReady: true,
+              captureReady: true,
+              activeChallenges: 0,
+              activeTokens: 0,
+              lowRiskDenoiseAllowed: true,
+              greenOperationsAllowed: true,
+            ),
+            issueChallenge: (request) async => GateChallenge(
+              protocolVersion: request.protocolVersion,
+              challengeId: 'chl_test_0001',
+              agentId: request.agentId,
+              operation: request.operation,
+              nonce: request.nonce,
+              expiresAtMs: request.issuedAtMs + 30000,
+              requiredKey: KeyColor.red,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('申请 Challenge'));
+      await tester.pumpAndSettle();
+      expect(find.text('收到 Challenge；仍需一次性校验'), findsOneWidget);
+      expect(find.textContaining('已授权'), findsNothing);
+      expect(find.textContaining('GateToken'), findsNothing);
+      expect(find.text('申请 Challenge'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'Gate readiness page shows unconnected state without authorizing',
     (tester) async {
