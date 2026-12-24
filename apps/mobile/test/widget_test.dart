@@ -763,6 +763,197 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'TotpReadPage ticks remaining seconds, refreshes on expiry and cancels timer on dispose',
+    (tester) async {
+      final account = _totpAccount();
+      var loads = 0;
+      const first = TotpCode(
+        accountId: 'acct-totp-1',
+        code: '123456',
+        remainingMs: 3000,
+      );
+      const second = TotpCode(
+        accountId: 'acct-totp-1',
+        code: '654321',
+        remainingMs: 2000,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: totp_page.TotpReadPage(
+            account: account,
+            loadCode: (accountId) async {
+              expect(accountId, account.accountId);
+              final code = loads == 0 ? first : second;
+              loads += 1;
+              return code;
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(loads, 1);
+      expect(find.text('123456'), findsOneWidget);
+      expect(find.text('剩余 3 秒'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('剩余 2 秒'), findsOneWidget);
+      expect(loads, 1);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('剩余 1 秒'), findsOneWidget);
+      expect(loads, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(loads, 2);
+      expect(find.text('654321'), findsOneWidget);
+      expect(find.text('剩余 2 秒'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+      expect(loads, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TotpReadPage shows refresh error on expiry without crashing or retrying',
+    (tester) async {
+      final account = _totpAccount();
+      var loads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: totp_page.TotpReadPage(
+            account: account,
+            loadCode: (accountId) async {
+              loads += 1;
+              if (loads == 1) {
+                return const TotpCode(
+                  accountId: 'acct-totp-1',
+                  code: '123456',
+                  remainingMs: 1000,
+                );
+              }
+              throw const rust.SoundTitleError(
+                code: rust.SoundTitleErrorCode.storageFailure,
+                message: 'TOTP vault is locked',
+                retryable: false,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('剩余 1 秒'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(loads, 2);
+      expect(find.text('剩余 0 秒'), findsOneWidget);
+      expect(find.text('TOTP vault is locked'), findsOneWidget);
+      expect(find.text('123456'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(loads, 2);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'TotpReadPage complete status only says 读取完成 and never claims authorization',
+    (tester) async {
+      final account = _totpAccount();
+      final heard = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: totp_page.TotpReadPage(
+            account: account,
+            loadCode: (accountId) async => const TotpCode(
+              accountId: 'acct-totp-1',
+              code: '123456',
+              remainingMs: 30000,
+            ),
+            hearDigit: (accountId, digit) async {
+              heard.add(digit);
+              return const TotpReadResult(
+                accountId: 'acct-totp-1',
+                status: 'complete',
+                matched: 6,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('123456'), findsOneWidget);
+      await tester.tap(find.text('1'));
+      await tester.pump();
+      await tester.pump();
+      expect(heard, [1]);
+      expect(find.text('读取完成'), findsOneWidget);
+      expect(find.textContaining('已授权'), findsNothing);
+      expect(find.textContaining('通过'), findsNothing);
+      expect(find.textContaining('成功'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'TotpReadPage keeps mismatch, unknown, expired reload and matched behavior',
+    (tester) async {
+      final account = _totpAccount();
+      var loads = 0;
+      final statuses = ['mismatch', 'unknown', 'expired', 'matched'];
+      var call = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: totp_page.TotpReadPage(
+            account: account,
+            loadCode: (accountId) async {
+              loads += 1;
+              return TotpCode(
+                accountId: 'acct-totp-1',
+                code: loads == 1 ? '111111' : '222222',
+                remainingMs: 30000,
+              );
+            },
+            hearDigit: (accountId, digit) async {
+              final status = statuses[call];
+              call += 1;
+              return TotpReadResult(
+                accountId: 'acct-totp-1',
+                status: status,
+                matched: status == 'matched' ? 2 : 0,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('111111'), findsOneWidget);
+      await tester.tap(find.text('1'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('读错一位，已从头开始'), findsOneWidget);
+      await tester.tap(find.text('1'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('验证状态未知'), findsOneWidget);
+      await tester.tap(find.text('1'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(loads, 2);
+      expect(find.text('222222'), findsOneWidget);
+      expect(find.text('剩余 30 秒'), findsOneWidget);
+      expect(find.text('用键盘逐位输入刚才读出的数字，核验不发送到网络。'), findsOneWidget);
+      await tester.tap(find.text('2'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('·'), findsNWidgets(4));
+      expect(find.text('2'), findsNWidgets(3));
+      expect(find.text('用键盘逐位输入刚才读出的数字，核验不发送到网络。'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
 
 AuditEvent _auditEvent({
@@ -792,3 +983,12 @@ String _formatLocalTime(int timestampMs) {
       '${_twoDigits(local.hour)}:${_twoDigits(local.minute)}:'
       '${_twoDigits(local.second)}';
 }
+
+TotpAccountSummary _totpAccount() => const TotpAccountSummary(
+  accountId: 'acct-totp-1',
+  issuer: 'Example',
+  label: 'alice@example.com',
+  algorithm: 'SHA1',
+  digits: 6,
+  periodMs: 30000,
+);

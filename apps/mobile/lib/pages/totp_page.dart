@@ -246,9 +246,20 @@ class _AddTotpDialogState extends State<_AddTotpDialog> {
 }
 
 class TotpReadPage extends StatefulWidget {
-  const TotpReadPage({super.key, required this.account});
+  const TotpReadPage({
+    super.key,
+    required this.account,
+    this.loadCode,
+    this.hearDigit,
+  });
 
   final TotpAccountSummary account;
+
+  /// Optional reader for tests; defaults to [StBridge.totpShowCode].
+  final Future<TotpCode> Function(String accountId)? loadCode;
+
+  /// Optional digit checker for tests; defaults to [StBridge.totpHearDigit].
+  final Future<TotpReadResult> Function(String accountId, int digit)? hearDigit;
 
   @override
   State<TotpReadPage> createState() => _TotpReadPageState();
@@ -257,8 +268,12 @@ class TotpReadPage extends StatefulWidget {
 class _TotpReadPageState extends State<TotpReadPage> {
   TotpCode? _code;
   String? _error;
+  bool _readComplete = false;
   int _matched = 0;
   bool _busy = false;
+  int _remainingMs = 0;
+  int _remainingSeconds = 0;
+  Timer? _timer;
 
   @override
   void initState() {
@@ -266,20 +281,86 @@ class _TotpReadPageState extends State<TotpReadPage> {
     _loadCode();
   }
 
-  Future<void> _loadCode() async {
-    if (_busy) return;
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    super.dispose();
+  }
+
+  Future<TotpCode> _fetchCode() {
+    final loader = widget.loadCode;
+    if (loader != null) return loader(widget.account.accountId);
+    return StBridge.totpShowCode(widget.account.accountId);
+  }
+
+  Future<TotpReadResult> _fetchHearDigit(int digit) {
+    final handler = widget.hearDigit;
+    if (handler != null) return handler(widget.account.accountId, digit);
+    return StBridge.totpHearDigit(widget.account.accountId, digit);
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), _onTick);
+  }
+
+  void _onTick(Timer timer) {
+    if (!mounted) return;
+    final nextMs = _remainingMs - 1000;
+    if (nextMs > 0) {
+      setState(() {
+        _remainingMs = nextMs;
+        _remainingSeconds = totpRemainingSeconds(nextMs);
+      });
+      return;
+    }
+    if (_remainingMs <= 0) {
+      if (!_busy) {
+        _timer?.cancel();
+        _timer = null;
+        _loadCode();
+      }
+      return;
+    }
+    setState(() {
+      _remainingMs = 0;
+      _remainingSeconds = 0;
+    });
+    if (!_busy) {
+      _timer?.cancel();
+      _timer = null;
+      _loadCode();
+    }
+  }
+
+  Future<void> _loadCode({bool force = false}) async {
+    if (_busy && !force) return;
     setState(() => _busy = true);
     try {
-      final code = await StBridge.totpShowCode(widget.account.accountId);
+      final code = await _fetchCode();
       if (!mounted) return;
       setState(() {
         _code = code;
         _matched = 0;
+        _readComplete = false;
         _error = null;
+        _remainingMs = code.remainingMs;
+        _remainingSeconds = totpRemainingSeconds(code.remainingMs);
       });
+      _startTimer();
     } on rust.SoundTitleError catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      setState(() {
+        _error = error.message;
+        _readComplete = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$error';
+        _readComplete = false;
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -289,39 +370,52 @@ class _TotpReadPageState extends State<TotpReadPage> {
     if (_code == null || _busy) return;
     setState(() => _busy = true);
     try {
-      final result = await StBridge.totpHearDigit(
-        widget.account.accountId,
-        digit,
-      );
+      final result = await _fetchHearDigit(digit);
       if (!mounted) return;
       switch (result.status) {
         case 'matched':
           setState(() {
             _matched = result.matched;
             _error = null;
+            _readComplete = false;
           });
         case 'complete':
           setState(() {
             _matched = _code!.code.length;
             _error = null;
+            _readComplete = true;
           });
         case 'mismatch':
           setState(() {
             _matched = 0;
             _error = totpHearMessage('mismatch');
+            _readComplete = false;
           });
         case 'expired':
           setState(() {
             _matched = 0;
             _error = totpHearMessage('expired');
+            _readComplete = false;
           });
-          await _loadCode();
+          await _loadCode(force: true);
         default:
-          setState(() => _error = totpHearMessage('unknown'));
+          setState(() {
+            _error = totpHearMessage('unknown');
+            _readComplete = false;
+          });
       }
     } on rust.SoundTitleError catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
+      setState(() {
+        _error = error.message;
+        _readComplete = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$error';
+        _readComplete = false;
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -330,6 +424,12 @@ class _TotpReadPageState extends State<TotpReadPage> {
   Future<void> _renew() async {
     if (_busy) return;
     await _loadCode();
+  }
+
+  String get _helperMessage {
+    if (_error != null) return _error!;
+    if (_readComplete) return '读取完成';
+    return '用键盘逐位输入刚才读出的数字，核验不发送到网络。';
   }
 
   @override
@@ -364,9 +464,7 @@ class _TotpReadPageState extends State<TotpReadPage> {
                   ),
                   const SizedBox(height: StSpace.md),
                   Text(
-                    code == null
-                        ? '正在读取验证码'
-                        : '剩余 ${totpRemainingSeconds(code.remainingMs)} 秒',
+                    code == null ? '正在读取验证码' : '剩余 $_remainingSeconds 秒',
                     style: StType.caption.copyWith(
                       color: StColors.mutedForeground,
                     ),
@@ -411,7 +509,7 @@ class _TotpReadPageState extends State<TotpReadPage> {
           ),
           const SizedBox(height: StSpace.sm),
           Text(
-            _error ?? '用键盘逐位输入刚才读出的数字，核验不发送到网络。',
+            _helperMessage,
             style: StType.caption.copyWith(
               color: _error == null
                   ? StColors.mutedForeground
