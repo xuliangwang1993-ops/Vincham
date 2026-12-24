@@ -109,6 +109,93 @@ void main() {
   });
 
   testWidgets(
+    'Gate challenge button stays disabled when captureReady is false',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GatePage(
+            keyState: KeyState.greenActive,
+            readiness: const GateReadiness(
+              transportReady: true,
+              captureReady: false,
+              activeChallenges: 0,
+              activeTokens: 0,
+              lowRiskDenoiseAllowed: true,
+              greenOperationsAllowed: false,
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      expect(find.text('申请 Challenge（当前不可用）'), findsOneWidget);
+      expect(find.textContaining('captureReady=false'), findsOneWidget);
+      expect(find.textContaining('可信采集桥未接通'), findsOneWidget);
+      expect(find.text('Challenge 不授权，授权仍需一次性校验'), findsOneWidget);
+      expect(find.textContaining('已授权'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Gate page unwired readiness shows disabled challenge entry at narrow width',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        const MaterialApp(home: GatePage(keyState: KeyState.greenActive)),
+      );
+      expect(find.text('申请 Challenge（当前不可用）'), findsOneWidget);
+      expect(find.textContaining('未接入：可信采集桥未接通'), findsOneWidget);
+      expect(find.text('最新只读 readiness'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Gate challenge surfaces Rust message without claiming authorization',
+    (tester) async {
+      const rustMessage = 'ffi requires trusted capture and secure storage';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GatePage(
+            keyState: KeyState.greenActive,
+            readiness: const GateReadiness(
+              transportReady: true,
+              captureReady: true,
+              activeChallenges: 0,
+              activeTokens: 0,
+              lowRiskDenoiseAllowed: true,
+              greenOperationsAllowed: true,
+            ),
+            issueChallenge: (request) async {
+              throw const SoundTitleError(
+                code: SoundTitleErrorCode.permissionDenied,
+                message: rustMessage,
+                retryable: false,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.text('申请 Challenge'));
+      await tester.pumpAndSettle();
+      expect(find.text(rustMessage), findsOneWidget);
+      expect(find.textContaining('已授权'), findsNothing);
+      expect(find.text('一致'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Gate readiness page shows unconnected state without authorizing',
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: GateReadinessPage()));
