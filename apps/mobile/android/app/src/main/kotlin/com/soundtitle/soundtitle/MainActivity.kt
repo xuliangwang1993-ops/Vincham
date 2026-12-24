@@ -122,6 +122,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }.start()
             }
+            "scanLocalAgents" -> result.success(scanLocalAgents())
             "getOrCreateVaultKey" -> {
                 try {
                     result.success(loadOrCreateVaultKey())
@@ -345,6 +346,21 @@ class MainActivity : FlutterActivity() {
          * Rust-issued authorization token is integrated. Platform intents only queue requests.
          */
 
+    }
+
+
+    private fun scanLocalAgents(): List<Map<String, String>> {
+        val out = ArrayList<Map<String, String>>()
+        try {
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = packageManager.queryIntentActivities(intent, 0)
+            for (ri in apps) {
+                val pkg = ri.activityInfo.packageName
+                val label = ri.loadLabel(packageManager).toString()
+                out.add(mapOf("packageName" to pkg, "label" to label))
+            }
+        } catch (_: Exception) { }
+        return out
     }
 
     private fun stopAudioService(reason: String): Map<String, Any?> {

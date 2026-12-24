@@ -9,6 +9,7 @@ import 'bridge/generated/key_state.dart' as rust;
 import 'bridge/generated/gate.dart';
 import 'bridge/generated/mcp_hub.dart';
 import 'account/account_identity.dart';
+import 'platform/local_agents.dart';
 import 'design/soundtitle_theme.dart';
 import 'pages/account_login_page.dart';
 import 'pages/audit_page.dart';
@@ -72,6 +73,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
     _gateReadiness = await StBridge.getGateReadiness();
+    await LocalAgents.autoRegister();
     _mcpAgents = await StBridge.mcpListAgents();
     _auditValid = await StBridge.verifyAuditChain();
     return (await StBridge.getKeyStatus(), await StBridge.verifyAuditChain());

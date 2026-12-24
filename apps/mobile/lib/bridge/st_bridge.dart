@@ -24,6 +24,10 @@ abstract final class StBridge {
       api.mcpListAgents();
   static Future<List<McpToolDefinition>> mcpToolDefinitions() =>
       api.mcpToolDefinitions();
+  static Future<void> mcpRegisterAgent(McpAgentRegistration registration) =>
+      api.mcpRegisterAgent(registration: registration);
+  static Future<bool> mcpUnregisterAgent(String agentId) =>
+      api.mcpUnregisterAgent(agentId: agentId);
   static Future<KeyStatus> suspendKey() => api.suspendKey();
   static Future<KeyStatus> revokeKey() => api.revokeKey();
   static Future<GateReadiness> getGateReadiness() => api.getGateReadiness();
