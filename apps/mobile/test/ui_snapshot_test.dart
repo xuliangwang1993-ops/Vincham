@@ -6,6 +6,8 @@ import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/audit_page.dart';
 import 'package:soundtitle/pages/gate_readiness_page.dart';
 import 'package:soundtitle/pages/home_page.dart';
+import 'package:soundtitle/pages/post_process_page.dart';
+import 'package:soundtitle/pages/recordings_page.dart';
 import 'package:soundtitle/pages/totp_page.dart';
 
 /// Pure structural widget snapshots for the key pages.
@@ -297,6 +299,45 @@ void main() {
     expect(find.byType(OutlinedButton), findsNothing);
     expect(find.byType(TextButton), findsNothing);
     expect(find.byType(Switch), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'RecordingsPage honestly shows unconnected queue on narrow screen',
+    (tester) async {
+      _useNarrowSurface(tester);
+
+      await tester.pumpWidget(const MaterialApp(home: RecordingsPage()));
+
+      expect(find.text('录音队列'), findsOneWidget);
+      expect(find.text('队列未接入'), findsOneWidget);
+      expect(find.textContaining('StorageAdapter 未接线'), findsOneWidget);
+      expect(find.text('当前队列为空'), findsNothing);
+      expect(find.textContaining('已上传'), findsNothing);
+      expect(find.textContaining('已授权'), findsNothing);
+      expect(find.text('开始主动录音'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('PostProcessPage stays unconnected without success copy', (
+    tester,
+  ) async {
+    _useNarrowSurface(tester);
+
+    await tester.pumpWidget(const MaterialApp(home: PostProcessPage()));
+
+    expect(find.text('后期处理'), findsOneWidget);
+    expect(find.text('RX / True Spectral 未接线；不发送任务'), findsOneWidget);
+    expect(find.textContaining('只读状态未接入'), findsOneWidget);
+    expect(find.text('RX 降噪'), findsOneWidget);
+    expect(find.text('RX 人声分离'), findsOneWidget);
+    expect(find.text('True Spectral'), findsOneWidget);
+    expect(find.textContaining('成功'), findsNothing);
+    expect(find.textContaining('已完成'), findsNothing);
+    expect(find.textContaining('已授权'), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
