@@ -9,6 +9,27 @@ import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
 import '../util/soundtitle_format.dart';
 
+/// A Gate agent that is bridged through MCP and can ask the voice lock.
+class GateAgentInfo {
+  const GateAgentInfo({
+    required this.agentId,
+    this.displayName,
+    this.transport = 'MCP',
+    this.online = false,
+    this.micHandoff = true,
+  });
+
+  final String agentId;
+  final String? displayName;
+  final String transport;
+  final bool online;
+  final bool micHandoff;
+
+  String get label => (displayName != null && displayName!.trim().isNotEmpty)
+      ? displayName!
+      : agentId;
+}
+
 class GatePage extends StatefulWidget {
   const GatePage({
     super.key,
@@ -16,12 +37,16 @@ class GatePage extends StatefulWidget {
     this.keyState,
     this.readiness,
     this.issueChallenge,
+    this.agents = const <GateAgentInfo>[],
   });
 
   final bool isGreen;
   final rust.KeyState? keyState;
   final GateReadiness? readiness;
   final Future<GateChallenge> Function(GateChallengeRequest)? issueChallenge;
+
+  /// Gate agents bridged through MCP (from the MCP bridge / Gate registry).
+  final List<GateAgentInfo> agents;
 
   @override
   State<GatePage> createState() => _GatePageState();
@@ -230,6 +255,55 @@ class _GatePageState extends State<GatePage> {
                     name: 'REST Webhook',
                     status: '未接入',
                   ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: StSpace.md),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(StSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('MCP 桥接声纹锁的 agent', style: StType.label),
+                  const SizedBox(height: StSpace.sm),
+                  if (widget.agents.isEmpty)
+                    Text(
+                      '暂无已桥接的 agent。',
+                      style: StType.body.copyWith(
+                        color: StColors.mutedForeground,
+                      ),
+                    )
+                  else
+                    for (final agent in widget.agents)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          agent.online
+                              ? Icons.link_rounded
+                              : Icons.link_off_rounded,
+                          color: agent.online
+                              ? StColors.greenKey
+                              : StColors.mutedForeground,
+                        ),
+                        title: Text(agent.label, style: StType.body),
+                        subtitle: Text(
+                          '${agent.transport} · ${agent.online ? '在线' : '离线'}'
+                          '${agent.micHandoff ? ' · 可交麦' : ''}',
+                          style: StType.caption.copyWith(
+                            color: StColors.mutedForeground,
+                          ),
+                        ),
+                        trailing: Text(
+                          agent.online ? '可用' : '未连接',
+                          style: StType.caption.copyWith(
+                            color: agent.online
+                                ? StColors.greenKey
+                                : StColors.warning,
+                          ),
+                        ),
+                      ),
                 ],
               ),
             ),

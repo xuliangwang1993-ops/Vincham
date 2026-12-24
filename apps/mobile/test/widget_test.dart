@@ -20,6 +20,48 @@ import 'package:soundtitle/pages/totp_policy_page.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
 
 void main() {
+  testWidgets("Gate page shows the MCP-bridged agent list", (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: GatePage(
+          keyState: KeyState.redDayOne,
+          agents: [
+            GateAgentInfo(
+              agentId: "agent-1",
+              displayName: "工作助手",
+              online: true,
+            ),
+            GateAgentInfo(agentId: "agent-2", online: false),
+          ],
+        ),
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.text("MCP 桥接声纹锁的 agent"),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(find.text("MCP 桥接声纹锁的 agent"), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(find.text("工作助手"), findsOneWidget);
+    expect(find.textContaining("在线"), findsOneWidget);
+    expect(find.textContaining("未连接"), findsOneWidget);
+    expect(find.text("暂无已桥接的 agent。"), findsNothing);
+  });
+
+  testWidgets("Gate page shows the empty MCP agent state", (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: GatePage(keyState: KeyState.redDayOne)),
+    );
+    await tester.scrollUntilVisible(
+      find.text("暂无已桥接的 agent。"),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(find.text("暂无已桥接的 agent。"), findsOneWidget);
+  });
+
   test('TOTP page widget builds', () {
     expect(
       const totp_page.TotpPage(key: ValueKey("totp")),
