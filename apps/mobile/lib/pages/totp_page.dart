@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/generated/error.dart' as rust;
 import '../bridge/generated/totp_vault.dart';
 import '../bridge/st_bridge.dart';
+import '../platform/voice_digits_channel.dart';
 import '../design/soundtitle_tokens.dart';
 import '../util/soundtitle_format.dart';
 
@@ -251,6 +252,7 @@ class TotpReadPage extends StatefulWidget {
     required this.account,
     this.loadCode,
     this.hearDigit,
+    this.voiceDigits,
   });
 
   final TotpAccountSummary account;
@@ -260,6 +262,9 @@ class TotpReadPage extends StatefulWidget {
 
   /// Optional digit checker for tests; defaults to [StBridge.totpHearDigit].
   final Future<TotpReadResult> Function(String accountId, int digit)? hearDigit;
+
+  /// Optional voice reader for tests; defaults to [VoiceDigitsChannel.listen].
+  final Future<String> Function()? voiceDigits;
 
   @override
   State<TotpReadPage> createState() => _TotpReadPageState();
@@ -421,6 +426,32 @@ class _TotpReadPageState extends State<TotpReadPage> {
     }
   }
 
+  Future<void> _hearVoice() async {
+    if (_busy || _readComplete) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final listener = widget.voiceDigits ?? VoiceDigitsChannel.listen;
+      final spoken = await listener();
+      for (final ch in spoken.split('')) {
+        if (ch.isEmpty) continue;
+        final digit = int.tryParse(ch);
+        if (digit == null || digit < 0 || digit > 9) continue;
+        await _hear(digit);
+        if (_readComplete) break;
+      }
+      if (!_readComplete && mounted) {
+        setState(() => _error = '没有听清完整验证码，请再读一次');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '语音读码不可用：$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _renew() async {
     if (_busy) return;
     await _loadCode();
@@ -536,6 +567,15 @@ class _TotpReadPageState extends State<TotpReadPage> {
             ),
             const SizedBox(height: StSpace.sm),
           ],
+          const SizedBox(height: StSpace.md),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _hearVoice,
+              icon: const Icon(Icons.mic_rounded),
+              label: const Text("语音读码"),
+            ),
+          ),
         ],
       ),
     );

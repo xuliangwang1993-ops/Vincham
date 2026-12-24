@@ -111,6 +111,17 @@ class MainActivity : FlutterActivity() {
                 pendingActionEvent = null
                 result.success(pending)
             }
+            "listenDigits" -> {
+                Thread {
+                    try {
+                        val seconds = call.argument<Int>("timeoutSeconds") ?: 8
+                        val text = VoiceDigits(applicationContext).listen(seconds)
+                        runOnUiThread { result.success(text) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("voice_digits_failed", e.message ?: "voice digit recognition failed", null) }
+                    }
+                }.start()
+            }
             "getOrCreateVaultKey" -> {
                 try {
                     result.success(loadOrCreateVaultKey())
