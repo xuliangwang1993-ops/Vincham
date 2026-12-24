@@ -98,7 +98,7 @@ enroll(){return `<button class="link" style="border:0;justify-content:flex-start
 gate(){const r=st=='red',g=st=='green',x=(ok)=>ok?['策略允许','ok']:['拒绝','bad'];return `<h1>Gate</h1>
 <section class="card key"><div class="row"><h2>当前钥匙</h2>${badge()}</div>${item('低风险降噪',...x(r||g))}${item('其他操作',...(r?['需绿钥匙','bad']:x(g)))}</section>
 <section class="card"><h2>当前授权请求</h2><p class="sub" style="margin-top:8px">没有请求。每个请求只对应一个 Agent 和一项操作，30 秒内有效，只能用一次。</p>
-<button class="cta" disabled>核验并放行</button>${why(r||g?'可信音频采集和安全密钥还没接入。':'当前钥匙状态不允许授权。')}${r||g?`<p class="sub" style="margin-top:8px">当前要读的数字：<b style="font-family:ui-monospace,Menlo,monospace;font-size:22px;letter-spacing:4px">482913</b></p><button class="cta" id="gateVoiceBtn" style="margin-top:10px">语音读码（听 6 位）</button><p class="sub" id="gateVoiceMsg" aria-live="polite"></p>`:''}${r||g?`<button class="link" style="margin-top:12px" data-p="otp"><span>看读码验证演示</span>${ic('go')}</button><button class="link" data-p="fill"><span>看语音代填演示</span>${ic('go')}</button><button class="link" data-p="ios"><span>看 iPhone 读码演示</span>${ic('go')}</button>`:''}</section>
+<button class="cta" disabled>核验并放行</button>${why(r||g?'可信音频采集和安全密钥还没接入。':'当前钥匙状态不允许授权。')}${r||g?`<p class="sub" style="margin-top:8px">当前要读的数字：<b style="font-family:ui-monospace,Menlo,monospace;font-size:22px;letter-spacing:4px">482913</b></p><button class="cta" id="gateVoiceBtn" style="margin-top:10px">语音读码（听 6 位）</button><p class="sub" id="gateHeard" aria-live="polite"></p><p class="sub" id="gateVoiceMsg" aria-live="polite"></p>`:''}${r||g?`<button class="link" style="margin-top:12px" data-p="otp"><span>看读码验证演示</span>${ic('go')}</button><button class="link" data-p="fill"><span>看语音代填演示</span>${ic('go')}</button><button class="link" data-p="ios"><span>看 iPhone 读码演示</span>${ic('go')}</button>`:''}</section>
 <section class="card"><h2>Agent 接入方式</h2>${item('MCP','未接入','warn')}${item('本地 IPC','未接入','warn')}${item('REST Webhook','未接入','warn')}</section>`},
 sem(){return back('set','设置')+`<h1>语义密码</h1><div role="radiogroup" aria-label="语义密码方式">${Object.keys(W).map(k=>`<button class="opt" role="radio" aria-checked="${k==way}" data-w="${k}"><span class="dot"></span><span><b>${W[k][0]}</b><span class="sub">${W[k][1]}</span></span></button>`).join('')}</div>
 <section class="card"><h2>${W[way][0]}设置</h2>${D[way]()}</section>`},
@@ -130,7 +130,7 @@ otp(){const can=st=='red'||st=='green',g=st=='green';return back('gate','Gate')+
 ${ot==2?item('可以放行',g?'本次请求的操作':'仅低风险降噪',g?'ok':'warn'):''}
 ${can?`<div class="two"><button class="ghost" data-say="1">演示读对</button><button class="ghost" data-say="0">演示读错</button></div>
 <p class="sub" style="margin-top:8px">当前要读的数字：<b style="font-family:ui-monospace,Menlo,monospace;font-size:22px;letter-spacing:4px">482913</b></p><button class="cta" id="voiceBtn" style="margin-top:10px">语音读码</button>
-<p class="sub" id="voiceMsg" aria-live="polite"></p>`:why('当前钥匙状态不允许授权。')}</section>
+<p class="sub" id="voiceHeard" aria-live="polite"></p><p class="sub" id="voiceMsg" aria-live="polite"></p>`:why('当前钥匙状态不允许授权。')}</section>
 <p class="sub">以上是模拟，没有使用麦克风，也没有真的授权。</p>`},
 log(){const a=audit();return `<h1>审计</h1><section class="card"><h2>完整性</h2>${item('事件顺序与 SHA-256',...a)}${item('整库回滚保护','未接入','warn')}</section>
 <section class="card"><h2>授权、断连、吊销</h2><p style="margin-top:12px">暂时看不到明细</p><p class="sub">核心目前只返回校验结果，还没有读取事件列表的接口。</p></section>`},
@@ -145,4 +145,6 @@ $('#adv').onclick=()=>{if(++done>=5)st='green';draw()};
 draw();
 
 window.__soundtitleVoiceResult=function(digits,err){const gm=document.getElementById('gateVoiceMsg');if(gm){if(err){gm.textContent=err}else{const d=(digits||'').slice(0,6);gm.textContent=d.length>=6?(d=='482913'?'语音读码通过（演示）':'动态码不一致'):'没听清，请再读一次'}}const m=document.getElementById('voiceMsg');if(err){m.textContent=err;return}heard=(digits||'').slice(0,6);if(heard.length>=6){const ok=heard=='482913';ot=ok?2:3;m.textContent=ok?'语音读码通过（演示）':'动态码不一致'}else{m.textContent='没听清，请再读一次'}draw()};
+
+window.__soundtitleVoiceLive=function(text){const g=document.getElementById('gateHeard');if(g)g.textContent='听到：'+(text||'…');const v=document.getElementById('voiceHeard');if(v)v.textContent='听到：'+(text||'…')};
 </script></body></html>

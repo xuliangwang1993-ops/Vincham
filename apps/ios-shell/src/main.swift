@@ -26,6 +26,9 @@ final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
         let vh = VoiceMessageHandler { [weak self] digits, err in
             self?.deliverVoiceResult(digits: digits, error: err)
         }
+        vh.onLive = { [weak self] text in
+            self?.deliverVoiceLive(text)
+        }
         voiceHandler = vh
         webView.configuration.userContentController.add(vh, name: "soundtitleVoice")
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -84,6 +87,11 @@ final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 
+    private func deliverVoiceLive(_ text: String) {
+        let escaped = jsString(text)
+        webView.evaluateJavaScript("window.__soundtitleVoiceLive && window.__soundtitleVoiceLive(\(escaped))", completionHandler: nil)
+    }
+
     private func jsString(_ v: String) -> String {
         let data = try? JSONSerialization.data(withJSONObject: [v], options: [])
         if let data = data, let s = String(data: data, encoding: .utf8) {
@@ -95,13 +103,16 @@ final class SoundTitleViewController: UIViewController, WKNavigationDelegate {
 
 final class VoiceMessageHandler: NSObject, WKScriptMessageHandler {
     private let onResult: (String, String?) -> Void
+    var onLive: ((String) -> Void)?
     init(onResult: @escaping (String, String?) -> Void) { self.onResult = onResult; super.init() }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "soundtitleVoice" else { return }
         VoiceDigitsRecognizer.requestAuthorization { [weak self] ok in
             guard ok else { self?.onResult("", "需要语音识别和麦克风权限"); return }
-            VoiceDigitsRecognizer.shared.listen { digits in
+            VoiceDigitsRecognizer.shared.listen(onLive: { text in
+                self?.onLive?(text)
+            }) { digits in
                 self?.onResult(digits, digits.isEmpty ? "没听清，请再读一次" : nil)
             }
         }

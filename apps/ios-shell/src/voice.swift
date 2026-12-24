@@ -35,7 +35,7 @@ final class VoiceDigitsRecognizer {
     }
 
     /// Starts listening; `onDigits` is called once with the digit string ("" on failure).
-    func listen(timeoutSeconds: TimeInterval = 8, onDigits: @escaping (String) -> Void) {
+    func listen(timeoutSeconds: TimeInterval = 8, onLive: ((String) -> Void)? = nil, onDigits: @escaping (String) -> Void) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.finished = false
@@ -52,7 +52,7 @@ final class VoiceDigitsRecognizer {
             }
 
             do {
-                try self.startSession(recognizer: recognizer, timeoutSeconds: timeoutSeconds, onDigits: onDigits)
+                try self.startSession(recognizer: recognizer, timeoutSeconds: timeoutSeconds, onLive: onLive, onDigits: onDigits)
             } catch {
                 self.lastErrorMessage = error.localizedDescription
                 onDigits("")
@@ -60,7 +60,7 @@ final class VoiceDigitsRecognizer {
         }
     }
 
-    private func startSession(recognizer: SFSpeechRecognizer, timeoutSeconds: TimeInterval, onDigits: @escaping (String) -> Void) throws {
+    private func startSession(recognizer: SFSpeechRecognizer, timeoutSeconds: TimeInterval, onLive: ((String) -> Void)?, onDigits: @escaping (String) -> Void) throws {
         let engine = AVAudioEngine()
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .measurement, options: .duckOthers)
@@ -114,7 +114,11 @@ final class VoiceDigitsRecognizer {
 
         self.task = recognizer.recognitionTask(with: request) { result, error in
             if let result = result {
-                let digits = ChineseDigits.digits(from: result.bestTranscription.formattedString)
+                let text = result.bestTranscription.formattedString
+                if let live = onLive {
+                    DispatchQueue.main.async { live(text) }
+                }
+                let digits = ChineseDigits.digits(from: text)
                 if digits.count > best.count { best = digits }
                 if best.count >= 6 {
                     finish(String(best.prefix(6)))
