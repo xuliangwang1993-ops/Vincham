@@ -279,7 +279,7 @@ void main() {
 
     expect(find.text('Gate 就绪状态'), findsNWidgets(2));
     expect(
-      find.text('只读快照，不代表授权；授权仍需要 Gate challenge、可信声纹和语义核验。'),
+      find.text('只读 readiness，不授权；授权仍需要 Gate challenge、可信声纹和语义核验。'),
       findsOneWidget,
     );
     expect(find.text('只读 readiness'), findsOneWidget);
