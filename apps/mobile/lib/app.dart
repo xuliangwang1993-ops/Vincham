@@ -10,6 +10,7 @@ import 'bridge/generated/gate.dart';
 import 'design/soundtitle_theme.dart';
 import 'pages/audit_page.dart';
 import 'pages/enroll_page.dart';
+import 'bridge/generated/key_state.dart' as ks;
 import 'pages/gate_page.dart';
 import 'pages/gate_readiness_page.dart';
 import 'pages/home_page.dart';
@@ -30,6 +31,7 @@ class SoundTitleApp extends StatefulWidget {
 class _SoundTitleAppState extends State<SoundTitleApp> {
   late final Future<(rust.KeyStatus, bool)> startup = _start();
   GateReadiness? _gateReadiness;
+  bool _auditValid = false;
   bool _lifecycleBusy = false;
 
   Future<void> _runLifecycle(Future<rust.KeyStatus> Function() action) async {
@@ -64,6 +66,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
     _gateReadiness = await StBridge.getGateReadiness();
+    _auditValid = await StBridge.verifyAuditChain();
     return (await StBridge.getKeyStatus(), await StBridge.verifyAuditChain());
   }
 
@@ -112,7 +115,12 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     debugShowCheckedModeBanner: false,
     theme: buildSoundTitleTheme(),
     routes: {
-      '/enroll': (_) => const EnrollPage(round: 1),
+      '/enroll': (_) => EnrollPage(
+        round: (_latestStatus?.enrollmentRound ?? 0) + 1,
+        coreReady: _latestStatus != null,
+        auditValid: _auditValid,
+        keyState: _latestStatus?.state ?? ks.KeyState.redDayOne,
+      ),
       '/gate': (_) =>
           GatePage(keyState: _latestStatus?.state, readiness: _gateReadiness),
       '/gate-readiness': (_) => GateReadinessPage(readiness: _gateReadiness),
