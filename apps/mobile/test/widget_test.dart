@@ -1265,6 +1265,70 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Gate readiness page shows Rust error and not-wired state without fake values',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GateReadinessPage(
+            loadReadiness: () async =>
+                throw StateError('rust_core_uninitialized'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('未接入'), findsWidgets);
+      expect(find.textContaining('rust_core_uninitialized'), findsOneWidget);
+      expect(find.textContaining('只读 readiness，不授权'), findsOneWidget);
+      expect(find.text('true'), findsNothing);
+      expect(find.text('false'), findsNothing);
+      expect(find.textContaining('已授权'), findsNothing);
+      expect(find.textContaining('已通过'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(ElevatedButton), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Gate readiness page loads live fields, shows unready reason, and fits narrow width',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: GateReadinessPage(
+            loadReadiness: () async => const GateReadiness(
+              transportReady: false,
+              captureReady: true,
+              activeChallenges: 2,
+              activeTokens: 1,
+              lowRiskDenoiseAllowed: true,
+              greenOperationsAllowed: false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('已读取'), findsOneWidget);
+      expect(find.textContaining('只读 readiness，不授权'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('true'), findsNWidgets(2));
+      expect(find.text('false'), findsNWidgets(2));
+      expect(find.textContaining('不能申请 Challenge'), findsOneWidget);
+      expect(find.textContaining('transport_ready=false'), findsOneWidget);
+      expect(find.textContaining('已授权'), findsNothing);
+      expect(find.textContaining('已通过'), findsNothing);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.byType(ElevatedButton), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 AuditEvent _auditEvent({
