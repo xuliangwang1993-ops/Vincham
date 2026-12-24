@@ -16,6 +16,7 @@ import 'frb_generated.dart';
 import 'gate.dart';
 import 'key_state.dart';
 import 'mcp_hub.dart';
+import 'mic_handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_io.dart';
 
@@ -104,6 +105,9 @@ abstract class SoundTitleBridgeApiImplPlatform
   UploadJob dco_decode_box_autoadd_upload_job(dynamic raw);
 
   @protected
+  VoiceCommand dco_decode_box_autoadd_voice_command(dynamic raw);
+
+  @protected
   EchoGateFrame dco_decode_echo_gate_frame(dynamic raw);
 
   @protected
@@ -184,6 +188,9 @@ abstract class SoundTitleBridgeApiImplPlatform
   GateToken? dco_decode_opt_box_autoadd_gate_token(dynamic raw);
 
   @protected
+  VoiceCommand? dco_decode_opt_box_autoadd_voice_command(dynamic raw);
+
+  @protected
   PostProcessJob dco_decode_post_process_job(dynamic raw);
 
   @protected
@@ -236,6 +243,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  VoiceCommand dco_decode_voice_command(dynamic raw);
 
   @protected
   McpToolDefinition
@@ -303,6 +313,11 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   UploadJob sse_decode_box_autoadd_upload_job(SseDeserializer deserializer);
+
+  @protected
+  VoiceCommand sse_decode_box_autoadd_voice_command(
+    SseDeserializer deserializer,
+  );
 
   @protected
   EchoGateFrame sse_decode_echo_gate_frame(SseDeserializer deserializer);
@@ -395,6 +410,11 @@ abstract class SoundTitleBridgeApiImplPlatform
   );
 
   @protected
+  VoiceCommand? sse_decode_opt_box_autoadd_voice_command(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PostProcessJob sse_decode_post_process_job(SseDeserializer deserializer);
 
   @protected
@@ -451,6 +471,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  VoiceCommand sse_decode_voice_command(SseDeserializer deserializer);
 
   @protected
   void
@@ -534,6 +557,12 @@ abstract class SoundTitleBridgeApiImplPlatform
   @protected
   void sse_encode_box_autoadd_upload_job(
     UploadJob self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_voice_command(
+    VoiceCommand self,
     SseSerializer serializer,
   );
 
@@ -650,6 +679,12 @@ abstract class SoundTitleBridgeApiImplPlatform
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_voice_command(
+    VoiceCommand? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_post_process_job(
     PostProcessJob self,
     SseSerializer serializer,
@@ -732,6 +767,9 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_voice_command(VoiceCommand self, SseSerializer serializer);
 }
 
 // Section: wire_class

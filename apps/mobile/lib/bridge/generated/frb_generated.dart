@@ -17,6 +17,7 @@ import 'frb_generated.io.dart'
 import 'gate.dart';
 import 'key_state.dart';
 import 'mcp_hub.dart';
+import 'mic_handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -83,7 +84,7 @@ class SoundTitleBridge
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -873440046;
+  int get rustContentHash => 1899284354;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -133,6 +134,31 @@ abstract class SoundTitleBridgeApi extends BaseApi {
   Future<List<McpToolDefinition>> crateFfiMcpToolDefinitions();
 
   Future<bool> crateFfiMcpUnregisterAgent({required String agentId});
+
+  Future<void> crateFfiMicHandoffAcknowledgeReturn();
+
+  Future<void> crateFfiMicHandoffBeginListening();
+
+  Future<String?> crateFfiMicHandoffCancel();
+
+  Future<String> crateFfiMicHandoffFinish();
+
+  Future<String?> crateFfiMicHandoffOwner();
+
+  Future<void> crateFfiMicHandoffRequest({
+    required String agentId,
+    required bool micHandoff,
+  });
+
+  Future<String?> crateFfiMicHandoffResolveReturn({
+    required String handoffOwner,
+    required List<String> bridgedAgents,
+    String? voicePick,
+  });
+
+  Future<String> crateFfiMicHandoffState();
+
+  Future<VoiceCommand?> crateFfiParseVoiceCommand({required String text});
 
   Future<KeyStatus> crateFfiRevokeKey();
 
@@ -617,7 +643,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   );
 
   @override
-  Future<KeyStatus> crateFfiRevokeKey() {
+  Future<void> crateFfiMicHandoffAcknowledgeReturn() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -626,6 +652,273 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
             generalizedFrbRustBinding,
             serializer,
             funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMicHandoffAcknowledgeReturnConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffAcknowledgeReturnConstMeta =>
+      const TaskConstMeta(
+        debugName: "mic_handoff_acknowledge_return",
+        argNames: [],
+      );
+
+  @override
+  Future<void> crateFfiMicHandoffBeginListening() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMicHandoffBeginListeningConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffBeginListeningConstMeta =>
+      const TaskConstMeta(
+        debugName: "mic_handoff_begin_listening",
+        argNames: [],
+      );
+
+  @override
+  Future<String?> crateFfiMicHandoffCancel() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMicHandoffCancelConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffCancelConstMeta =>
+      const TaskConstMeta(debugName: "mic_handoff_cancel", argNames: []);
+
+  @override
+  Future<String> crateFfiMicHandoffFinish() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMicHandoffFinishConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffFinishConstMeta =>
+      const TaskConstMeta(debugName: "mic_handoff_finish", argNames: []);
+
+  @override
+  Future<String?> crateFfiMicHandoffOwner() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMicHandoffOwnerConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffOwnerConstMeta =>
+      const TaskConstMeta(debugName: "mic_handoff_owner", argNames: []);
+
+  @override
+  Future<void> crateFfiMicHandoffRequest({
+    required String agentId,
+    required bool micHandoff,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(agentId, serializer);
+          sse_encode_bool(micHandoff, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMicHandoffRequestConstMeta,
+        argValues: [agentId, micHandoff],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffRequestConstMeta => const TaskConstMeta(
+    debugName: "mic_handoff_request",
+    argNames: ["agentId", "micHandoff"],
+  );
+
+  @override
+  Future<String?> crateFfiMicHandoffResolveReturn({
+    required String handoffOwner,
+    required List<String> bridgedAgents,
+    String? voicePick,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(handoffOwner, serializer);
+          sse_encode_list_String(bridgedAgents, serializer);
+          sse_encode_opt_String(voicePick, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateFfiMicHandoffResolveReturnConstMeta,
+        argValues: [handoffOwner, bridgedAgents, voicePick],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffResolveReturnConstMeta =>
+      const TaskConstMeta(
+        debugName: "mic_handoff_resolve_return",
+        argNames: ["handoffOwner", "bridgedAgents", "voicePick"],
+      );
+
+  @override
+  Future<String> crateFfiMicHandoffState() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMicHandoffStateConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMicHandoffStateConstMeta =>
+      const TaskConstMeta(debugName: "mic_handoff_state", argNames: []);
+
+  @override
+  Future<VoiceCommand?> crateFfiParseVoiceCommand({required String text}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_voice_command,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateFfiParseVoiceCommandConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiParseVoiceCommandConstMeta =>
+      const TaskConstMeta(debugName: "parse_voice_command", argNames: ["text"]);
+
+  @override
+  Future<KeyStatus> crateFfiRevokeKey() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
             port: port_,
           );
         },
@@ -653,7 +946,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 25,
             port: port_,
           );
         },
@@ -687,7 +980,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 26,
             port: port_,
           );
         },
@@ -723,7 +1016,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 27,
             port: port_,
           );
         },
@@ -752,7 +1045,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 28,
             port: port_,
           );
         },
@@ -784,7 +1077,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 29,
             port: port_,
           );
         },
@@ -814,7 +1107,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 30,
             port: port_,
           );
         },
@@ -841,7 +1134,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 31,
             port: port_,
           );
         },
@@ -871,7 +1164,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 32,
             port: port_,
           );
         },
@@ -901,7 +1194,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 33,
             port: port_,
           );
         },
@@ -931,7 +1224,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 34,
             port: port_,
           );
         },
@@ -959,7 +1252,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 35,
             port: port_,
           );
         },
@@ -989,7 +1282,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1019,7 +1312,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1171,6 +1464,12 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   UploadJob dco_decode_box_autoadd_upload_job(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_upload_job(raw);
+  }
+
+  @protected
+  VoiceCommand dco_decode_box_autoadd_voice_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_voice_command(raw);
   }
 
   @protected
@@ -1446,6 +1745,12 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  VoiceCommand? dco_decode_opt_box_autoadd_voice_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_voice_command(raw);
+  }
+
+  @protected
   PostProcessJob dco_decode_post_process_job(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1632,6 +1937,12 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  VoiceCommand dco_decode_voice_command(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return VoiceCommand.values[raw as int];
+  }
+
+  @protected
   McpToolDefinition
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
     SseDeserializer deserializer,
@@ -1772,6 +2083,14 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   UploadJob sse_decode_box_autoadd_upload_job(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_upload_job(deserializer));
+  }
+
+  @protected
+  VoiceCommand sse_decode_box_autoadd_voice_command(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_voice_command(deserializer));
   }
 
   @protected
@@ -2133,6 +2452,19 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  VoiceCommand? sse_decode_opt_box_autoadd_voice_command(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_voice_command(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   PostProcessJob sse_decode_post_process_job(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_jobId = sse_decode_String(deserializer);
@@ -2343,6 +2675,13 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  VoiceCommand sse_decode_voice_command(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return VoiceCommand.values[inner];
+  }
+
+  @protected
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
     McpToolDefinition self,
@@ -2489,6 +2828,15 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_upload_job(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_voice_command(
+    VoiceCommand self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_voice_command(self, serializer);
   }
 
   @protected
@@ -2765,6 +3113,19 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_voice_command(
+    VoiceCommand? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_voice_command(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_post_process_job(
     PostProcessJob self,
     SseSerializer serializer,
@@ -2934,6 +3295,12 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
+  void sse_encode_voice_command(VoiceCommand self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 }
 

@@ -18,6 +18,7 @@ use crate::gate::{
 };
 use crate::key_state::{EnrollmentRound, KeyStateMachine, KeyStatus};
 use crate::mcp_hub::{McpAgentRegistration, McpHub, McpToolDefinition};
+use crate::mic_handoff::{MicHandoff, VoiceCommand};
 use crate::post_process::{PostProcessJob, PostProcessRequest};
 use crate::totp_vault::{
     TotpAccountSummary, TotpCode, TotpPolicyStatus, TotpReadResult, TotpVault, TotpVaultStatus,
@@ -39,6 +40,7 @@ struct CoreState {
     device_id: String,
     totp: Option<TotpVault>,
     mcp_hub: McpHub,
+    mic_handoff: MicHandoff,
 }
 
 static CORE_STATE: OnceLock<Mutex<Option<CoreState>>> = OnceLock::new();
@@ -151,6 +153,7 @@ pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), So
         device_id: device_id.clone(),
         totp: None,
         mcp_hub: McpHub::new(),
+        mic_handoff: MicHandoff::new(),
     });
     Ok(())
 }
@@ -430,4 +433,61 @@ pub fn mcp_unregister_agent(agent_id: String) -> Result<bool, SoundTitleError> {
 /// Tools this MCP hub exposes to connected agents.
 pub fn mcp_tool_definitions() -> Vec<McpToolDefinition> {
     crate::mcp_hub::mcp_tools()
+}
+
+/// Current microphone-handoff state name: idle / requested / listening / returning.
+pub fn mic_handoff_state() -> Result<String, SoundTitleError> {
+    with_core_state(|state| {
+        Ok(match state.mic_handoff.state() {
+            crate::mic_handoff::MicHandoffState::Idle => "idle",
+            crate::mic_handoff::MicHandoffState::Requested { .. } => "requested",
+            crate::mic_handoff::MicHandoffState::Listening { .. } => "listening",
+            crate::mic_handoff::MicHandoffState::Returning { .. } => "returning",
+        }
+        .to_owned())
+    })
+}
+
+/// Agent that currently holds (or is about to hold) the microphone.
+pub fn mic_handoff_owner() -> Result<Option<String>, SoundTitleError> {
+    with_core_state(|state| Ok(state.mic_handoff.owner().map(str::to_owned)))
+}
+
+/// A Gate agent hands its microphone to the voice lock.
+pub fn mic_handoff_request(agent_id: String, mic_handoff: bool) -> Result<(), SoundTitleError> {
+    with_core_state(|state| state.mic_handoff.request(&agent_id, mic_handoff))
+}
+
+/// The voice lock takes the microphone and starts listening.
+pub fn mic_handoff_begin_listening() -> Result<(), SoundTitleError> {
+    with_core_state(|state| state.mic_handoff.begin_listening())
+}
+
+/// Read-out finished; returns the agent that must get the microphone back.
+pub fn mic_handoff_finish() -> Result<String, SoundTitleError> {
+    with_core_state(|state| state.mic_handoff.finish())
+}
+
+/// The microphone was handed back; the cycle is over.
+pub fn mic_handoff_acknowledge_return() -> Result<(), SoundTitleError> {
+    with_core_state(|state| state.mic_handoff.acknowledge_return())
+}
+
+/// Abort the cycle; returns the agent that should get the microphone back.
+pub fn mic_handoff_cancel() -> Result<Option<String>, SoundTitleError> {
+    with_core_state(|state| Ok(state.mic_handoff.cancel()))
+}
+
+/// Decide who gets the microphone back after the read-out.
+pub fn mic_handoff_resolve_return(
+    handoff_owner: String,
+    bridged_agents: Vec<String>,
+    voice_pick: Option<String>,
+) -> Option<String> {
+    crate::mic_handoff::resolve_mic_return(&handoff_owner, &bridged_agents, voice_pick.as_deref())
+}
+
+/// Parse a voice command string (raise_to_front / handoff_to_background).
+pub fn parse_voice_command(text: String) -> Option<VoiceCommand> {
+    VoiceCommand::parse(&text)
 }

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -873440046;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1899284354;
 
 // Section: executor
 
@@ -500,6 +500,304 @@ fn wire__crate__ffi__mcp_unregister_agent_impl(
             move |context| {
                 transform_result_sse::<_, crate::error::SoundTitleError>((move || {
                     let output_ok = crate::ffi::mcp_unregister_agent(api_agent_id)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_acknowledge_return_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_acknowledge_return",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::mic_handoff_acknowledge_return()?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_begin_listening_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_begin_listening",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::mic_handoff_begin_listening()?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_cancel_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_cancel",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::mic_handoff_cancel()?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_finish_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_finish",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::mic_handoff_finish()?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_owner_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_owner",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::mic_handoff_owner()?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_request_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_request",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_agent_id = <String>::sse_decode(&mut deserializer);
+            let api_mic_handoff = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::mic_handoff_request(api_agent_id, api_mic_handoff)?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_resolve_return_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_resolve_return",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_handoff_owner = <String>::sse_decode(&mut deserializer);
+            let api_bridged_agents = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_voice_pick = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Result::<_, ()>::Ok(crate::ffi::mic_handoff_resolve_return(
+                        api_handoff_owner,
+                        api_bridged_agents,
+                        api_voice_pick,
+                    ))?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__mic_handoff_state_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mic_handoff_state",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, crate::error::SoundTitleError>((move || {
+                    let output_ok = crate::ffi::mic_handoff_state()?;
+                    Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__ffi__parse_voice_command_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "parse_voice_command",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_text = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Result::<_, ()>::Ok(crate::ffi::parse_voice_command(api_text))?;
                     Ok(output_ok)
                 })())
             }
@@ -1451,6 +1749,17 @@ impl SseDecode for Option<crate::gate::GateToken> {
     }
 }
 
+impl SseDecode for Option<crate::mic_handoff::VoiceCommand> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::mic_handoff::VoiceCommand>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::post_process::PostProcessJob {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1713,6 +2022,18 @@ impl SseDecode for usize {
     }
 }
 
+impl SseDecode for crate::mic_handoff::VoiceCommand {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::mic_handoff::VoiceCommand::RaiseToFront,
+            1 => crate::mic_handoff::VoiceCommand::HandoffToBackground,
+            _ => unreachable!("Invalid variant for VoiceCommand: {}", inner),
+        };
+    }
+}
+
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -1736,20 +2057,31 @@ fn pde_ffi_dispatcher_primary_impl(
         12 => wire__crate__ffi__mcp_register_agent_impl(port, ptr, rust_vec_len, data_len),
         13 => wire__crate__ffi__mcp_tool_definitions_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__ffi__mcp_unregister_agent_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__ffi__revoke_key_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__ffi__start_enrollment_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__ffi__submit_enrollment_round_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__ffi__submit_post_process_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__ffi__suspend_key_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__ffi__totp_hear_digit_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__ffi__totp_import_account_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__ffi__totp_list_accounts_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__ffi__totp_open_vault_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__ffi__totp_remove_account_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__ffi__totp_show_code_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__ffi__update_semantic_password_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__ffi__verify_audit_chain_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__ffi__verify_gate_impl(port, ptr, rust_vec_len, data_len),
+        15 => {
+            wire__crate__ffi__mic_handoff_acknowledge_return_impl(port, ptr, rust_vec_len, data_len)
+        }
+        16 => wire__crate__ffi__mic_handoff_begin_listening_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__ffi__mic_handoff_cancel_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__ffi__mic_handoff_finish_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__ffi__mic_handoff_owner_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__ffi__mic_handoff_request_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__ffi__mic_handoff_resolve_return_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__ffi__mic_handoff_state_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__ffi__parse_voice_command_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__ffi__revoke_key_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__ffi__start_enrollment_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__ffi__submit_enrollment_round_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__ffi__submit_post_process_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__ffi__suspend_key_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__ffi__totp_hear_digit_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__ffi__totp_import_account_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__ffi__totp_list_accounts_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__ffi__totp_open_vault_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__ffi__totp_remove_account_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__ffi__totp_show_code_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__ffi__update_semantic_password_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__ffi__verify_audit_chain_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__ffi__verify_gate_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2467,6 +2799,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::upload_queue::UploadStatus>
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::mic_handoff::VoiceCommand {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::RaiseToFront => 0.into_dart(),
+            Self::HandoffToBackground => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::mic_handoff::VoiceCommand
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::mic_handoff::VoiceCommand>
+    for crate::mic_handoff::VoiceCommand
+{
+    fn into_into_dart(self) -> crate::mic_handoff::VoiceCommand {
+        self
+    }
+}
 
 impl SseEncode for McpToolDefinition {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -2835,6 +3188,16 @@ impl SseEncode for Option<crate::gate::GateToken> {
     }
 }
 
+impl SseEncode for Option<crate::mic_handoff::VoiceCommand> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::mic_handoff::VoiceCommand>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::post_process::PostProcessJob {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3051,6 +3414,22 @@ impl SseEncode for usize {
             .cursor
             .write_u64::<NativeEndian>(self as _)
             .unwrap();
+    }
+}
+
+impl SseEncode for crate::mic_handoff::VoiceCommand {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::mic_handoff::VoiceCommand::RaiseToFront => 0,
+                crate::mic_handoff::VoiceCommand::HandoffToBackground => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

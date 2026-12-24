@@ -10,6 +10,7 @@ import 'frb_generated.dart';
 import 'gate.dart';
 import 'key_state.dart';
 import 'mcp_hub.dart';
+import 'mic_handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -147,3 +148,51 @@ Future<bool> mcpUnregisterAgent({required String agentId}) =>
 /// Tools this MCP hub exposes to connected agents.
 Future<List<McpToolDefinition>> mcpToolDefinitions() =>
     SoundTitleBridge.instance.api.crateFfiMcpToolDefinitions();
+
+/// Current microphone-handoff state name: idle / requested / listening / returning.
+Future<String> micHandoffState() =>
+    SoundTitleBridge.instance.api.crateFfiMicHandoffState();
+
+/// Agent that currently holds (or is about to hold) the microphone.
+Future<String?> micHandoffOwner() =>
+    SoundTitleBridge.instance.api.crateFfiMicHandoffOwner();
+
+/// A Gate agent hands its microphone to the voice lock.
+Future<void> micHandoffRequest({
+  required String agentId,
+  required bool micHandoff,
+}) => SoundTitleBridge.instance.api.crateFfiMicHandoffRequest(
+  agentId: agentId,
+  micHandoff: micHandoff,
+);
+
+/// The voice lock takes the microphone and starts listening.
+Future<void> micHandoffBeginListening() =>
+    SoundTitleBridge.instance.api.crateFfiMicHandoffBeginListening();
+
+/// Read-out finished; returns the agent that must get the microphone back.
+Future<String> micHandoffFinish() =>
+    SoundTitleBridge.instance.api.crateFfiMicHandoffFinish();
+
+/// The microphone was handed back; the cycle is over.
+Future<void> micHandoffAcknowledgeReturn() =>
+    SoundTitleBridge.instance.api.crateFfiMicHandoffAcknowledgeReturn();
+
+/// Abort the cycle; returns the agent that should get the microphone back.
+Future<String?> micHandoffCancel() =>
+    SoundTitleBridge.instance.api.crateFfiMicHandoffCancel();
+
+/// Decide who gets the microphone back after the read-out.
+Future<String?> micHandoffResolveReturn({
+  required String handoffOwner,
+  required List<String> bridgedAgents,
+  String? voicePick,
+}) => SoundTitleBridge.instance.api.crateFfiMicHandoffResolveReturn(
+  handoffOwner: handoffOwner,
+  bridgedAgents: bridgedAgents,
+  voicePick: voicePick,
+);
+
+/// Parse a voice command string (raise_to_front / handoff_to_background).
+Future<VoiceCommand?> parseVoiceCommand({required String text}) =>
+    SoundTitleBridge.instance.api.crateFfiParseVoiceCommand(text: text);

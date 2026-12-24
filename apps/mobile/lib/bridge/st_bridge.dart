@@ -71,4 +71,25 @@ abstract final class StBridge {
       api.totpHearDigit(accountId: accountId, digit: digit);
   static Future<void> totpRemoveAccount(String accountId) =>
       api.totpRemoveAccount(accountId: accountId);
+
+  // ---- microphone handoff (docs/gate-mic-handoff.md) ----
+  static Future<String> micHandoffState() => api.micHandoffState();
+  static Future<String?> micHandoffOwner() => api.micHandoffOwner();
+  static Future<void> micHandoffRequest(String agentId) =>
+      api.micHandoffRequest(agentId: agentId, micHandoff: true);
+  static Future<void> micHandoffBeginListening() =>
+      api.micHandoffBeginListening();
+  static Future<String> micHandoffFinish() => api.micHandoffFinish();
+  static Future<void> micHandoffAcknowledgeReturn() =>
+      api.micHandoffAcknowledgeReturn();
+  static Future<String?> micHandoffCancel() => api.micHandoffCancel();
+  static Future<String?> micHandoffResolveReturn({
+    required String handoffOwner,
+    required List<String> bridgedAgents,
+    String? voicePick,
+  }) => api.micHandoffResolveReturn(
+    handoffOwner: handoffOwner,
+    bridgedAgents: bridgedAgents,
+    voicePick: voicePick,
+  );
 }
