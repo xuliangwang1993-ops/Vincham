@@ -5,6 +5,7 @@ import '../bridge/generated/gate.dart';
 import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
+import '../util/soundtitle_format.dart';
 
 class GatePage extends StatefulWidget {
   const GatePage({
@@ -29,22 +30,9 @@ class _GatePageState extends State<GatePage> {
   String? _challengeMessage;
   String? _challengeError;
 
-  bool get _challengeReady {
-    final data = widget.readiness;
-    return data != null && data.captureReady && data.transportReady;
-  }
+  bool get _challengeReady => gateChallengeReady(widget.readiness);
 
-  String get _challengeReason {
-    final data = widget.readiness;
-    if (data == null) {
-      return '未接入：可信采集桥未接通，无法申请 Challenge。';
-    }
-    if (!data.captureReady || !data.transportReady) {
-      return '当前不可用：captureReady=${data.captureReady}，'
-          'transportReady=${data.transportReady}；可信采集桥未接通。';
-    }
-    return 'Challenge 不授权，授权仍需一次性校验。';
-  }
+  String get _challengeReason => gateChallengeReason(widget.readiness);
 
   Future<void> _requestChallenge() async {
     if (!_challengeReady || _requesting) return;
@@ -145,11 +133,10 @@ class _GatePageState extends State<GatePage> {
                           : null,
                       icon: const Icon(Icons.lock),
                       label: Text(
-                        _challengeReady
-                            ? _requesting
-                                  ? '申请 Challenge 中'
-                                  : '申请 Challenge'
-                            : '申请 Challenge（当前不可用）',
+                        gateChallengeButtonLabel(
+                          ready: _challengeReady,
+                          requesting: _requesting,
+                        ),
                       ),
                     ),
                   ),
@@ -282,22 +269,11 @@ class _GatePageState extends State<GatePage> {
     );
   }
 
-  String get _keyLabel {
-    switch (widget.keyState) {
-      case rust.KeyState.greenActive:
-        return '绿钥匙 · 可申请 Gate';
-      case rust.KeyState.redDayOne:
-        return '红钥匙 · 限低风险 denoise';
-      case rust.KeyState.suspended:
-        return '已暂停 · 授权关闭';
-      case rust.KeyState.revoked:
-        return '已吊销 · 只读';
-      case rust.KeyState.unregistered:
-        return '未登记';
-      case null:
-        return widget.isGreen ? '绿钥匙策略就绪' : '当前为红钥匙';
-    }
-  }
+  String get _keyLabel => keyStateLabel(
+    widget.keyState,
+    isGreen: widget.isGreen,
+    variant: KeyLabelVariant.gate,
+  );
 }
 
 class _ReadyRow extends StatelessWidget {
