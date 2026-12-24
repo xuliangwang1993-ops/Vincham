@@ -16,6 +16,7 @@ import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
 import 'gate.dart';
 import 'key_state.dart';
+import 'mcp_hub.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -82,7 +83,7 @@ class SoundTitleBridge
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => 1817009259;
+  int get rustContentHash => -873440046;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -123,6 +124,16 @@ abstract class SoundTitleBridgeApi extends BaseApi {
     required GateChallengeRequest request,
   });
 
+  Future<List<McpAgentRegistration>> crateFfiMcpListAgents();
+
+  Future<void> crateFfiMcpRegisterAgent({
+    required McpAgentRegistration registration,
+  });
+
+  Future<List<McpToolDefinition>> crateFfiMcpToolDefinitions();
+
+  Future<bool> crateFfiMcpUnregisterAgent({required String agentId});
+
   Future<KeyStatus> crateFfiRevokeKey();
 
   Future<EnrollmentRound> crateFfiStartEnrollment({required String phraseId});
@@ -160,6 +171,15 @@ abstract class SoundTitleBridgeApi extends BaseApi {
   Future<GateDecision> crateFfiVerifyGate({
     required GateVerificationRequest request,
   });
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_McpToolDefinition;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_McpToolDefinition;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_McpToolDefinitionPtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_PostProcessRequest;
@@ -477,7 +497,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   );
 
   @override
-  Future<KeyStatus> crateFfiRevokeKey() {
+  Future<List<McpAgentRegistration>> crateFfiMcpListAgents() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -486,6 +506,126 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
             generalizedFrbRustBinding,
             serializer,
             funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_mcp_agent_registration,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMcpListAgentsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMcpListAgentsConstMeta =>
+      const TaskConstMeta(debugName: "mcp_list_agents", argNames: []);
+
+  @override
+  Future<void> crateFfiMcpRegisterAgent({
+    required McpAgentRegistration registration,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_mcp_agent_registration(
+            registration,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMcpRegisterAgentConstMeta,
+        argValues: [registration],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMcpRegisterAgentConstMeta => const TaskConstMeta(
+    debugName: "mcp_register_agent",
+    argNames: ["registration"],
+  );
+
+  @override
+  Future<List<McpToolDefinition>> crateFfiMcpToolDefinitions() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateFfiMcpToolDefinitionsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMcpToolDefinitionsConstMeta =>
+      const TaskConstMeta(debugName: "mcp_tool_definitions", argNames: []);
+
+  @override
+  Future<bool> crateFfiMcpUnregisterAgent({required String agentId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(agentId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: sse_decode_sound_title_error,
+        ),
+        constMeta: kCrateFfiMcpUnregisterAgentConstMeta,
+        argValues: [agentId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateFfiMcpUnregisterAgentConstMeta => const TaskConstMeta(
+    debugName: "mcp_unregister_agent",
+    argNames: ["agentId"],
+  );
+
+  @override
+  Future<KeyStatus> crateFfiRevokeKey() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
             port: port_,
           );
         },
@@ -513,7 +653,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 16,
             port: port_,
           );
         },
@@ -547,7 +687,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 17,
             port: port_,
           );
         },
@@ -583,7 +723,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 18,
             port: port_,
           );
         },
@@ -612,7 +752,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 19,
             port: port_,
           );
         },
@@ -644,7 +784,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 20,
             port: port_,
           );
         },
@@ -674,7 +814,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 21,
             port: port_,
           );
         },
@@ -701,7 +841,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 22,
             port: port_,
           );
         },
@@ -731,7 +871,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 23,
             port: port_,
           );
         },
@@ -761,7 +901,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 24,
             port: port_,
           );
         },
@@ -791,7 +931,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 25,
             port: port_,
           );
         },
@@ -819,7 +959,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 26,
             port: port_,
           );
         },
@@ -849,7 +989,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 27,
             port: port_,
           );
         },
@@ -879,7 +1019,7 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 28,
             port: port_,
           );
         },
@@ -898,6 +1038,14 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       const TaskConstMeta(debugName: "verify_gate", argNames: ["request"]);
 
   RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_McpToolDefinition => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_McpToolDefinition => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition;
+
+  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_PostProcessRequest => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest;
 
@@ -906,12 +1054,30 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest;
 
   @protected
+  McpToolDefinition
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return McpToolDefinitionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   PostProcessRequest
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PostProcessRequestImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  McpToolDefinition
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return McpToolDefinitionImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -991,6 +1157,14 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_gate_verification_request(raw);
+  }
+
+  @protected
+  McpAgentRegistration dco_decode_box_autoadd_mcp_agent_registration(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_mcp_agent_registration(raw);
   }
 
   @protected
@@ -1197,9 +1371,38 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  List<McpToolDefinition>
+  dco_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(
+          dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition,
+        )
+        .toList();
+  }
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
   List<AuditEvent> dco_decode_list_audit_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_audit_event).toList();
+  }
+
+  @protected
+  List<McpAgentRegistration> dco_decode_list_mcp_agent_registration(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>)
+        .map(dco_decode_mcp_agent_registration)
+        .toList();
   }
 
   @protected
@@ -1212,6 +1415,22 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   List<TotpAccountSummary> dco_decode_list_totp_account_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_totp_account_summary).toList();
+  }
+
+  @protected
+  McpAgentRegistration dco_decode_mcp_agent_registration(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return McpAgentRegistration(
+      agentId: dco_decode_String(arr[0]),
+      displayName: dco_decode_opt_String(arr[1]),
+      transport: dco_decode_String(arr[2]),
+      online: dco_decode_bool(arr[3]),
+      micHandoff: dco_decode_bool(arr[4]),
+      voiceControl: dco_decode_list_String(arr[5]),
+    );
   }
 
   @protected
@@ -1413,12 +1632,36 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  McpToolDefinition
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return McpToolDefinitionImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   PostProcessRequest
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return PostProcessRequestImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  McpToolDefinition
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return McpToolDefinitionImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1515,6 +1758,14 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_gate_verification_request(deserializer));
+  }
+
+  @protected
+  McpAgentRegistration sse_decode_box_autoadd_mcp_agent_registration(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_mcp_agent_registration(deserializer));
   }
 
   @protected
@@ -1759,6 +2010,37 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  List<McpToolDefinition>
+  sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <McpToolDefinition>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(
+        sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+          deserializer,
+        ),
+      );
+    }
+    return ans_;
+  }
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<AuditEvent> sse_decode_list_audit_event(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1766,6 +2048,20 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     var ans_ = <AuditEvent>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_audit_event(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<McpAgentRegistration> sse_decode_list_mcp_agent_registration(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <McpAgentRegistration>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_mcp_agent_registration(deserializer));
     }
     return ans_;
   }
@@ -1789,6 +2085,27 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
       ans_.add(sse_decode_totp_account_summary(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  McpAgentRegistration sse_decode_mcp_agent_registration(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_agentId = sse_decode_String(deserializer);
+    var var_displayName = sse_decode_opt_String(deserializer);
+    var var_transport = sse_decode_String(deserializer);
+    var var_online = sse_decode_bool(deserializer);
+    var var_micHandoff = sse_decode_bool(deserializer);
+    var var_voiceControl = sse_decode_list_String(deserializer);
+    return McpAgentRegistration(
+      agentId: var_agentId,
+      displayName: var_displayName,
+      transport: var_transport,
+      online: var_online,
+      micHandoff: var_micHandoff,
+      voiceControl: var_voiceControl,
+    );
   }
 
   @protected
@@ -2027,6 +2344,19 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    McpToolDefinition self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as McpToolDefinitionImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
     PostProcessRequest self,
     SseSerializer serializer,
@@ -2034,6 +2364,19 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as PostProcessRequestImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    McpToolDefinition self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as McpToolDefinitionImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -2128,6 +2471,15 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_gate_verification_request(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_mcp_agent_registration(
+    McpAgentRegistration self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_mcp_agent_registration(self, serializer);
   }
 
   @protected
@@ -2305,6 +2657,31 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
   }
 
   @protected
+  void
+  sse_encode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    List<McpToolDefinition> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+        item,
+        serializer,
+      );
+    }
+  }
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_audit_event(
     List<AuditEvent> self,
     SseSerializer serializer,
@@ -2313,6 +2690,18 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_audit_event(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_mcp_agent_registration(
+    List<McpAgentRegistration> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_mcp_agent_registration(item, serializer);
     }
   }
 
@@ -2336,6 +2725,20 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     for (final item in self) {
       sse_encode_totp_account_summary(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_mcp_agent_registration(
+    McpAgentRegistration self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.agentId, serializer);
+    sse_encode_opt_String(self.displayName, serializer);
+    sse_encode_String(self.transport, serializer);
+    sse_encode_bool(self.online, serializer);
+    sse_encode_bool(self.micHandoff, serializer);
+    sse_encode_list_String(self.voiceControl, serializer);
   }
 
   @protected
@@ -2532,6 +2935,34 @@ class SoundTitleBridgeApiImpl extends SoundTitleBridgeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
   }
+}
+
+@sealed
+class McpToolDefinitionImpl extends RustOpaque implements McpToolDefinition {
+  // Not to be used by end users
+  McpToolDefinitionImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  McpToolDefinitionImpl.frbInternalSseDecode(
+    BigInt ptr,
+    int externalSizeOnNative,
+  ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount: SoundTitleBridge
+        .instance
+        .api
+        .rust_arc_increment_strong_count_McpToolDefinition,
+    rustArcDecrementStrongCount: SoundTitleBridge
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_McpToolDefinition,
+    rustArcDecrementStrongCountPtr: SoundTitleBridge
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_McpToolDefinitionPtr,
+  );
 }
 
 @sealed

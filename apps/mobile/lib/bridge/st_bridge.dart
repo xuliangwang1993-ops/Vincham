@@ -4,6 +4,7 @@ import 'generated/ffi.dart' as api;
 import 'generated/frb_generated.dart';
 import 'generated/gate.dart';
 import 'generated/key_state.dart';
+import 'generated/mcp_hub.dart';
 import 'generated/post_process.dart';
 import 'generated/totp_vault.dart';
 import 'generated/upload_queue.dart';
@@ -19,6 +20,10 @@ abstract final class StBridge {
   );
 
   static Future<KeyStatus> getKeyStatus() => api.getKeyStatus();
+  static Future<List<McpAgentRegistration>> mcpListAgents() =>
+      api.mcpListAgents();
+  static Future<List<McpToolDefinition>> mcpToolDefinitions() =>
+      api.mcpToolDefinitions();
   static Future<KeyStatus> suspendKey() => api.suspendKey();
   static Future<KeyStatus> revokeKey() => api.revokeKey();
   static Future<GateReadiness> getGateReadiness() => api.getGateReadiness();

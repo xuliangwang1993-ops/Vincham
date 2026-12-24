@@ -17,6 +17,7 @@ import 'ffi.dart';
 import 'frb_generated.dart';
 import 'gate.dart';
 import 'key_state.dart';
+import 'mcp_hub.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
@@ -34,12 +35,28 @@ abstract class SoundTitleBridgeApiImplPlatform
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_McpToolDefinitionPtr => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_PostProcessRequestPtr => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest;
 
   @protected
+  McpToolDefinition
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    dynamic raw,
+  );
+
+  @protected
   PostProcessRequest
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
+    dynamic raw,
+  );
+
+  @protected
+  McpToolDefinition
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
     dynamic raw,
   );
 
@@ -77,6 +94,11 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   GateVerificationRequest dco_decode_box_autoadd_gate_verification_request(
+    dynamic raw,
+  );
+
+  @protected
+  McpAgentRegistration dco_decode_box_autoadd_mcp_agent_registration(
     dynamic raw,
   );
 
@@ -132,13 +154,30 @@ abstract class SoundTitleBridgeApiImplPlatform
   KeyStatus dco_decode_key_status(dynamic raw);
 
   @protected
+  List<McpToolDefinition>
+  dco_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    dynamic raw,
+  );
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
   List<AuditEvent> dco_decode_list_audit_event(dynamic raw);
+
+  @protected
+  List<McpAgentRegistration> dco_decode_list_mcp_agent_registration(
+    dynamic raw,
+  );
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
   List<TotpAccountSummary> dco_decode_list_totp_account_summary(dynamic raw);
+
+  @protected
+  McpAgentRegistration dco_decode_mcp_agent_registration(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -201,8 +240,20 @@ abstract class SoundTitleBridgeApiImplPlatform
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
+  McpToolDefinition
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PostProcessRequest
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  McpToolDefinition
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
     SseDeserializer deserializer,
   );
 
@@ -244,6 +295,11 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   GateVerificationRequest sse_decode_box_autoadd_gate_verification_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  McpAgentRegistration sse_decode_box_autoadd_mcp_agent_registration(
     SseDeserializer deserializer,
   );
 
@@ -303,13 +359,32 @@ abstract class SoundTitleBridgeApiImplPlatform
   KeyStatus sse_decode_key_status(SseDeserializer deserializer);
 
   @protected
+  List<McpToolDefinition>
+  sse_decode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
   List<AuditEvent> sse_decode_list_audit_event(SseDeserializer deserializer);
+
+  @protected
+  List<McpAgentRegistration> sse_decode_list_mcp_agent_registration(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   List<TotpAccountSummary> sse_decode_list_totp_account_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  McpAgentRegistration sse_decode_mcp_agent_registration(
     SseDeserializer deserializer,
   );
 
@@ -381,8 +456,22 @@ abstract class SoundTitleBridgeApiImplPlatform
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    McpToolDefinition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
     PostProcessRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    McpToolDefinition self,
     SseSerializer serializer,
   );
 
@@ -435,6 +524,12 @@ abstract class SoundTitleBridgeApiImplPlatform
   @protected
   void sse_encode_box_autoadd_gate_verification_request(
     GateVerificationRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_mcp_agent_registration(
+    McpAgentRegistration self,
     SseSerializer serializer,
   );
 
@@ -508,8 +603,24 @@ abstract class SoundTitleBridgeApiImplPlatform
   void sse_encode_key_status(KeyStatus self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_list_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    List<McpToolDefinition> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_audit_event(
     List<AuditEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_mcp_agent_registration(
+    List<McpAgentRegistration> self,
     SseSerializer serializer,
   );
 
@@ -522,6 +633,12 @@ abstract class SoundTitleBridgeApiImplPlatform
   @protected
   void sse_encode_list_totp_account_summary(
     List<TotpAccountSummary> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_mcp_agent_registration(
+    McpAgentRegistration self,
     SseSerializer serializer,
   );
 
@@ -625,6 +742,22 @@ class SoundTitleBridgeWire implements BaseWire {
   SoundTitleBridgeWire.fromExternalLibrary(ExternalLibrary lib);
 
   void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+        ptr,
+      );
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+        ptr,
+      );
+
+  void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
     int ptr,
   ) => wasmModule
@@ -647,6 +780,16 @@ external SoundTitleBridgeWasmModule get wasmModule;
 @JS()
 @anonymous
 extension type SoundTitleBridgeWasmModule._(JSObject _) implements JSObject {
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    int ptr,
+  );
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMcpToolDefinition(
+    int ptr,
+  );
+
   external void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPostProcessRequest(
     int ptr,

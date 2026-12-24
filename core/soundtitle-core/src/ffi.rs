@@ -17,6 +17,7 @@ use crate::gate::{
     SoundTitleGate,
 };
 use crate::key_state::{EnrollmentRound, KeyStateMachine, KeyStatus};
+use crate::mcp_hub::{McpAgentRegistration, McpHub, McpToolDefinition};
 use crate::post_process::{PostProcessJob, PostProcessRequest};
 use crate::totp_vault::{
     TotpAccountSummary, TotpCode, TotpPolicyStatus, TotpReadResult, TotpVault, TotpVaultStatus,
@@ -37,6 +38,7 @@ struct CoreState {
     storage_root: PathBuf,
     device_id: String,
     totp: Option<TotpVault>,
+    mcp_hub: McpHub,
 }
 
 static CORE_STATE: OnceLock<Mutex<Option<CoreState>>> = OnceLock::new();
@@ -148,6 +150,7 @@ pub fn core_initialize(storage_path: String, device_id: String) -> Result<(), So
         storage_root: PathBuf::from(&storage_path),
         device_id: device_id.clone(),
         totp: None,
+        mcp_hub: McpHub::new(),
     });
     Ok(())
 }
@@ -407,4 +410,24 @@ pub fn totp_remove_account(account_id: String) -> Result<(), SoundTitleError> {
             .ok_or_else(totp_unavailable)?
             .remove_account(&account_id)
     })
+}
+
+/// Agents bridged through the MCP hub (the Gate panel list).
+pub fn mcp_list_agents() -> Result<Vec<McpAgentRegistration>, SoundTitleError> {
+    with_core_state(|state| Ok(state.mcp_hub.list()))
+}
+
+/// Register an MCP-bridged agent (called by the platform MCP transport).
+pub fn mcp_register_agent(registration: McpAgentRegistration) -> Result<(), SoundTitleError> {
+    with_core_state(|state| state.mcp_hub.register(registration))
+}
+
+/// Remove an agent from the MCP hub.
+pub fn mcp_unregister_agent(agent_id: String) -> Result<bool, SoundTitleError> {
+    with_core_state(|state| Ok(state.mcp_hub.unregister(&agent_id)))
+}
+
+/// Tools this MCP hub exposes to connected agents.
+pub fn mcp_tool_definitions() -> Vec<McpToolDefinition> {
+    crate::mcp_hub::mcp_tools()
 }

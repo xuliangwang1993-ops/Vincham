@@ -9,6 +9,7 @@ import 'error.dart';
 import 'frb_generated.dart';
 import 'gate.dart';
 import 'key_state.dart';
+import 'mcp_hub.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -128,3 +129,21 @@ Future<void> totpRemoveAccount({required String accountId}) => SoundTitleBridge
     .instance
     .api
     .crateFfiTotpRemoveAccount(accountId: accountId);
+
+/// Agents bridged through the MCP hub (the Gate panel list).
+Future<List<McpAgentRegistration>> mcpListAgents() =>
+    SoundTitleBridge.instance.api.crateFfiMcpListAgents();
+
+/// Register an MCP-bridged agent (called by the platform MCP transport).
+Future<void> mcpRegisterAgent({required McpAgentRegistration registration}) =>
+    SoundTitleBridge.instance.api.crateFfiMcpRegisterAgent(
+      registration: registration,
+    );
+
+/// Remove an agent from the MCP hub.
+Future<bool> mcpUnregisterAgent({required String agentId}) =>
+    SoundTitleBridge.instance.api.crateFfiMcpUnregisterAgent(agentId: agentId);
+
+/// Tools this MCP hub exposes to connected agents.
+Future<List<McpToolDefinition>> mcpToolDefinitions() =>
+    SoundTitleBridge.instance.api.crateFfiMcpToolDefinitions();

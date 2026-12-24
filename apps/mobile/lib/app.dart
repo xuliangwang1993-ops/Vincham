@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'bridge/st_bridge.dart';
 import 'bridge/generated/key_state.dart' as rust;
 import 'bridge/generated/gate.dart';
+import 'bridge/generated/mcp_hub.dart';
 import 'account/account_identity.dart';
 import 'design/soundtitle_theme.dart';
 import 'pages/account_login_page.dart';
@@ -33,6 +34,7 @@ class SoundTitleApp extends StatefulWidget {
 class _SoundTitleAppState extends State<SoundTitleApp> {
   late final Future<(rust.KeyStatus, bool)> startup = _start();
   GateReadiness? _gateReadiness;
+  List<McpAgentRegistration> _mcpAgents = const <McpAgentRegistration>[];
   bool _auditValid = false;
   String accountStoragePath = '';
   bool _lifecycleBusy = false;
@@ -70,6 +72,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
     _gateReadiness = await StBridge.getGateReadiness();
+    _mcpAgents = await StBridge.mcpListAgents();
     _auditValid = await StBridge.verifyAuditChain();
     return (await StBridge.getKeyStatus(), await StBridge.verifyAuditChain());
   }
@@ -127,8 +130,20 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
         auditValid: _auditValid,
         keyState: _latestStatus?.state ?? ks.KeyState.redDayOne,
       ),
-      '/gate': (_) =>
-          GatePage(keyState: _latestStatus?.state, readiness: _gateReadiness),
+      '/gate': (_) => GatePage(
+        keyState: _latestStatus?.state,
+        readiness: _gateReadiness,
+        agents: [
+          for (final a in _mcpAgents)
+            GateAgentInfo(
+              agentId: a.agentId,
+              displayName: a.displayName,
+              transport: a.transport,
+              online: a.online,
+              micHandoff: a.micHandoff,
+            ),
+        ],
+      ),
       '/gate-readiness': (_) => GateReadinessPage(readiness: _gateReadiness),
       '/recordings': (_) => const RecordingsPage(),
       '/post-process': (_) => const PostProcessPage(),
