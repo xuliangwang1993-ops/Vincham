@@ -15,3 +15,9 @@ so=target/aarch64-linux-android/release/libsoundtitle_core.so
 "$bin/llvm-readelf" -h "$so" | rg 'Machine:.*AArch64'
 "$bin/llvm-nm" -D --defined-only "$so" | rg 'frb.*(dispatch|content_hash)'
 install -Dm755 "$so" apps/mobile/android/app/src/main/jniLibs/arm64-v8a/libsoundtitle_core.so
+# The APK is arm64-only: fail loudly on stale 32-bit/x86_64 staged native libs.
+extra_abis=$(find apps/mobile/android/app/src/main/jniLibs -mindepth 1 -maxdepth 1 -type d ! -name arm64-v8a)
+if [ -n "$extra_abis" ]; then
+  echo "ERROR: non-arm64 ABI directories in jniLibs: $extra_abis" >&2
+  exit 1
+fi
