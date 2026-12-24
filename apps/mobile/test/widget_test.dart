@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
 import 'package:soundtitle/pages/audit_page.dart';
+import 'package:soundtitle/pages/enroll_page.dart';
 import 'package:soundtitle/pages/home_page.dart';
 import 'package:soundtitle/pages/settings_page.dart';
 import 'package:soundtitle/pages/gate_page.dart';
@@ -763,6 +764,105 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Enroll page shows current round and disabled trusted bridge entry',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: EnrollPage(round: 3)));
+      expect(find.text('第 3 / 5 轮'), findsOneWidget);
+      expect(find.text('注册进度'), findsOneWidget);
+      expect(find.text('红钥匙 · 限低风险 denoise'), findsOneWidget);
+      expect(find.text('Rust Core 未初始化'), findsOneWidget);
+      expect(find.text('等待可信音频桥接'), findsOneWidget);
+      final button = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('等待可信音频桥接'),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      expect(button.onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Enroll page disables non-red key states and shows the reason', (
+    tester,
+  ) async {
+    for (final state in [
+      KeyState.greenActive,
+      KeyState.suspended,
+      KeyState.revoked,
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EnrollPage(
+            round: 2,
+            coreReady: true,
+            auditValid: true,
+            keyState: state,
+          ),
+        ),
+      );
+      expect(find.text('当前不是红钥匙，不能注册'), findsOneWidget);
+      expect(find.text('第 2 / 5 轮'), findsOneWidget);
+      final button = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('等待可信音频桥接'),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      expect(button.onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Enroll page reports audit failure before enabling', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: EnrollPage(
+          round: 1,
+          coreReady: true,
+          auditValid: false,
+          keyState: KeyState.redDayOne,
+        ),
+      ),
+    );
+    expect(find.text('审计链校验失败'), findsOneWidget);
+    expect(find.text('当前不是红钥匙，不能注册'), findsNothing);
+    final button = tester.widget<FilledButton>(
+      find.ancestor(
+        of: find.text('等待可信音频桥接'),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('Enroll page renders without overflow at narrow width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: EnrollPage(
+          round: 5,
+          coreReady: true,
+          auditValid: true,
+          keyState: KeyState.suspended,
+          requiredRounds: 5,
+        ),
+      ),
+    );
+    expect(find.text('第 5 / 5 轮'), findsOneWidget);
+    expect(find.text('已暂停 · 授权关闭'), findsOneWidget);
+    expect(find.text('当前不是红钥匙，不能注册'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 AuditEvent _auditEvent({
