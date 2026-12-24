@@ -7,7 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'bridge/st_bridge.dart';
 import 'bridge/generated/key_state.dart' as rust;
 import 'bridge/generated/gate.dart';
+import 'account/account_identity.dart';
 import 'design/soundtitle_theme.dart';
+import 'pages/account_login_page.dart';
 import 'pages/audit_page.dart';
 import 'pages/enroll_page.dart';
 import 'bridge/generated/key_state.dart' as ks;
@@ -32,6 +34,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   late final Future<(rust.KeyStatus, bool)> startup = _start();
   GateReadiness? _gateReadiness;
   bool _auditValid = false;
+  String accountStoragePath = '';
   bool _lifecycleBusy = false;
 
   Future<void> _runLifecycle(Future<rust.KeyStatus> Function() action) async {
@@ -62,6 +65,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
 
   Future<(rust.KeyStatus, bool)> _start() async {
     final path = await _prepareCoreStorage();
+    accountStoragePath = path;
     final id = await _stableInstallId(path);
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
@@ -88,6 +92,8 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   }
 
   Future<String> _stableInstallId(String storagePath) async {
+    final account = await AccountIdentityStore.read(storagePath);
+    if (account != null) return account.subject;
     final file = File('$storagePath/device-id');
     if (await file.exists()) {
       final id = await file.readAsString();
@@ -128,6 +134,12 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       '/post-process': (_) => const PostProcessPage(),
       '/audit': (_) => const AuditPage(),
       '/settings': (_) => const SettingsPage(),
+      '/account': (_) => AccountLoginPage(
+        onSignedIn: (session) => AccountIdentityStore.write(
+          accountStoragePath,
+          AccountIdentity(subject: session.subject, email: session.email),
+        ),
+      ),
       '/totp': (_) => const TotpPage(),
       '/totp-policy': (_) => const TotpPolicyPage(),
     },

@@ -76,6 +76,19 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: StSpace.md),
+        Card(
+          child: ListTile(
+            leading: const Icon(
+              Icons.account_circle_outlined,
+              color: StColors.accent,
+            ),
+            title: const Text('SoundTitle 账号'),
+            subtitle: const Text('用 SoundTitle 账号登录；登录后此设备身份使用账号 subject'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).pushNamed('/account'),
+          ),
+        ),
+        const SizedBox(height: StSpace.md),
         const Card(
           child: ListTile(
             leading: Icon(Icons.info_outline),
