@@ -7,6 +7,7 @@
 | 文档 | 主题 | 适用读者 | 状态 |
 | --- | --- | --- | --- |
 | [architecture-map.md](architecture-map.md) | 分层与数据流、目录/模块职责、当前实现状态速查与本地验证入口 | 所有新人、贡献者、评审者 | 生效中 |
+| [product-core.md](product-core.md) | 产品核心功能清单：语音锁本体、Gate 认证中枢、用户端面板、平台现状与尚未闭环项 | 产品/新人/评审、跨端工程师 | 生效中 |
 | [capture-bridge.md](capture-bridge.md) | 可信采集桥最小协议（v1）、Core 从 reject 改为 accept 的准入条件、失败错误码与审计映射；当前受信任入口仍 fail-closed | Core/原生/移动工程师、安全评审 | 设计稿 |
 | [android-build.md](android-build.md) | Android NDK 环境、仅 arm64-v8a 的原因与限定、APK/AAB 构建及 ABI/Rust 核心校验；含发布签名与未实测限制 | Android/构建/CI 工程师 | 生效中 |
 | [ios-widget.md](ios-widget.md) | iOS Runner、WidgetKit Extension、ControlWidget 的 target 结构、App Group、构建校验命令与 Linux 未验证项 | iOS/发布/CI 工程师 | 设计稿 |
