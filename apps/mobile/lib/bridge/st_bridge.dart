@@ -44,6 +44,9 @@ abstract final class StBridge {
       api.submitPostProcess(request: request);
   static Future<bool> verifyAuditChain() => api.verifyAuditChain();
 
+  static Future<TotpPolicyStatus> getTotpPolicyStatus() =>
+      api.getTotpPolicyStatus();
+
   static Future<TotpVaultStatus> openTotpVault(String deviceKeyB64) =>
       api.totpOpenVault(deviceKeyB64: deviceKeyB64);
   static Future<TotpAccountSummary> totpImportAccount(String uri) =>

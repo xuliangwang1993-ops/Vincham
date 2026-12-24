@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
@@ -9,6 +11,8 @@ import 'package:soundtitle/pages/gate_readiness_page.dart';
 import 'package:soundtitle/bridge/generated/gate.dart';
 import 'package:soundtitle/bridge/generated/key_state.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
+import 'package:soundtitle/bridge/generated/error.dart' as rust;
+import 'package:soundtitle/bridge/generated/totp_vault.dart';
 import 'package:soundtitle/pages/totp_policy_page.dart';
 
 void main() {
@@ -254,13 +258,37 @@ void main() {
     expect(find.byType(AuditPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('TOTP policy page reports 未接入 while the bridge is ungenerated', (
+  test('TOTP policy page can be constructed with the default loader', () {
+    expect(
+      const TotpPolicyPage(key: ValueKey('totp-policy')),
+      isA<TotpPolicyPage>(),
+    );
+  });
+
+  testWidgets('TOTP policy page shows 未接入 and the Rust message on error', (
     tester,
   ) async {
-    await tester.pumpWidget(const MaterialApp(home: TotpPolicyPage()));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TotpPolicyPage(
+          loadStatus: () => Future<TotpPolicyStatus>.error(
+            const rust.SoundTitleError(
+              code: rust.SoundTitleErrorCode.internal,
+              message: 'SoundTitle core is not initialized',
+              retryable: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('TOTP 策略'), findsNWidgets(2));
     expect(find.text('策略快照'), findsOneWidget);
     expect(find.text('未接入'), findsNWidgets(6));
+    expect(find.text('SoundTitle core is not initialized'), findsOneWidget);
+    expect(find.textContaining('只读状态，不授权'), findsOneWidget);
+    expect(find.text('true'), findsNothing);
+    expect(find.text('false'), findsNothing);
     for (final field in const [
       'vault_open',
       'account_count',
@@ -270,39 +298,73 @@ void main() {
     ]) {
       expect(find.text(field), findsOneWidget);
     }
-    expect(find.text('false'), findsNothing);
     expect(find.byType(FilledButton), findsNothing);
     expect(find.byType(TextButton), findsNothing);
+    expect(find.byType(Switch), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('TOTP policy page shows 加载中 until the status resolves', (
+    tester,
+  ) async {
+    final pending = Completer<TotpPolicyStatus>();
+    await tester.pumpWidget(
+      MaterialApp(home: TotpPolicyPage(loadStatus: () => pending.future)),
+    );
+    await tester.pump();
+    expect(find.text('加载中'), findsNWidgets(6));
+    expect(find.text('未接入'), findsNothing);
+    expect(find.text('false'), findsNothing);
+    pending.complete(
+      const TotpPolicyStatus(
+        vaultOpen: false,
+        accountCount: 0,
+        redKeyRequiresBiometric: true,
+        greenKeyRequiresVoiceprint: true,
+        productionAuthorizationEnabled: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('加载中'), findsNothing);
+    expect(find.text('只读'), findsOneWidget);
+    expect(find.text('false'), findsNWidgets(2));
+    expect(find.text('true'), findsNWidgets(2));
+    expect(find.text('0'), findsOneWidget);
+  });
+
   testWidgets(
-    'TOTP policy page renders the read-only snapshot without toggles',
+    'TOTP policy page shows real status values read-only at narrow width',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           home: TotpPolicyPage(
-            snapshot: TotpPolicySnapshot(
+            loadStatus: () async => const TotpPolicyStatus(
               vaultOpen: true,
               accountCount: 2,
               redKeyRequiresBiometric: true,
               greenKeyRequiresVoiceprint: true,
+              productionAuthorizationEnabled: false,
             ),
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('只读状态，不授权'), findsOneWidget);
       expect(find.text('只读'), findsOneWidget);
       expect(find.text('未接入'), findsNothing);
+      expect(find.text('加载中'), findsNothing);
       expect(find.text('true'), findsNWidgets(3));
       expect(find.text('false'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
+      expect(find.text('生产授权已启用'), findsOneWidget);
       expect(find.text('production_authorization_enabled'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
       expect(find.byType(TextButton), findsNothing);
+      expect(find.byType(Switch), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
