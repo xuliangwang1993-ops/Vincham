@@ -41,6 +41,7 @@ nav [aria-current]{color:#fff;font-weight:700}nav [aria-current] svg{stroke-widt
 .kb{position:fixed;bottom:0;left:0;right:0;background:#111B30;border-top:1px solid var(--line);padding:16px 16px calc(16px + env(safe-area-inset-bottom))}.kb .cta{margin-top:12px}
 .live i{height:64px;font-size:32px}.live .hit{background:var(--grnS);border-color:var(--grn);color:var(--grnT)}.sys{min-height:44px;background:none;border:0;padding:0;font-size:14px;display:flex;align-items:center}
 .red{--tone:var(--red);--toneT:var(--redT);--soft:var(--redS)}.green{--tone:var(--grn);--toneT:var(--grnT);--soft:var(--grnS)}.amber{--tone:var(--amb);--toneT:var(--ambT);--soft:var(--ambS)}
+.bigcode{font:700 64px/1.1 ui-monospace,Menlo,monospace;letter-spacing:14px;text-align:center;margin:18px 0 10px}.bigcode small{display:block;font:400 13px/1.4 -apple-system,sans-serif;letter-spacing:0;color:var(--muted-foreground);margin-top:10px}
 </style></head><body>
 <div class="demo"><label for="st">演示状态</label><select id="st">
 <option value="none">未登记</option><option value="red" selected>红钥匙</option><option value="green">绿钥匙</option><option value="susp">已暂停</option><option value="rev">已吊销</option><option value="fail">核心启动失败</option></select>
@@ -82,6 +83,12 @@ const steps=()=>`<div class="steps" role="img" aria-label="已完成 ${rounds()}
 const badge=()=>`<span class="badge">${ic('key')}${S[st].b}</span>`;
 const audit=()=>st=='fail'?['无法校验','bad']:['链一致','ok'];
 const P={
+handoff(){const a=pendingAgent||'agent';return `<h1>待读的密码</h1>
+<section class="card key"><p class="sub">${a} 请求交麦 · 请读出这 6 位</p>
+<div class="bigcode">${pendingCode}<small>${a}</small></div>
+<button class="cta" id="handoffVoiceBtn">语音读码</button>
+<p class="sub" id="handoffStatus" aria-live="polite"></p></section>
+<p class="sub">读完自动回填到 ${a} 的认证框，不需要手动输入。</p>`},
 home(){const s=S[st],reg=st=='red'||st=='none';return `<h1>控制台</h1>
 <section class="card key">${badge()}<p class="big">${s.t}</p><p>${s.d}</p>
 ${reg||st=='green'?steps()+`<p class="sub">注册进度 ${rounds()} / 5 轮</p>`:''}
@@ -139,12 +146,12 @@ set(){return `<h1>设置</h1><section class="card"><h2>安全</h2><button class=
 function draw(){if(page=='enroll'&&st!='red'&&st!='none')page='home';
 $('nav').hidden=page=='fill'||page=='ios';$('#app').className=S[st].c;$('#app').innerHTML=P[page]();$('#st').value=st;$('#adv').disabled=st!='red';
 $('#nav').innerHTML=[['home','控制台'],['gate','Gate'],['log','审计'],['set','设置']].map(([k,t])=>`<button data-p="${k}" ${k==page||(k=='home'&&page=='enroll')||(k=='set'&&page=='sem')||(k=='gate'&&page=='otp')?'aria-current="page"':''}>${ic(k)}${t}</button>`).join('')}
-document.addEventListener('click',e=>{if(e.target.closest('#gateVoiceBtn')){const m=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.soundtitleVoice;if(m){document.getElementById('gateVoiceMsg').textContent='正在听…';m.postMessage('listen')}else{document.getElementById('gateVoiceMsg').textContent='此设备不支持语音读码'}return}if(e.target.closest('#voiceBtn')){const m=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.soundtitleVoice;if(m){document.getElementById('voiceMsg').textContent='正在听…';m.postMessage('listen')}else{document.getElementById('voiceMsg').textContent='此设备不支持语音读码'}return}const w=e.target.closest('[data-w]'),y=e.target.closest('[data-say]');if(w){way=w.dataset.w;draw();$('[data-w='+way+']').focus()}if(y)say(y.dataset.say=='1');const i=e.target.closest('[data-i]'),v=e.target.closest('[data-r]');if(i){clearInterval(tm);heard='';ip=+i.dataset.i;draw()}if(v)v.dataset.r=='ret'?ret():read(v.dataset.r);const f=e.target.closest('[data-f]'),h=e.target.closest('[data-h]');if(f){fs=+f.dataset.f;clearInterval(tm);heard='';draw()}if(h)hear(h.dataset.h);const b=e.target.closest('[data-p]');if(b){clearInterval(tm);fs=ip=0;ot=0;heard='';page=b.dataset.p;draw();scrollTo(0,0)}});
+document.addEventListener('click',e=>{if(e.target.closest('#handoffVoiceBtn')){const m=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.soundtitleVoice;if(m){document.getElementById('handoffStatus').textContent='正在听…';m.postMessage('listen')}else{document.getElementById('handoffStatus').textContent='此设备不支持语音读码'}return}if(e.target.closest('#gateVoiceBtn')){const m=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.soundtitleVoice;if(m){document.getElementById('gateVoiceMsg').textContent='正在听…';m.postMessage('listen')}else{document.getElementById('gateVoiceMsg').textContent='此设备不支持语音读码'}return}if(e.target.closest('#voiceBtn')){const m=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.soundtitleVoice;if(m){document.getElementById('voiceMsg').textContent='正在听…';m.postMessage('listen')}else{document.getElementById('voiceMsg').textContent='此设备不支持语音读码'}return}const w=e.target.closest('[data-w]'),y=e.target.closest('[data-say]');if(w){way=w.dataset.w;draw();$('[data-w='+way+']').focus()}if(y)say(y.dataset.say=='1');const i=e.target.closest('[data-i]'),v=e.target.closest('[data-r]');if(i){clearInterval(tm);heard='';ip=+i.dataset.i;draw()}if(v)v.dataset.r=='ret'?ret():read(v.dataset.r);const f=e.target.closest('[data-f]'),h=e.target.closest('[data-h]');if(f){fs=+f.dataset.f;clearInterval(tm);heard='';draw()}if(h)hear(h.dataset.h);const b=e.target.closest('[data-p]');if(b){clearInterval(tm);fs=ip=0;ot=0;heard='';page=b.dataset.p;draw();scrollTo(0,0)}});
 $('#st').onchange=e=>{st=e.target.value;clearInterval(tm);fs=ip=0;ot=0;heard='';if(st=='red')done=1;draw()};
 $('#adv').onclick=()=>{if(++done>=5)st='green';draw()};
 draw();
 
-window.__soundtitleVoiceResult=function(digits,err){
+window.__soundtitleVoiceResult=function(digits,err){const hs=document.getElementById('handoffStatus');const dd=(digits||'').slice(0,6);if(hs){hs.textContent=err?err:(dd.length>=6?(dd==pendingCode?'读对了，已回填（演示）':'读错了，再读一次'):'没听清，请再读一次')};
   const gm=document.getElementById('gateVoiceMsg');
   const d=(digits||'').slice(0,6);
   if(gm){ gm.textContent = err ? err : (d.length>=6 ? (d=='482913'?'语音读码通过（演示）':'动态码不一致') : '没听清，请再读一次'); }
@@ -159,5 +166,5 @@ window.__soundtitleVoiceStatus=function(msg){const gs=document.getElementById('g
 
 window.__soundtitleVoiceLive=function(text){const g=document.getElementById('gateHeard');if(g)g.textContent='听到：'+(text||'…');const v=document.getElementById('voiceHeard');if(v)v.textContent='听到：'+(text||'…')};
 
-window.__soundtitleIncoming=function(agentId,url){page='gate';ot=0;heard='';draw();var m=document.getElementById('gateVoiceMsg');if(m){m.textContent=agentId?('agent '+agentId+' 请求交麦，请读 6 位数字'):'收到 gate 请求'}};
+window.__soundtitleIncoming=function(agentId,url){pendingAgent=agentId||'agent';page='handoff';ot=0;heard='';draw()};
 </script></body></html>
