@@ -80,7 +80,17 @@ void main() {
       expect(find.text('Gate'), findsOneWidget);
       expect(find.text('Port'), findsOneWidget);
       expect(find.text('Setting'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('暂停钥匙'),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
       expect(find.text('暂停钥匙'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('吊销钥匙'),
+        200,
+        scrollable: find.byType(Scrollable),
+      );
       expect(find.text('吊销钥匙'), findsOneWidget);
     },
   );
@@ -222,6 +232,11 @@ void main() {
 
   testWidgets('Core not ready keeps the Control tab locked', (tester) async {
     await tester.pumpWidget(const SoundTitleApp());
+    await tester.scrollUntilVisible(
+      find.text('审计链校验未通过：授权保持关闭。'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
     expect(find.text('审计链校验未通过：授权保持关闭。'), findsOneWidget);
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
