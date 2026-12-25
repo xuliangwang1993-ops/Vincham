@@ -207,6 +207,8 @@ pub struct SoundTitleGate {
     consumed_tokens: HashSet<String>,
     token_key: Zeroizing<[u8; 32]>,
     clock: Arc<dyn GateClock>,
+    transport_ready: bool,
+    capture_ready: bool,
 }
 
 impl SoundTitleGate {
@@ -238,6 +240,8 @@ impl SoundTitleGate {
             consumed_tokens: HashSet::new(),
             token_key: Zeroizing::new(token_key),
             clock,
+            transport_ready: false,
+            capture_ready: false,
         }
     }
 
@@ -289,6 +293,28 @@ impl SoundTitleGate {
         Ok(())
     }
 
+    #[allow(dead_code)]
+    pub(crate) fn expected_audio_session_id(&self) -> Option<&str> {
+        self.expected_audio_session_id.as_deref()
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn set_bridge_readiness(&mut self, transport_ready: bool, capture_ready: bool) {
+        self.transport_ready = transport_ready;
+        self.capture_ready = capture_ready;
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn replace_vault_and_token_key(
+        &mut self,
+        vault: Arc<dyn CryptoVault>,
+        mut token_key: [u8; 32],
+    ) {
+        self.vault = vault;
+        self.token_key = Zeroizing::new(token_key);
+        token_key.zeroize();
+    }
+
     pub fn read_readiness(&self, now_ms: i64) -> GateReadiness {
         let active_challenges = self
             .challenges
@@ -298,8 +324,8 @@ impl SoundTitleGate {
         let status = self.key_state.status();
         let green_operations_allowed = status.state == KeyState::GreenActive;
         GateReadiness {
-            transport_ready: false,
-            capture_ready: false,
+            transport_ready: self.transport_ready,
+            capture_ready: self.capture_ready,
             active_challenges,
             active_tokens: 0,
             low_risk_denoise_allowed: status.can_gate_agent,

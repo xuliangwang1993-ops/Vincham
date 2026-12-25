@@ -64,10 +64,17 @@ class AudioService : Service() {
             return START_NOT_STICKY
         }
 
-        // No Dart/Intent boolean is trusted as Gate authority. Starts stay denied
-        // until a verified one-time Rust token is wired to this native service.
-        failAndStop(getString(R.string.st_gate_required_hint))
-        return START_NOT_STICKY
+        // No Dart/Intent boolean is trusted as Gate authority.
+        // Only an active Core-bound enrollment capture session verified by TrustedCaptureBridge
+        // may acquire the microphone foreground service; all other starts remain denied until
+        // a verified one-time Rust Gate token is wired.
+        val boundSessionId = intent?.getStringExtra(EXTRA_CAPTURE_SESSION_ID)
+        val isBoundEnrollCapture = action == ACTION_START_ENROLL_CAPTURE &&
+            TrustedCaptureBridge.isSessionBound(boundSessionId)
+        if (!isBoundEnrollCapture) {
+            failAndStop(getString(R.string.st_gate_required_hint))
+            return START_NOT_STICKY
+        }
 
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             failAndStop(getString(R.string.st_mic_denied_hint))
@@ -320,6 +327,8 @@ class AudioService : Service() {
     companion object {
         const val ACTION_START_LISTEN = "com.soundtitle.soundtitle.ACTION_START_LISTEN"
         const val ACTION_START_RECORD = "com.soundtitle.soundtitle.ACTION_START_RECORD"
+        const val ACTION_START_ENROLL_CAPTURE = "com.soundtitle.soundtitle.action.START_ENROLL_CAPTURE"
+        const val EXTRA_CAPTURE_SESSION_ID = "capture_session_id"
         const val ACTION_STOP = "com.soundtitle.soundtitle.ACTION_STOP"
         const val EXTRA_SOURCE = "soundtitle_source"
         const val EXTRA_STOP_REASON = "stop_reason"

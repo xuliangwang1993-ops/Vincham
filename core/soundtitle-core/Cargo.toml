@@ -10,6 +10,7 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [features]
 default = ["aec3"]
 aec3 = ["dep:webrtc-audio-processing"]
+trusted-capture-bridge = []
 
 [dependencies]
 aes-gcm = "=0.10.3"
