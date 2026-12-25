@@ -133,6 +133,8 @@ void main() {
         );
 
         expect(find.text('原生可信采集已就绪'), findsOneWidget);
+        await tester.ensureVisible(find.text('开始第 1 轮可信采集'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('开始第 1 轮可信采集'));
         await tester.pumpAndSettle();
         expect(
@@ -140,6 +142,8 @@ void main() {
           findsOneWidget,
         );
 
+        await tester.ensureVisible(find.text('开始第 1 轮可信采集'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('开始第 1 轮可信采集'));
         await tester.pumpAndSettle();
         expect(find.textContaining('48000 Hz / 16-bit'), findsOneWidget);
