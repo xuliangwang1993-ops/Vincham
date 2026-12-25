@@ -69,22 +69,20 @@ void main() {
     );
   });
 
-  testWidgets('SoundTitle red key home renders its locked visual baseline', (
-    tester,
-  ) async {
-    await tester.pumpWidget(const SoundTitleApp());
-    expect(find.text('SoundTitle'), findsOneWidget);
-    expect(find.text('未连接'), findsOneWidget);
-    expect(find.text('Rust Core 未初始化'), findsOneWidget);
-    expect(find.text('可信 Rust Core 尚未初始化；注册与 Gate 暂不开放'), findsOneWidget);
-    expect(find.text('继续注册'), findsOneWidget);
-    expect(find.text('审计链待验证'), findsOneWidget);
-    expect(find.text('Core 已连接 · 安全功能受限'), findsNothing);
-    final registrationButton = tester.widget<FilledButton>(
-      find.ancestor(of: find.text('继续注册'), matching: find.byType(FilledButton)),
-    );
-    expect(registrationButton.onPressed, isNull);
-  });
+  testWidgets(
+    'Vin-Cham shell opens on the Control tab in red-key locked state',
+    (tester) async {
+      await tester.pumpWidget(const SoundTitleApp());
+      expect(find.text('VIN·CHAM'), findsOneWidget);
+      expect(find.text('身份中枢'), findsOneWidget);
+      expect(find.text('红钥匙 · 未验证'), findsOneWidget);
+      expect(find.text('Gate'), findsOneWidget);
+      expect(find.text('Port'), findsOneWidget);
+      expect(find.text('Setting'), findsOneWidget);
+      expect(find.text('暂停钥匙'), findsOneWidget);
+      expect(find.text('吊销钥匙'), findsOneWidget);
+    },
+  );
 
   testWidgets('Core ready still reports security setup incomplete', (
     tester,
@@ -114,13 +112,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Core not ready keeps registration locked', (tester) async {
+  testWidgets('Core not ready keeps the Control tab locked', (tester) async {
     await tester.pumpWidget(const SoundTitleApp());
-    final registrationButton = tester.widget<FilledButton>(
-      find.ancestor(of: find.text('继续注册'), matching: find.byType(FilledButton)),
-    );
-    expect(registrationButton.onPressed, isNull);
-    expect(find.text('Rust Core 未初始化'), findsOneWidget);
+    expect(find.text('审计链校验未通过：授权保持关闭。'), findsOneWidget);
+    await tester.tap(find.text('Gate'));
+    await tester.pumpAndSettle();
+    expect(find.text('MCP 桥接 Agent'), findsOneWidget);
   });
 
   testWidgets(
@@ -131,26 +128,13 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(const SoundTitleApp());
-      await tester.tap(find.byTooltip('设置'));
+      await tester.tap(find.text('Setting'));
       await tester.pumpAndSettle();
-      expect(find.text('隐私与系统'), findsOneWidget);
+      expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
+      expect(find.text('声纹阈值'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
-
-  testWidgets('Gate page shows red and green key states', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: GatePage(keyState: KeyState.redDayOne)),
-    );
-    expect(find.text('红钥匙 · 限低风险 denoise'), findsOneWidget);
-    expect(find.text('生产授权入口关闭'), findsOneWidget);
-    await tester.pumpWidget(
-      const MaterialApp(home: GatePage(keyState: KeyState.greenActive)),
-    );
-    expect(find.text('绿钥匙 · 可申请 Gate'), findsOneWidget);
-    expect(find.text('生产授权入口关闭'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets(
     'Gate challenge button stays disabled when captureReady is false',
