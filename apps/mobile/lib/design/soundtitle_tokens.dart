@@ -49,32 +49,38 @@ abstract final class StShadows {
 }
 
 abstract final class StType {
+  // Master: heading Noto Serif TC, body Noto Sans TC.
   static const display = TextStyle(
     fontSize: 30,
     height: 1.15,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.4,
+    fontFamily: 'Noto Serif TC',
   );
   static const title = TextStyle(
     fontSize: 22,
     height: 1.25,
     fontWeight: FontWeight.w700,
+    fontFamily: 'Noto Serif TC',
   );
   static const body = TextStyle(
     fontSize: 16,
     height: 1.5,
     fontWeight: FontWeight.w400,
+    fontFamily: 'Noto Sans TC',
   );
   static const label = TextStyle(
     fontSize: 13,
     height: 1.3,
     fontWeight: FontWeight.w600,
     letterSpacing: 0.3,
+    fontFamily: 'Noto Sans TC',
   );
   static const caption = TextStyle(
     fontSize: 12,
     height: 1.35,
     fontWeight: FontWeight.w400,
+    fontFamily: 'Noto Sans TC',
   );
   static const mono = TextStyle(
     fontSize: 13,

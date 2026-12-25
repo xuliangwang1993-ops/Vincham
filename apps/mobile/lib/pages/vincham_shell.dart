@@ -54,17 +54,10 @@ class VinChamShell extends StatefulWidget {
 
 class _VinChamShellState extends State<VinChamShell> {
   int _tab = 0;
-  VinChamSkin _skin = VinChamSkin.porcelainRedwood;
-
-  void _toggleSkin() {
-    setState(() {
-      _skin = _skin.next;
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
-    final palette = vinChamPalette(_skin);
+    const palette = vinChamPalette;
     final body = switch (_tab) {
       0 => _ControlTab(widget: widget, palette: palette),
       1 => _GateTab(widget: widget),
@@ -76,35 +69,11 @@ class _VinChamShellState extends State<VinChamShell> {
       ),
     };
     return Theme(
-      data: buildVinChamTheme(_skin),
+      data: buildVinChamTheme(),
       child: Builder(
         builder: (_) => Scaffold(
-          key: ValueKey('vincham-shell-${_skin.name}'),
-          body: SafeArea(
-            child: Stack(
-              children: [
-                body,
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: Padding(
-                    padding: const EdgeInsets.all(StSpace.xs),
-                    child: IconButton(
-                      key: const ValueKey('vincham-skin-toggle'),
-                      tooltip: '切换为${_skin.next.label}',
-                      onPressed: _toggleSkin,
-                      icon: Icon(
-                        _skin == VinChamSkin.porcelainRedwood
-                            ? Icons.precision_manufacturing_outlined
-                            : Icons.palette_outlined,
-                        color: palette.primary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          key: const ValueKey('vincham-shell-master'),
+          body: SafeArea(child: Stack(children: [body])),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
