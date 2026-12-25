@@ -24,6 +24,7 @@ import 'pages/settings_page.dart';
 import 'pages/totp_page.dart';
 import 'pages/totp_policy_page.dart';
 import 'platform/secure_key_channel.dart';
+import 'platform/trusted_capture_channel.dart';
 
 class SoundTitleApp extends StatefulWidget {
   const SoundTitleApp({super.key});
@@ -35,6 +36,7 @@ class SoundTitleApp extends StatefulWidget {
 class _SoundTitleAppState extends State<SoundTitleApp> {
   late final Future<(rust.KeyStatus, bool)> startup = _start();
   GateReadiness? _gateReadiness;
+  TrustedCaptureStatus? _nativeCaptureStatus;
   List<McpAgentRegistration> _mcpAgents = const <McpAgentRegistration>[];
   bool _auditValid = false;
   String accountStoragePath = '';
@@ -73,6 +75,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
     _gateReadiness = await StBridge.getGateReadiness();
+    _nativeCaptureStatus = await TrustedCaptureChannel.getStatus();
     await LocalAgents.autoRegister();
     _mcpAgents = await StBridge.mcpListAgents();
     _auditValid = await StBridge.verifyAuditChain();
@@ -131,6 +134,24 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
         coreReady: _latestStatus != null,
         auditValid: _auditValid,
         keyState: _latestStatus?.state ?? ks.KeyState.redDayOne,
+        readiness: _gateReadiness,
+        nativeCaptureStatus: _nativeCaptureStatus,
+        onCaptureRound: (phraseId, roundNumber) =>
+            TrustedCaptureChannel.captureEnrollmentRound(
+              phraseId: phraseId,
+              roundNumber: roundNumber,
+            ),
+        onRoundCompleted: () async {
+          final next = await StBridge.getKeyStatus();
+          final readiness = await StBridge.getGateReadiness();
+          final auditOk = await StBridge.verifyAuditChain();
+          if (!mounted) return;
+          setState(() {
+            _latestStatus = next;
+            _gateReadiness = readiness;
+            _auditValid = auditOk;
+          });
+        },
       ),
       '/gate': (_) => GatePage(
         keyState: _latestStatus?.state,

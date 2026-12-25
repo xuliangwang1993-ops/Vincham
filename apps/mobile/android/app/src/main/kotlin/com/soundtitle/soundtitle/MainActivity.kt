@@ -123,6 +123,20 @@ class MainActivity : FlutterActivity() {
                 }.start()
             }
             "scanLocalAgents" -> result.success(scanLocalAgents())
+            "getTrustedCaptureStatus" -> {
+                val bridge = TrustedCaptureBridge(applicationContext) { loadOrCreateVaultKey() }
+                result.success(bridge.status())
+            }
+            "startTrustedEnrollmentCapture" -> {
+                val phraseId = call.argument<String>("phraseId") ?: ""
+                val roundNumber = call.argument<Int>("roundNumber") ?: 1
+                val durationMs = call.argument<Int>("durationMs") ?: 3000
+                Thread {
+                    val bridge = TrustedCaptureBridge(applicationContext) { loadOrCreateVaultKey() }
+                    val response = bridge.captureEnrollmentRound(phraseId, roundNumber, durationMs)
+                    runOnUiThread { result.success(response) }
+                }.start()
+            }
             "getOrCreateVaultKey" -> {
                 try {
                     result.success(loadOrCreateVaultKey())
