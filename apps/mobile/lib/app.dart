@@ -17,7 +17,7 @@ import 'pages/enroll_page.dart';
 import 'bridge/generated/key_state.dart' as ks;
 import 'pages/gate_page.dart';
 import 'pages/gate_readiness_page.dart';
-import 'pages/home_page.dart';
+import 'pages/vincham_shell.dart';
 import 'pages/post_process_page.dart';
 import 'pages/recordings_page.dart';
 import 'pages/settings_page.dart';
@@ -165,16 +165,20 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       builder: (context, snapshot) {
         final status = _latestStatus ?? snapshot.data?.$1;
         final verified = snapshot.data?.$2 == true;
-        return SoundTitleHomePage(
+        return VinChamShell(
           keyState: status?.state,
-          isGreen: verified && status?.state == rust.KeyState.greenActive,
-          round: status?.enrollmentRound ?? 0,
-          coreReady: status != null,
-          enrollmentAvailable:
-              status?.state == rust.KeyState.redDayOne && verified,
+          gateReadiness: _gateReadiness,
+          agents: [
+            for (final a in _mcpAgents)
+              GateAgentInfo(
+                agentId: a.agentId,
+                displayName: a.displayName,
+                transport: a.transport,
+                online: a.online,
+                micHandoff: a.micHandoff,
+              ),
+          ],
           auditValid: verified,
-          startupFailed: snapshot.hasError,
-          lifecycleBusy: _lifecycleBusy,
           onSuspendKey: () => _runLifecycle(StBridge.suspendKey),
           onRevokeKey: () => _runLifecycle(StBridge.revokeKey),
         );
