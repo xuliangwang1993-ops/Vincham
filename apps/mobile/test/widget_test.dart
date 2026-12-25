@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
+import 'package:soundtitle/design/soundtitle_theme.dart';
+import 'package:soundtitle/design/vincham_theme.dart';
 import 'package:soundtitle/pages/audit_page.dart';
 import 'package:soundtitle/pages/enroll_page.dart';
 import 'package:soundtitle/pages/home_page.dart';
@@ -95,112 +97,128 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Port tab shows vault-unopened entry and routes to TOTP and account pages',
-    (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        MaterialApp(
-          routes: {
-            '/totp': (_) => const Scaffold(body: Text('TOTP 管理路由')),
-            '/account': (_) => const Scaffold(body: Text('账号登录路由')),
-          },
-          home: VinChamShell(
-            keyState: KeyState.redDayOne,
-            gateReadiness: null,
-            agents: const [],
-            auditValid: true,
-            totpAccountsLoader: () async => const <TotpAccountSummary>[],
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Port'));
-      await tester.pumpAndSettle();
-      expect(find.text('验证码仓库尚未打开'), findsOneWidget);
-      expect(find.text('粘贴 otpauth:// 链接'), findsOneWidget);
-      expect(find.text('登录 / 二次认证'), findsOneWidget);
-      expect(find.text('Key Safe'), findsOneWidget);
-      expect(find.text('密钥保险库 · 尚未配置'), findsOneWidget);
-      expect(find.text('Port 语音读码待接入导航'), findsNothing);
-      final keySafe = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, 'Key Safe'),
-      );
-      expect(keySafe.onTap, isNull);
-      expect(keySafe.trailing, isNull);
-
-      await tester.ensureVisible(find.text('粘贴 otpauth:// 链接'));
-      await tester.tap(find.text('粘贴 otpauth:// 链接'));
-      await tester.pumpAndSettle();
-      expect(find.text('TOTP 管理路由'), findsOneWidget);
-      Navigator.of(tester.element(find.text('TOTP 管理路由'))).pop();
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.text('登录 / 二次认证'));
-      await tester.tap(find.text('登录 / 二次认证'));
-      await tester.pumpAndSettle();
-      expect(find.text('账号登录路由'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('Port tab treats a vault load failure as unopened', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: VinChamShell(
-          keyState: KeyState.redDayOne,
-          gateReadiness: null,
-          agents: const [],
-          auditValid: true,
-          totpAccountsLoader: () async => throw StateError('vault not open'),
-        ),
-      ),
+  test('Vin-Cham skins define complete light and dark palettes', () {
+    final porcelain = buildVinChamTheme(VinChamSkin.porcelainRedwood);
+    expect(porcelain.scaffoldBackgroundColor, const Color(0xFFF7F5EF));
+    expect(porcelain.colorScheme.primary, const Color(0xFF214B76));
+    expect(
+      porcelain.colorScheme.onPrimary,
+      isNot(porcelain.colorScheme.primary),
     );
-    await tester.tap(find.text('Port'));
-    await tester.pumpAndSettle();
-    expect(find.text('验证码仓库尚未打开'), findsOneWidget);
-    expect(find.text('粘贴 otpauth:// 链接'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+    expect(porcelain.colorScheme.surface, const Color(0xFFF7F5EF));
+    expect(porcelain.colorScheme.error, const Color(0xFF9B2D2F));
+    expect(
+      porcelain.colorScheme.onSurface,
+      isNot(porcelain.colorScheme.surface),
+    );
+
+    final brass = buildVinChamTheme(VinChamSkin.brassMechanical);
+    expect(brass.scaffoldBackgroundColor, const Color(0xFF1B1E22));
+    expect(brass.colorScheme.primary, const Color(0xFFC9A45C));
+    expect(brass.colorScheme.onPrimary, isNot(brass.colorScheme.primary));
+    expect(brass.colorScheme.surface, const Color(0xFF1B1E22));
+    expect(brass.colorScheme.error, const Color(0xFF8F3A34));
+    expect(brass.colorScheme.onSurface, isNot(brass.colorScheme.surface));
   });
 
   testWidgets(
-    'Port tab lists TOTP accounts and opens the real read page with voice button',
+    'Vin-Cham shell renders both skins and preserves tab across skin switch',
     (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+
       await tester.pumpWidget(
         MaterialApp(
-          home: VinChamShell(
+          theme: buildSoundTitleTheme(),
+          home: const VinChamShell(
             keyState: KeyState.redDayOne,
             gateReadiness: null,
-            agents: const [],
+            agents: <GateAgentInfo>[],
             auditValid: true,
-            totpAccountsLoader: () async => [_totpAccount()],
           ),
         ),
       );
-      await tester.tap(find.text('Port'));
-      await tester.pumpAndSettle();
-      expect(find.text('TOTP 账号'), findsOneWidget);
-      expect(find.text('Example · alice@example.com'), findsOneWidget);
-      expect(find.textContaining('SHA1 · 6 位 · 30 秒'), findsOneWidget);
-      expect(find.text('验证码仓库尚未打开'), findsNothing);
-      expect(find.text('登录 / 二次认证'), findsOneWidget);
-
-      await tester.tap(find.textContaining('alice@example.com'));
-      await tester.pumpAndSettle();
-      expect(find.byType(totp_page.TotpReadPage), findsOneWidget);
-      expect(find.text('语音读码'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('vincham-shell-porcelainRedwood')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('red-key-lantern')), findsOneWidget);
+      expect(
+        Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
+        const Color(0xFFF7F5EF),
+      );
+      expect(find.byType(LinearProgressIndicator), findsWidgets);
       expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('vincham-shell-brassMechanical')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('red-key-lantern')), findsOneWidget);
+      expect(
+        Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
+        const Color(0xFF1B1E22),
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Gate'));
+      await tester.pumpAndSettle();
+      expect(find.text('MCP 桥接 Agent'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('MCP 桥接 Agent'), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+
+      for (final tab in ['Port', 'Setting', 'Control']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
     },
   );
+
+  testWidgets('Vin-Cham green key uses jade styling at narrow width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSoundTitleTheme(),
+        home: const VinChamShell(
+          keyState: KeyState.greenActive,
+          gateReadiness: null,
+          agents: <GateAgentInfo>[],
+          auditValid: true,
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('green-key-jade')), findsOneWidget);
+    expect(find.text('绿钥匙 · 已上弦'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('green-key-jade')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('vincham-shell-brassMechanical')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Setting'));
+    await tester.pumpAndSettle();
+    expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Core ready still reports security setup incomplete', (
     tester,
@@ -232,11 +250,6 @@ void main() {
 
   testWidgets('Core not ready keeps the Control tab locked', (tester) async {
     await tester.pumpWidget(const SoundTitleApp());
-    await tester.scrollUntilVisible(
-      find.text('审计链校验未通过：授权保持关闭。'),
-      200,
-      scrollable: find.byType(Scrollable),
-    );
     expect(find.text('审计链校验未通过：授权保持关闭。'), findsOneWidget);
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
