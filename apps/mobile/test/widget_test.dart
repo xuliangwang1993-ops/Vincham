@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,8 @@ import 'package:soundtitle/pages/home_page.dart';
 import 'package:soundtitle/pages/settings_page.dart';
 import 'package:soundtitle/pages/gate_page.dart';
 import 'package:soundtitle/pages/gate_readiness_page.dart';
+import 'package:soundtitle/pages/vincham_shell.dart';
+import 'package:soundtitle/platform/settings_store.dart';
 import 'package:soundtitle/bridge/generated/audit.dart';
 import 'package:soundtitle/bridge/generated/error.dart';
 import 'package:soundtitle/bridge/generated/gate.dart';
@@ -20,7 +23,6 @@ import 'package:soundtitle/bridge/generated/totp_vault.dart';
 import 'package:soundtitle/bridge/generated/error.dart' as rust;
 import 'package:soundtitle/pages/totp_policy_page.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
-import 'package:soundtitle/pages/vincham_shell.dart';
 
 void main() {
   testWidgets("Gate page shows the MCP-bridged agent list", (tester) async {
@@ -1491,6 +1493,130 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Setting tab adjusts thresholds and persists them without touching a token',
+    (tester) async {
+      final dir = Directory.systemTemp.createTempSync('st-setting-widget-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final settingsPath = '${dir.path}/soundtitle/voice-settings.json';
+      await tester.runAsync(
+        () => SettingsStore.save(
+          settingsPath,
+          const VoiceSettings(voiceThreshold: 0.80, livenessThreshold: 0.90),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VinChamShell(
+            keyState: KeyState.redDayOne,
+            gateReadiness: null,
+            agents: const [],
+            auditValid: true,
+            settingsPath: settingsPath,
+            initialSettings: const VoiceSettings(
+              voiceThreshold: 0.80,
+              livenessThreshold: 0.90,
+            ),
+            settingsSaver: (path, settings) async {
+              // Synchronous write: fake async cannot complete real async IO.
+              final f = File(path);
+              f.parent.createSync(recursive: true);
+              f.writeAsStringSync(
+                '{"voiceThreshold":${settings.voiceThreshold},'
+                '"livenessThreshold":${settings.livenessThreshold},'
+                '"modelEndpoint":"${settings.modelEndpoint}",'
+                '"hashParams":"${settings.hashParams}"}',
+              );
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.text('Setting'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
+      expect(find.textContaining('本人确认令牌'), findsOneWidget);
+      expect(find.text('0.80'), findsOneWidget);
+      expect(find.text('0.90'), findsOneWidget);
+      expect(find.text('模型端点'), findsOneWidget);
+      expect(find.text('本地优先'), findsOneWidget);
+      expect(find.text('哈希参数'), findsOneWidget);
+      expect(find.text('SHA-256 · v1'), findsOneWidget);
+      expect(find.text('暂不支持修改'), findsNWidgets(2));
+      expect(find.byType(Slider), findsNWidgets(2));
+      expect(find.textContaining('授权'), findsNothing);
+
+      final voiceSlider = find.byKey(const ValueKey('voice-threshold-slider'));
+      tester.widget<Slider>(voiceSlider).onChanged!(0.72);
+      await tester.pump();
+      expect(find.text('0.72'), findsOneWidget);
+
+      final livenessSlider = find.byKey(
+        const ValueKey('liveness-threshold-slider'),
+      );
+      tester.widget<Slider>(livenessSlider).onChanged!(0.93);
+      await tester.pump();
+      expect(find.text('0.93'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('save-settings-button')));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pump();
+      expect(find.text('已保存到本地'), findsOneWidget);
+
+      final saved = (await tester.runAsync(
+        () => SettingsStore.load(settingsPath),
+      ))!;
+      expect(saved.voiceThreshold, 0.72);
+      expect(saved.livenessThreshold, 0.93);
+      expect(saved.modelEndpoint, '本地优先');
+      expect(saved.hashParams, 'SHA-256 · v1');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Setting tab ignores a corrupt file and fits narrow width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final dir = Directory.systemTemp.createTempSync('st-setting-corrupt-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final settingsPath = '${dir.path}/voice-settings.json';
+    final file = File(settingsPath);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync('{broken');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VinChamShell(
+          keyState: KeyState.redDayOne,
+          gateReadiness: null,
+          agents: const [],
+          auditValid: true,
+          settingsPath: settingsPath,
+          initialSettings: VoiceSettings.defaults,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Setting'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0.86'), findsOneWidget);
+    expect(find.text('0.90'), findsOneWidget);
+    expect(find.text('本地优先'), findsOneWidget);
+    expect(find.text('SHA-256 · v1'), findsOneWidget);
+    expect(find.text('暂不支持修改'), findsNWidgets(2));
+    expect(find.textContaining('只调参数，不触碰本人确认令牌'), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
 }
 
 AuditEvent _auditEvent({
