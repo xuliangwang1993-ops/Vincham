@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/app.dart';
+import 'package:soundtitle/design/soundtitle_theme.dart';
+import 'package:soundtitle/design/vincham_theme.dart';
 import 'package:soundtitle/pages/audit_page.dart';
 import 'package:soundtitle/pages/enroll_page.dart';
 import 'package:soundtitle/pages/home_page.dart';
@@ -18,6 +20,7 @@ import 'package:soundtitle/bridge/generated/totp_vault.dart';
 import 'package:soundtitle/bridge/generated/error.dart' as rust;
 import 'package:soundtitle/pages/totp_policy_page.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
+import 'package:soundtitle/pages/vincham_shell.dart';
 
 void main() {
   testWidgets("Gate page shows the MCP-bridged agent list", (tester) async {
@@ -83,6 +86,129 @@ void main() {
       expect(find.text('吊销钥匙'), findsOneWidget);
     },
   );
+
+  test('Vin-Cham skins define complete light and dark palettes', () {
+    final porcelain = buildVinChamTheme(VinChamSkin.porcelainRedwood);
+    expect(porcelain.scaffoldBackgroundColor, const Color(0xFFF7F5EF));
+    expect(porcelain.colorScheme.primary, const Color(0xFF214B76));
+    expect(
+      porcelain.colorScheme.onPrimary,
+      isNot(porcelain.colorScheme.primary),
+    );
+    expect(porcelain.colorScheme.surface, const Color(0xFFF7F5EF));
+    expect(porcelain.colorScheme.error, const Color(0xFF9B2D2F));
+    expect(
+      porcelain.colorScheme.onSurface,
+      isNot(porcelain.colorScheme.surface),
+    );
+
+    final brass = buildVinChamTheme(VinChamSkin.brassMechanical);
+    expect(brass.scaffoldBackgroundColor, const Color(0xFF1B1E22));
+    expect(brass.colorScheme.primary, const Color(0xFFC9A45C));
+    expect(brass.colorScheme.onPrimary, isNot(brass.colorScheme.primary));
+    expect(brass.colorScheme.surface, const Color(0xFF1B1E22));
+    expect(brass.colorScheme.error, const Color(0xFF8F3A34));
+    expect(brass.colorScheme.onSurface, isNot(brass.colorScheme.surface));
+  });
+
+  testWidgets(
+    'Vin-Cham shell renders both skins and preserves tab across skin switch',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSoundTitleTheme(),
+          home: const VinChamShell(
+            keyState: KeyState.redDayOne,
+            gateReadiness: null,
+            agents: <GateAgentInfo>[],
+            auditValid: true,
+          ),
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('vincham-shell-porcelainRedwood')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('red-key-lantern')), findsOneWidget);
+      expect(
+        Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
+        const Color(0xFFF7F5EF),
+      );
+      expect(find.byType(LinearProgressIndicator), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('vincham-shell-brassMechanical')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('red-key-lantern')), findsOneWidget);
+      expect(
+        Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
+        const Color(0xFF1B1E22),
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Gate'));
+      await tester.pumpAndSettle();
+      expect(find.text('MCP 桥接 Agent'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('MCP 桥接 Agent'), findsOneWidget);
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+
+      for (final tab in ['Port', 'Setting', 'Control']) {
+        await tester.tap(find.text(tab));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets('Vin-Cham green key uses jade styling at narrow width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildSoundTitleTheme(),
+        home: const VinChamShell(
+          keyState: KeyState.greenActive,
+          gateReadiness: null,
+          agents: <GateAgentInfo>[],
+          auditValid: true,
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('green-key-jade')), findsOneWidget);
+    expect(find.text('绿钥匙 · 已上弦'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('green-key-jade')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('vincham-shell-brassMechanical')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Setting'));
+    await tester.pumpAndSettle();
+    expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Core ready still reports security setup incomplete', (
     tester,

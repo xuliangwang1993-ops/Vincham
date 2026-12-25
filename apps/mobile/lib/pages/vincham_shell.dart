@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
 import '../design/soundtitle_tokens.dart';
+import '../design/vincham_theme.dart';
 import 'gate_page.dart';
 
 /// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
@@ -30,43 +31,85 @@ class VinChamShell extends StatefulWidget {
 
 class _VinChamShellState extends State<VinChamShell> {
   int _tab = 0;
+  VinChamSkin _skin = VinChamSkin.porcelainRedwood;
+
+  void _toggleSkin() {
+    setState(() {
+      _skin = _skin.next;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final palette = vinChamPalette(_skin);
     final body = switch (_tab) {
-      0 => _ControlTab(widget: widget),
+      0 => _ControlTab(widget: widget, palette: palette),
       1 => _GateTab(widget: widget),
       2 => const _PortTab(),
       _ => const _SettingTab(),
     };
-    return Scaffold(
-      body: SafeArea(child: body),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.fingerprint),
-            label: 'Control',
+    return Theme(
+      data: buildVinChamTheme(_skin),
+      child: Builder(
+        builder: (_) => Scaffold(
+          key: ValueKey('vincham-shell-${_skin.name}'),
+          body: SafeArea(
+            child: Stack(
+              children: [
+                body,
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Padding(
+                    padding: const EdgeInsets.all(StSpace.xs),
+                    child: IconButton(
+                      key: const ValueKey('vincham-skin-toggle'),
+                      tooltip: '切换为${_skin.next.label}',
+                      onPressed: _toggleSkin,
+                      icon: Icon(
+                        _skin == VinChamSkin.porcelainRedwood
+                            ? Icons.precision_manufacturing_outlined
+                            : Icons.palette_outlined,
+                        color: palette.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          NavigationDestination(icon: Icon(Icons.hub_outlined), label: 'Gate'),
-          NavigationDestination(
-            icon: Icon(Icons.login_outlined),
-            label: 'Port',
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.fingerprint),
+                label: 'Control',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.hub_outlined),
+                label: 'Gate',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.login_outlined),
+                label: 'Port',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.tune_outlined),
+                label: 'Setting',
+              ),
+            ],
           ),
-          NavigationDestination(
-            icon: Icon(Icons.tune_outlined),
-            label: 'Setting',
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _ControlTab extends StatelessWidget {
-  const _ControlTab({required this.widget});
+  const _ControlTab({required this.widget, required this.palette});
   final VinChamShell widget;
+  final VinChamPalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -76,35 +119,11 @@ class _ControlTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(StSpace.md),
       children: [
-        Text('VIN·CHAM', style: StType.label),
+        Text('VIN·CHAM', style: StType.label.copyWith(color: palette.primary)),
         const SizedBox(height: StSpace.sm),
         Text('身份中枢', style: StType.display),
         const SizedBox(height: StSpace.md),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(StSpace.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(green ? '绿钥匙 · 已上弦' : '红钥匙 · 未验证', style: StType.title),
-                const SizedBox(height: StSpace.sm),
-                Text(
-                  green
-                      ? '已通过声纹与审计核验；Gate / Port 可消费本人确认令牌。'
-                      : '红钥匙悬顶。身份未确认，授权入口关闭。',
-                  style: StType.body,
-                ),
-                const SizedBox(height: StSpace.md),
-                LinearProgressIndicator(
-                  value: (round / 5).clamp(0, 1),
-                  minHeight: 8,
-                ),
-                const SizedBox(height: StSpace.xs),
-                Text('采样 $round / 5 轮', style: StType.caption),
-              ],
-            ),
-          ),
-        ),
+        _KeyPanel(green: green, round: round, palette: palette),
         const SizedBox(height: StSpace.md),
         Row(
           children: const [
@@ -153,6 +172,85 @@ class _ControlTab extends StatelessWidget {
             child: Text('审计链校验未通过：授权保持关闭。', style: StType.caption),
           ),
       ],
+    );
+  }
+}
+
+class _KeyPanel extends StatelessWidget {
+  const _KeyPanel({
+    required this.green,
+    required this.round,
+    required this.palette,
+  });
+
+  final bool green;
+  final int round;
+  final VinChamPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = green
+        ? palette.jadeForeground
+        : palette.lanternForeground;
+    return Container(
+      key: ValueKey(green ? 'green-key-jade' : 'red-key-lantern'),
+      padding: const EdgeInsets.all(StSpace.md),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: green ? palette.jadeGradient : palette.lanternGradient,
+        ),
+        borderRadius: BorderRadius.all(Radius.circular(StRadius.lg)),
+        border: Border.all(
+          color: green ? palette.jadeBorder : palette.lanternBorder,
+          width: green ? 2 : 1.5,
+        ),
+        boxShadow: green ? palette.jadeShadows : palette.lanternShadows,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                green
+                    ? Icons.verified_user_outlined
+                    : Icons.wb_incandescent_outlined,
+                color: foreground,
+                size: 22,
+              ),
+              const SizedBox(width: StSpace.sm),
+              Expanded(
+                child: Text(
+                  green ? '绿钥匙 · 已上弦' : '红钥匙 · 未验证',
+                  style: StType.title.copyWith(color: foreground),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: StSpace.sm),
+          Text(
+            green ? '已通过声纹与审计核验；Gate / Port 可消费本人确认令牌。' : '红钥匙悬顶。身份未确认，授权入口关闭。',
+            style: StType.body.copyWith(color: foreground),
+          ),
+          const SizedBox(height: StSpace.md),
+          ClipRRect(
+            borderRadius: BorderRadius.all(Radius.circular(StRadius.pill)),
+            child: LinearProgressIndicator(
+              value: (round / 5).clamp(0, 1),
+              minHeight: 10,
+              color: green ? palette.jadeProgress : palette.lanternProgress,
+              backgroundColor: green ? palette.jadeTrack : palette.lanternTrack,
+            ),
+          ),
+          const SizedBox(height: StSpace.xs),
+          Text(
+            '采样 $round / 5 轮',
+            style: StType.caption.copyWith(color: foreground),
+          ),
+        ],
+      ),
     );
   }
 }
