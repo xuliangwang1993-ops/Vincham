@@ -18,6 +18,7 @@ import 'package:soundtitle/bridge/generated/totp_vault.dart';
 import 'package:soundtitle/bridge/generated/error.dart' as rust;
 import 'package:soundtitle/pages/totp_policy_page.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
+import 'package:soundtitle/pages/vincham_shell.dart';
 
 void main() {
   testWidgets("Gate page shows the MCP-bridged agent list", (tester) async {
@@ -81,6 +82,113 @@ void main() {
       expect(find.text('Setting'), findsOneWidget);
       expect(find.text('暂停钥匙'), findsOneWidget);
       expect(find.text('吊销钥匙'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Port tab shows vault-unopened entry and routes to TOTP and account pages',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          routes: {
+            '/totp': (_) => const Scaffold(body: Text('TOTP 管理路由')),
+            '/account': (_) => const Scaffold(body: Text('账号登录路由')),
+          },
+          home: VinChamShell(
+            keyState: KeyState.redDayOne,
+            gateReadiness: null,
+            agents: const [],
+            auditValid: true,
+            totpAccountsLoader: () async => const <TotpAccountSummary>[],
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Port'));
+      await tester.pumpAndSettle();
+      expect(find.text('验证码仓库尚未打开'), findsOneWidget);
+      expect(find.text('粘贴 otpauth:// 链接'), findsOneWidget);
+      expect(find.text('登录 / 二次认证'), findsOneWidget);
+      expect(find.text('Key Safe'), findsOneWidget);
+      expect(find.text('密钥保险库 · 尚未配置'), findsOneWidget);
+      expect(find.text('Port 语音读码待接入导航'), findsNothing);
+      final keySafe = tester.widget<ListTile>(
+        find.widgetWithText(ListTile, 'Key Safe'),
+      );
+      expect(keySafe.onTap, isNull);
+      expect(keySafe.trailing, isNull);
+
+      await tester.ensureVisible(find.text('粘贴 otpauth:// 链接'));
+      await tester.tap(find.text('粘贴 otpauth:// 链接'));
+      await tester.pumpAndSettle();
+      expect(find.text('TOTP 管理路由'), findsOneWidget);
+      Navigator.of(tester.element(find.text('TOTP 管理路由'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('登录 / 二次认证'));
+      await tester.tap(find.text('登录 / 二次认证'));
+      await tester.pumpAndSettle();
+      expect(find.text('账号登录路由'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Port tab treats a vault load failure as unopened', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VinChamShell(
+          keyState: KeyState.redDayOne,
+          gateReadiness: null,
+          agents: const [],
+          auditValid: true,
+          totpAccountsLoader: () async => throw StateError('vault not open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Port'));
+    await tester.pumpAndSettle();
+    expect(find.text('验证码仓库尚未打开'), findsOneWidget);
+    expect(find.text('粘贴 otpauth:// 链接'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Port tab lists TOTP accounts and opens the real read page with voice button',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VinChamShell(
+            keyState: KeyState.redDayOne,
+            gateReadiness: null,
+            agents: const [],
+            auditValid: true,
+            totpAccountsLoader: () async => [_totpAccount()],
+          ),
+        ),
+      );
+      await tester.tap(find.text('Port'));
+      await tester.pumpAndSettle();
+      expect(find.text('TOTP 账号'), findsOneWidget);
+      expect(find.text('Example · alice@example.com'), findsOneWidget);
+      expect(find.textContaining('SHA1 · 6 位 · 30 秒'), findsOneWidget);
+      expect(find.text('验证码仓库尚未打开'), findsNothing);
+      expect(find.text('登录 / 二次认证'), findsOneWidget);
+
+      await tester.tap(find.textContaining('alice@example.com'));
+      await tester.pumpAndSettle();
+      expect(find.byType(totp_page.TotpReadPage), findsOneWidget);
+      expect(find.text('语音读码'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
