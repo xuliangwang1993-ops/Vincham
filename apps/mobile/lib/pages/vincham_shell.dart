@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
 import '../design/soundtitle_tokens.dart';
+import '../platform/settings_store.dart';
 import 'gate_page.dart';
 
 /// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
@@ -15,6 +17,9 @@ class VinChamShell extends StatefulWidget {
     required this.auditValid,
     this.onSuspendKey,
     this.onRevokeKey,
+    this.settingsPath,
+    this.initialSettings,
+    this.settingsSaver,
   });
 
   final rust.KeyState? keyState;
@@ -23,6 +28,16 @@ class VinChamShell extends StatefulWidget {
   final bool auditValid;
   final Future<void> Function()? onSuspendKey;
   final Future<void> Function()? onRevokeKey;
+
+  /// Optional JSON file path override for tests or embedded hosts.
+  final String? settingsPath;
+
+  /// Optional pre-loaded settings for tests / embedded hosts (skips disk read).
+  final VoiceSettings? initialSettings;
+
+  /// Optional saver for tests; defaults to [SettingsStore.save].
+  final Future<void> Function(String path, VoiceSettings settings)?
+  settingsSaver;
 
   @override
   State<VinChamShell> createState() => _VinChamShellState();
@@ -37,7 +52,11 @@ class _VinChamShellState extends State<VinChamShell> {
       0 => _ControlTab(widget: widget),
       1 => _GateTab(widget: widget),
       2 => const _PortTab(),
-      _ => const _SettingTab(),
+      _ => _SettingTab(
+        settingsPath: widget.settingsPath,
+        initialSettings: widget.initialSettings,
+        settingsSaver: widget.settingsSaver,
+      ),
     };
     return Scaffold(
       body: SafeArea(child: body),
@@ -298,27 +317,250 @@ class _PortTab extends StatelessWidget {
   );
 }
 
-class _SettingTab extends StatelessWidget {
-  const _SettingTab();
+class _SettingTab extends StatefulWidget {
+  const _SettingTab({
+    this.settingsPath,
+    this.initialSettings,
+    this.settingsSaver,
+  });
+
+  final String? settingsPath;
+  final VoiceSettings? initialSettings;
+  final Future<void> Function(String path, VoiceSettings settings)?
+  settingsSaver;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(StSpace.md),
-    children: const [
-      Text('Setting', style: StType.display),
-      SizedBox(height: StSpace.sm),
-      Text('只调参数，不触碰本人确认令牌。', style: StType.caption),
-      SizedBox(height: StSpace.md),
-      Card(
-        child: Column(
-          children: [
-            ListTile(title: Text('声纹阈值'), trailing: Text('0.86')),
-            ListTile(title: Text('活体阈值'), trailing: Text('0.90')),
-            ListTile(title: Text('模型端点'), trailing: Text('本地优先')),
-            ListTile(title: Text('哈希参数'), trailing: Text('SHA-256 · v1')),
-          ],
+  State<_SettingTab> createState() => _SettingTabState();
+}
+
+class _SettingTabState extends State<_SettingTab> {
+  VoiceSettings _settings = VoiceSettings.defaults;
+  String? _settingsPath;
+  bool _loading = true;
+  bool _saving = false;
+  String? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    final seed = widget.initialSettings;
+    if (seed != null) {
+      _settings = seed;
+      _settingsPath = widget.settingsPath;
+      _loading = false;
+      return;
+    }
+    _load();
+  }
+
+  Future<String?> _resolveSettingsPath() async {
+    final override = widget.settingsPath;
+    if (override != null) return override;
+    try {
+      final support = await getApplicationSupportDirectory();
+      return '${support.path}/soundtitle/voice-settings.json';
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _load() async {
+    final path = await _resolveSettingsPath();
+    if (!mounted) return;
+    if (path == null) {
+      setState(() {
+        _loading = false;
+        _status = '本地设置存储不可用，当前仅在本次会话生效';
+      });
+      return;
+    }
+    final loaded = await SettingsStore.load(path);
+    if (!mounted) return;
+    setState(() {
+      _settings = loaded;
+      _settingsPath = path;
+      _loading = false;
+    });
+  }
+
+  Future<void> _save() async {
+    final path = _settingsPath;
+    if (path == null || _saving) return;
+    setState(() {
+      _saving = true;
+      _status = null;
+    });
+    try {
+      final saver = widget.settingsSaver ?? SettingsStore.save;
+      await saver(path, _settings);
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _status = '已保存到本地';
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _status = '保存失败，请重试';
+      });
+    }
+  }
+
+  void _updateSettings(VoiceSettings next) {
+    setState(() {
+      _settings = next;
+      _status = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(StSpace.md),
+      children: [
+        const Text('Setting', style: StType.display),
+        const SizedBox(height: StSpace.sm),
+        const Text('只调参数，不触碰本人确认令牌。', style: StType.caption),
+        const SizedBox(height: StSpace.md),
+        Card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _ThresholdSlider(
+                label: '声纹阈值',
+                sliderKey: const ValueKey('voice-threshold-slider'),
+                value: _settings.voiceThreshold,
+                onChanged: _loading
+                    ? null
+                    : (value) => _updateSettings(
+                        _settings.copyWith(voiceThreshold: value),
+                      ),
+              ),
+              const Divider(height: 1),
+              _ThresholdSlider(
+                label: '活体阈值',
+                sliderKey: const ValueKey('liveness-threshold-slider'),
+                value: _settings.livenessThreshold,
+                onChanged: _loading
+                    ? null
+                    : (value) => _updateSettings(
+                        _settings.copyWith(livenessThreshold: value),
+                      ),
+              ),
+              const Divider(height: 1),
+              _ReadOnlySetting(label: '模型端点', value: _settings.modelEndpoint),
+              const Divider(height: 1),
+              _ReadOnlySetting(label: '哈希参数', value: _settings.hashParams),
+            ],
+          ),
         ),
+        const SizedBox(height: StSpace.md),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            key: const ValueKey('save-settings-button'),
+            onPressed: _loading || _saving || _settingsPath == null
+                ? null
+                : _save,
+            child: Text(_saving ? '保存中…' : '保存设置'),
+          ),
+        ),
+        if (_status != null) ...[
+          const SizedBox(height: StSpace.sm),
+          Text(_status!, style: StType.caption),
+        ],
+      ],
+    );
+  }
+}
+
+class _ThresholdSlider extends StatelessWidget {
+  const _ThresholdSlider({
+    required this.label,
+    required this.sliderKey,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final Key sliderKey;
+  final double value;
+  final ValueChanged<double>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final clamped = value
+        .clamp(VoiceSettings.minThreshold, VoiceSettings.maxThreshold)
+        .toDouble();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        StSpace.md,
+        StSpace.sm,
+        StSpace.md,
+        StSpace.xs,
       ),
-    ],
-  );
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label)),
+              const SizedBox(width: StSpace.sm),
+              Text(value.toStringAsFixed(2), style: StType.label),
+            ],
+          ),
+          Slider(
+            key: sliderKey,
+            value: clamped,
+            min: VoiceSettings.minThreshold,
+            max: VoiceSettings.maxThreshold,
+            divisions: 45,
+            label: value.toStringAsFixed(2),
+            onChanged: onChanged == null
+                ? null
+                : (raw) => onChanged!((raw * 100).round() / 100),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReadOnlySetting extends StatelessWidget {
+  const _ReadOnlySetting({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: StSpace.md,
+        vertical: StSpace.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(label)),
+              const SizedBox(width: StSpace.sm),
+              Flexible(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.end,
+                  style: StType.label,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: StSpace.xs),
+          const Text('暂不支持修改', style: StType.caption),
+        ],
+      ),
+    );
+  }
 }
