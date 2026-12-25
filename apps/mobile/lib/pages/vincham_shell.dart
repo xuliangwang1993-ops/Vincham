@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
 import '../design/soundtitle_tokens.dart';
+import 'vincham_keys.dart';
 import 'gate_page.dart';
 
 /// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
@@ -76,9 +77,24 @@ class _ControlTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(StSpace.md),
       children: [
-        Text('VIN·CHAM', style: StType.label),
-        const SizedBox(height: StSpace.sm),
-        Text('身份中枢', style: StType.display),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text('VIN·CHAM', style: StType.label),
+                SizedBox(height: StSpace.xs),
+                Text('身份中枢', style: StType.display),
+              ],
+            ),
+            TourbillonRing(round: green ? 5 : round),
+          ],
+        ),
+        const SizedBox(height: StSpace.md),
+        Center(
+          child: RedLanternKey(lit: green, progress: round / 5),
+        ),
         const SizedBox(height: StSpace.md),
         Card(
           child: Padding(
@@ -147,6 +163,8 @@ class _ControlTab extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: StSpace.md),
+        GreenJadeKey(progress: round / 5, lit: green),
         if (!widget.auditValid)
           const Padding(
             padding: EdgeInsets.only(top: StSpace.sm),
