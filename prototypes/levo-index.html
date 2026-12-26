@@ -38,6 +38,13 @@ h2{font:600 17px/1.3 Georgia,serif;margin:0 0 8px}
 .light b{display:block;color:var(--ink);font-size:13px}
 .dot{width:8px;height:8px;display:inline-block;border-radius:50%;background:var(--green);margin-right:5px}
 .dot.off{background:var(--red)}
+.fourlamp{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.fourlamp .bigdot{width:20px;height:20px;border-radius:50%;flex:none;background:#7a1f24}
+.fourlamp.dark_red .bigdot{background:#7a1f24}
+.fourlamp.bright_red .bigdot{background:#e53935;box-shadow:0 0 14px #e53935}
+.fourlamp.dark_green .bigdot{background:#1f6f4a}
+.fourlamp.bright_green .bigdot{background:#22c55e;box-shadow:0 0 16px #22c55e}
+.fourlamp .sub{font-size:11px}
 .btn{min-height:44px;border:1px solid var(--blue);background:var(--blue);color:#fff;border-radius:12px;padding:0 14px;font:600 14px inherit;cursor:pointer;transition:filter .2s,transform .12s}
 .btn:active{transform:scale(.98)}
 .btn:disabled{opacity:.4;cursor:default}
@@ -116,6 +123,17 @@ input[type=text],input[type=password]{width:100%;min-height:44px;border:1px soli
       <div class="row"><b>本轮身份确认</b><b id="roundPct" class="mono">0%</b></div>
       <p class="sub" id="roundSub" style="margin-top:6px">陀飞轮 · 第 0 轮 / 5</p>
       <button class="btn full" id="btnSample">开始第 1 轮采样</button>
+    </div>
+    <div class="card" id="liveFourCard">
+      <div class="fourlamp dark_red" id="fourLampBox">
+        <span class="bigdot" id="fourLampDot"></span>
+        <div>
+          <div id="fourLampText"><b>暗红：未通过，未接通</b></div>
+          <div class="sub" id="fourLampSub">实时读库中…（今晚转述对照：暗红未连接）</div>
+        </div>
+      </div>
+      <p class="sub" id="fourGatesSub" style="margin-top:6px">质量分 ≥80 · 样本 ≥5 · 累计 ≥12s · 一致性 ≥0.85（四绿才过）</p>
+      <p class="sub" id="fourConnSub" style="margin-top:4px">接通看真实采集与入库连接，不看点了几次采样。</p>
     </div>
     <div class="card">
       <div class="row"><b>本人确认令牌</b><span class="tag" id="tokenTag">无</span></div>
@@ -266,17 +284,15 @@ function renderControl() {
   document.getElementById('lightSample').textContent = `${r} / 5 轮`;
   document.getElementById('dotLive').classList.toggle('off', !(S.liveness > 0));
   document.getElementById('lightLive').textContent = S.liveness > 0 ? S.liveness.toFixed(2) : '—';
-  document.getElementById('dotFace').classList.add('off');
-  document.getElementById('lightFace').textContent = '未接';
+  document.getElementById('dotFace').classList.remove('off');
+  document.getElementById('lightFace').textContent = '系统锁屏';
 
   document.getElementById('roundPct').textContent = Math.round(r / 5 * 100) + '%';
   document.getElementById('roundSub').textContent = `陀飞轮 · 第 ${r} 轮 / 5`;
 
   const btn = document.getElementById('btnSample');
-  if (S.keyState === 'suspended') { btn.textContent = '钥匙已暂停'; btn.disabled = true; }
-  else if (S.keyState === 'revoked') { btn.textContent = '钥匙已吊销'; btn.disabled = true; }
-  else if (full) { btn.textContent = '采样已满 · 本机已确认'; btn.disabled = true; }
-  else { btn.textContent = `开始第 ${r + 1} 轮采样`; btn.disabled = false; }
+  if (S.keyState === 'revoked') { btn.textContent = '钥匙已吊销'; btn.disabled = true; }
+  else { btn.textContent = '去真实登录页输音码采音 ↗'; btn.disabled = false; }
 
   document.getElementById('tokenTag').textContent = S.token ? '已签发' : '无';
   document.getElementById('tokenTag').className = 'tag' + (S.token ? '' : ' warn');
@@ -285,17 +301,32 @@ function renderControl() {
     : '需要 5 轮采样满弦后生成。';
 }
 
+async function refreshFourLamp() {
+  const box = document.getElementById('fourLampBox');
+  try {
+    const r = await fetch('https://aug.soundtitle.org/api/state', { credentials: 'include', headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const st = j.state || {};
+    box.className = 'fourlamp ' + (st.lamp || 'dark_red');
+    document.getElementById('fourLampText').innerHTML = '<b>' + (st.lamp_label_pm || '—') + '</b>';
+    document.getElementById('fourLampSub').textContent = '今晚转述对照：' + (st.lamp_label_evening || '') + '（并列保留，映射按下午更正）';
+    const g = st.four_gates || {}, th = st.thresholds || {};
+    document.getElementById('fourGatesSub').textContent = `质量分 ${st.score ?? '未出分'}/${th.min_score ?? 80}${g.score?'✓':'·'} · 样本 ${st.sample_count ?? 0}/${th.min_samples ?? 5}${g.samples?'✓':'·'} · 秒数 ${st.voiced_seconds ?? 0}/${th.min_voiced_seconds ?? 12}${g.seconds?'✓':'·'} · 一致 ${st.consistency ?? '—'}/${th.min_consistency ?? 0.85}${g.consistency?'✓':'·'}`;
+    document.getElementById('fourConnSub').textContent = st.connected ? `已接通：${st.ingest_lag_seconds}s 前有真实样本入库` : '未接通：近 120 秒无真实样本入库（采集/入库未连上）';
+  } catch (e) {
+    box.className = 'fourlamp dark_red';
+    document.getElementById('fourLampText').innerHTML = '<b>暗红：未通过，未接通</b>';
+    document.getElementById('fourLampSub').textContent = '未登录或跨站 Cookie 不共享（今晚转述对照：暗红未连接）';
+    document.getElementById('fourConnSub').textContent = '点下方按钮去真实登录页采音（已登录账户站 Cookie 生效）';
+  }
+}
 document.getElementById('btnSample').onclick = () => {
-  if (S.keyState !== 'red' && S.keyState !== 'green') return;
-  if (S.rounds >= 5) return;
-  S.rounds += 1;
-  if (S.rounds === 1) S.voiceEnrolled = true;
-  S.liveness = 0.93;
-  if (S.rounds >= 5) { S.keyState = 'green'; S.token = 'vc_' + Math.random().toString(36).slice(2, 10); }
-  save(); renderAll();
-  if (S.rounds === 5) toast('采样满弦：红落成地毯，绿钥匙上浮点亮');
-  else toast(`第 ${S.rounds} 轮采样完成`);
+  // Jump to real SoundTitle.aug login page sampling workbench (no local fake rounds)
+  window.open('https://account.soundtitle.org/register/#vincham-aug-panel', '_blank', 'noopener');
 };
+refreshFourLamp();
+setInterval(refreshFourLamp, 15000);
 document.getElementById('btnPause').onclick = () => {
   if (S.keyState === 'revoked') return;
   S.keyState = S.keyState === 'suspended' ? 'red' : 'suspended';
