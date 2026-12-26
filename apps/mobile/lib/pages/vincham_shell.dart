@@ -11,6 +11,8 @@ import '../components/vincham_four_state_lamp.dart';
 import '../services/vincham_voice_api.dart';
 import '../design/vincham_theme.dart';
 import 'vincham_keys.dart';
+import '../platform/authenticator_registry.dart';
+import '../platform/port_agent_registry.dart';
 import '../platform/settings_store.dart';
 import 'gate_page.dart';
 import 'totp_page.dart';
@@ -31,6 +33,10 @@ class VinChamShell extends StatefulWidget {
     this.initialSettings,
     this.settingsSaver,
     this.voiceStatusLoader,
+    this.authenticatorRegistryPath,
+    this.authenticatorRegistrySaver,
+    this.portAgentRegistryPath,
+    this.portAgentRegistrySaver,
   });
 
   final rust.KeyState? keyState;
@@ -55,6 +61,23 @@ class VinChamShell extends StatefulWidget {
 
   /// Optional voice status loader; defaults to the aug backend `/api/state`.
   final Future<Map<String, dynamic>?> Function()? voiceStatusLoader;
+
+  /// Optional JSON file path override for the Port authenticator registry.
+  final String? authenticatorRegistryPath;
+
+  /// Optional saver for tests; defaults to [AuthenticatorRegistryStore.save].
+  final Future<void> Function(
+    String path,
+    List<AuthorizedAuthenticator> records,
+  )?
+  authenticatorRegistrySaver;
+
+  /// Optional JSON file path override for registered Port browsers/agents.
+  final String? portAgentRegistryPath;
+
+  /// Optional saver for tests; defaults to [PortAgentRegistryStore.save].
+  final Future<void> Function(String path, List<RegisteredPortAgent> records)?
+  portAgentRegistrySaver;
 
   @override
   State<VinChamShell> createState() => _VinChamShellState();
@@ -483,11 +506,20 @@ class _PortTab extends StatefulWidget {
 
 class _PortTabState extends State<_PortTab> {
   late Future<List<TotpAccountSummary>> _accounts;
+  List<AuthorizedAuthenticator> _authenticators =
+      const <AuthorizedAuthenticator>[];
+  String? _registryPath;
+  bool _registrySaving = false;
+  List<RegisteredPortAgent> _portAgents = const <RegisteredPortAgent>[];
+  String? _agentRegistryPath;
+  bool _agentRegistrySaving = false;
 
   @override
   void initState() {
     super.initState();
     _accounts = _loadAccounts();
+    _loadRegistry();
+    _loadPortAgents();
   }
 
   Future<List<TotpAccountSummary>> _loadAccounts() async {
@@ -498,6 +530,188 @@ class _PortTabState extends State<_PortTab> {
     } on Object {
       return const <TotpAccountSummary>[];
     }
+  }
+
+  Future<String?> _resolveRegistryPath() async {
+    final override = widget.widget.authenticatorRegistryPath;
+    if (override != null) return override;
+    try {
+      final support = await applicationSupportPath();
+      return '$support/soundtitle/authenticator-registry.json';
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _loadRegistry() async {
+    final path = await _resolveRegistryPath();
+    final records = path == null
+        ? const <AuthorizedAuthenticator>[]
+        : await AuthenticatorRegistryStore.load(path);
+    if (!mounted) return;
+    setState(() {
+      _registryPath = path;
+      _authenticators = records;
+    });
+  }
+
+  Future<void> _saveRegistry(List<AuthorizedAuthenticator> next) async {
+    if (!mounted) return;
+    setState(() {
+      _authenticators = next;
+      _registrySaving = true;
+    });
+    final path = _registryPath ?? await _resolveRegistryPath();
+    try {
+      if (path != null) {
+        final saver =
+            widget.widget.authenticatorRegistrySaver ??
+            AuthenticatorRegistryStore.save;
+        await saver(path, next);
+        _registryPath = path;
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('验证器登记保存失败，请重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _registrySaving = false);
+    }
+  }
+
+  Future<void> _registerAuthenticator() async {
+    if (_registrySaving) return;
+    final draft = await showDialog<_AuthenticatorDraft>(
+      context: context,
+      builder: (_) => const _RegisterAuthenticatorDialog(),
+    );
+    if (!mounted || draft == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final record = AuthorizedAuthenticator(
+      id: 'auth_$now',
+      label: draft.label,
+      kind: draft.kind,
+      authorizedAtMs: now,
+    );
+    await _saveRegistry([..._authenticators, record]);
+  }
+
+  Future<void> _revokeAuthenticator(AuthorizedAuthenticator record) async {
+    if (_registrySaving) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('撤销验证器授权'),
+        content: Text('撤销 ${record.label} 的抓码授权？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('撤销'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _saveRegistry([
+      for (final item in _authenticators)
+        if (item.id != record.id) item,
+    ]);
+  }
+
+  Future<String?> _resolveAgentRegistryPath() async {
+    final override = widget.widget.portAgentRegistryPath;
+    if (override != null) return override;
+    try {
+      final support = await applicationSupportPath();
+      return '$support/soundtitle/registered-port-agents.json';
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<void> _loadPortAgents() async {
+    final path = await _resolveAgentRegistryPath();
+    final records = path == null
+        ? const <RegisteredPortAgent>[]
+        : await PortAgentRegistryStore.load(path);
+    if (!mounted) return;
+    setState(() {
+      _agentRegistryPath = path;
+      _portAgents = records;
+    });
+  }
+
+  Future<void> _savePortAgents(List<RegisteredPortAgent> next) async {
+    if (!mounted) return;
+    setState(() {
+      _portAgents = next;
+      _agentRegistrySaving = true;
+    });
+    final path = _agentRegistryPath ?? await _resolveAgentRegistryPath();
+    try {
+      if (path != null) {
+        final saver =
+            widget.widget.portAgentRegistrySaver ?? PortAgentRegistryStore.save;
+        await saver(path, next);
+        _agentRegistryPath = path;
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('浏览器/Agent 注册保存失败，请重试')));
+      }
+    } finally {
+      if (mounted) setState(() => _agentRegistrySaving = false);
+    }
+  }
+
+  Future<void> _registerPortAgent() async {
+    if (_agentRegistrySaving) return;
+    final draft = await showDialog<_PortAgentDraft>(
+      context: context,
+      builder: (_) => const _RegisterPortAgentDialog(),
+    );
+    if (!mounted || draft == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final record = RegisteredPortAgent(
+      id: 'port_${draft.kind.name}_$now',
+      label: draft.label,
+      kind: draft.kind,
+      registeredAtMs: now,
+    );
+    await _savePortAgents([..._portAgents, record]);
+  }
+
+  Future<void> _revokePortAgent(RegisteredPortAgent record) async {
+    if (_agentRegistrySaving) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('注销浏览器/Agent'),
+        content: Text('注销 ${record.label} 的 Port 连接？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('注销'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _savePortAgents([
+      for (final item in _portAgents)
+        if (item.id != record.id) item,
+    ]);
   }
 
   void _reload() {
@@ -614,6 +828,118 @@ class _PortTabState extends State<_PortTab> {
       ),
       const SizedBox(height: StSpace.md),
       Card(
+        child: Padding(
+          padding: const EdgeInsets.all(StSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(child: Text('已授权验证器', style: StType.title)),
+                  Text('${_authenticators.length} 个', style: StType.caption),
+                ],
+              ),
+              const SizedBox(height: StSpace.sm),
+              const Text(
+                '只有登记且已在验证器上授权的来源，才允许把验证码交给 Port。',
+                style: StType.caption,
+              ),
+              const SizedBox(height: StSpace.sm),
+              if (_authenticators.isEmpty)
+                const Text('尚无授权登记的验证器。', style: StType.body)
+              else
+                for (final record in _authenticators)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(
+                      Icons.verified_user_outlined,
+                      color: StColors.accent,
+                    ),
+                    title: Text(record.label),
+                    subtitle: Text(
+                      '${_authenticatorKindLabel(record.kind)} · 授权于 '
+                      '${DateTime.fromMillisecondsSinceEpoch(record.authorizedAtMs).toLocal().toString().split('.').first}',
+                    ),
+                    trailing: TextButton(
+                      onPressed: _registrySaving
+                          ? null
+                          : () => _revokeAuthenticator(record),
+                      child: const Text('撤销'),
+                    ),
+                  ),
+              const SizedBox(height: StSpace.sm),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _registrySaving ? null : _registerAuthenticator,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('登记验证器'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: StSpace.md),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(StSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('已注册浏览器 / Agent', style: StType.title),
+                  ),
+                  Text('${_portAgents.length} 个', style: StType.caption),
+                ],
+              ),
+              const SizedBox(height: StSpace.sm),
+              const Text(
+                '只有注册的浏览器 / Agent 才能把二次认证事件送进 Port；未注册的互不干扰。',
+                style: StType.caption,
+              ),
+              const SizedBox(height: StSpace.sm),
+              if (_portAgents.isEmpty)
+                const Text('尚无注册的浏览器或 Agent。', style: StType.body)
+              else
+                for (final record in _portAgents)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      record.kind == PortAgentKind.browser
+                          ? Icons.public_rounded
+                          : Icons.smart_toy_outlined,
+                      color: StColors.accent,
+                    ),
+                    title: Text(record.label),
+                    subtitle: Text(
+                      '${record.kind == PortAgentKind.browser ? '浏览器' : 'Agent'} · 注册于 '
+                      '${DateTime.fromMillisecondsSinceEpoch(record.registeredAtMs).toLocal().toString().split('.').first}',
+                    ),
+                    trailing: TextButton(
+                      onPressed: _agentRegistrySaving
+                          ? null
+                          : () => _revokePortAgent(record),
+                      child: const Text('注销'),
+                    ),
+                  ),
+              const SizedBox(height: StSpace.sm),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _agentRegistrySaving ? null : _registerPortAgent,
+                  icon: const Icon(Icons.add_link_rounded),
+                  label: const Text('注册浏览器 / Agent'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: StSpace.md),
+      Card(
         child: ListTile(
           leading: const Icon(Icons.login_rounded, color: StColors.accent),
           title: const Text('登录 / 二次认证'),
@@ -630,6 +956,229 @@ class _PortTabState extends State<_PortTab> {
           subtitle: Text('密钥保险库 · 尚未配置'),
         ),
       ),
+    ],
+  );
+}
+
+String _authenticatorKindLabel(AuthenticatorKind kind) => switch (kind) {
+  AuthenticatorKind.sms => '短信',
+  AuthenticatorKind.email => '邮件',
+  AuthenticatorKind.totp => 'Authenticator',
+  AuthenticatorKind.other => '其他',
+};
+
+class _AuthenticatorDraft {
+  const _AuthenticatorDraft({required this.label, required this.kind});
+  final String label;
+  final AuthenticatorKind kind;
+}
+
+class _RegisterAuthenticatorDialog extends StatefulWidget {
+  const _RegisterAuthenticatorDialog();
+
+  @override
+  State<_RegisterAuthenticatorDialog> createState() =>
+      _RegisterAuthenticatorDialogState();
+}
+
+class _RegisterAuthenticatorDialogState
+    extends State<_RegisterAuthenticatorDialog> {
+  final _controller = TextEditingController();
+  AuthenticatorKind _kind = AuthenticatorKind.totp;
+  bool _authorizedOnAuthenticator = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final label = _controller.text.trim();
+    if (label.isEmpty) {
+      setState(() => _error = '请输入验证器名称');
+      return;
+    }
+    if (!_authorizedOnAuthenticator) {
+      setState(() => _error = '请先在验证器上完成授权');
+      return;
+    }
+    Navigator.of(context).pop(_AuthenticatorDraft(label: label, kind: _kind));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('登记验证器'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: 64,
+            decoration: InputDecoration(
+              labelText: '验证器名称',
+              hintText: '例如：本机 Authenticator',
+              errorText: _error,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+          const SizedBox(height: StSpace.sm),
+          DropdownButtonFormField<AuthenticatorKind>(
+            initialValue: _kind,
+            decoration: const InputDecoration(
+              labelText: '来源类型',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final kind in AuthenticatorKind.values)
+                DropdownMenuItem(
+                  value: kind,
+                  child: Text(_authenticatorKindLabel(kind)),
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _kind = value);
+            },
+          ),
+          const SizedBox(height: StSpace.sm),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _authorizedOnAuthenticator,
+            onChanged: (value) {
+              setState(() {
+                _authorizedOnAuthenticator = value == true;
+                if (_authorizedOnAuthenticator) _error = null;
+              });
+            },
+            title: const Text('已在验证器上完成授权'),
+            subtitle: const Text('未在验证器上授权的来源不能读取验证码。'),
+            controlAffinity: ListTileControlAffinity.leading,
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('取消'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('登记授权')),
+    ],
+  );
+}
+
+class _PortAgentDraft {
+  const _PortAgentDraft({required this.label, required this.kind});
+  final String label;
+  final PortAgentKind kind;
+}
+
+class _RegisterPortAgentDialog extends StatefulWidget {
+  const _RegisterPortAgentDialog();
+
+  @override
+  State<_RegisterPortAgentDialog> createState() =>
+      _RegisterPortAgentDialogState();
+}
+
+class _RegisterPortAgentDialogState extends State<_RegisterPortAgentDialog> {
+  final _controller = TextEditingController();
+  PortAgentKind _kind = PortAgentKind.agent;
+  bool _allowed = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final label = _controller.text.trim();
+    if (label.isEmpty) {
+      setState(() => _error = '请输入浏览器或 Agent 名称');
+      return;
+    }
+    if (!_allowed) {
+      setState(() => _error = '请先确认已授权接入 Port');
+      return;
+    }
+    Navigator.of(context).pop(_PortAgentDraft(label: label, kind: _kind));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('注册浏览器 / Agent'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: 64,
+            decoration: InputDecoration(
+              labelText: '名称',
+              hintText: '例如：Safari / Cline',
+              errorText: _error,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+          const SizedBox(height: StSpace.sm),
+          DropdownButtonFormField<PortAgentKind>(
+            initialValue: _kind,
+            decoration: const InputDecoration(
+              labelText: '类型',
+              border: OutlineInputBorder(),
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: PortAgentKind.browser,
+                child: Text('浏览器'),
+              ),
+              DropdownMenuItem(
+                value: PortAgentKind.agent,
+                child: Text('Agent'),
+              ),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _kind = value);
+            },
+          ),
+          const SizedBox(height: StSpace.sm),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _allowed,
+            onChanged: (value) {
+              setState(() {
+                _allowed = value == true;
+                if (_allowed) _error = null;
+              });
+            },
+            title: const Text('已由我授权接入 Port'),
+            subtitle: const Text('未注册的浏览器 / Agent 不能向 Port 推送二次认证事件。'),
+            controlAffinity: ListTileControlAffinity.leading,
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('取消'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('注册')),
     ],
   );
 }
