@@ -688,6 +688,28 @@ class _PortTabState extends State<_PortTab> {
     await _savePortAgents([..._portAgents, record]);
   }
 
+  Future<void> _importPortAgents() async {
+    if (_agentRegistrySaving) return;
+    final drafts = await showDialog<List<_PortAgentDraft>>(
+      context: context,
+      builder: (_) => const _ImportPortAgentsDialog(),
+    );
+    if (!mounted || drafts == null || drafts.isEmpty) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final records = <RegisteredPortAgent>[];
+    for (var i = 0; i < drafts.length; i += 1) {
+      records.add(
+        RegisteredPortAgent(
+          id: 'port_${drafts[i].kind.name}_${now}_$i',
+          label: drafts[i].label,
+          kind: drafts[i].kind,
+          registeredAtMs: now,
+        ),
+      );
+    }
+    await _savePortAgents([..._portAgents, ...records]);
+  }
+
   Future<void> _revokePortAgent(RegisteredPortAgent record) async {
     if (_agentRegistrySaving) return;
     final confirmed = await showDialog<bool>(
@@ -932,6 +954,15 @@ class _PortTabState extends State<_PortTab> {
                   onPressed: _agentRegistrySaving ? null : _registerPortAgent,
                   icon: const Icon(Icons.add_link_rounded),
                   label: const Text('注册浏览器 / Agent'),
+                ),
+              ),
+              const SizedBox(height: StSpace.xs),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  onPressed: _agentRegistrySaving ? null : _importPortAgents,
+                  icon: const Icon(Icons.playlist_add_rounded),
+                  label: const Text('批量导入名单'),
                 ),
               ),
             ],
@@ -1179,6 +1210,113 @@ class _RegisterPortAgentDialogState extends State<_RegisterPortAgentDialog> {
         child: const Text('取消'),
       ),
       FilledButton(onPressed: _submit, child: const Text('注册')),
+    ],
+  );
+}
+
+class _ImportPortAgentsDialog extends StatefulWidget {
+  const _ImportPortAgentsDialog();
+
+  @override
+  State<_ImportPortAgentsDialog> createState() =>
+      _ImportPortAgentsDialogState();
+}
+
+class _ImportPortAgentsDialogState extends State<_ImportPortAgentsDialog> {
+  final _controller = TextEditingController();
+  bool _allowed = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  List<_PortAgentDraft> _parse(String raw) {
+    final out = <_PortAgentDraft>[];
+    final seen = <String>{};
+    for (final line in raw.split('\n')) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+      final parts = trimmed.split(RegExp(r'[,，\t|]'));
+      final label = parts.first.trim();
+      if (label.isEmpty) continue;
+      final typeText = parts.length > 1 ? parts[1].trim().toLowerCase() : '';
+      final kind = typeText.contains('浏览器') || typeText.contains('browser')
+          ? PortAgentKind.browser
+          : PortAgentKind.agent;
+      final key = '$label|${kind.name}';
+      if (!seen.add(key)) continue;
+      out.add(_PortAgentDraft(label: label, kind: kind));
+      if (out.length >= 100) break;
+    }
+    return out;
+  }
+
+  void _submit() {
+    final drafts = _parse(_controller.text);
+    if (drafts.isEmpty) {
+      setState(() => _error = '请至少填写一行：名称,浏览器/Agent');
+      return;
+    }
+    if (!_allowed) {
+      setState(() => _error = '请先确认已授权这些浏览器 / Agent 接入 Port');
+      return;
+    }
+    Navigator.of(context).pop(drafts);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('批量导入名单'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '每行一个，格式：名称,浏览器 或 名称,Agent；不写类型默认 Agent。',
+            style: StType.caption,
+          ),
+          const SizedBox(height: StSpace.sm),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLines: 8,
+            minLines: 5,
+            decoration: InputDecoration(
+              hintText: 'Safari,浏览器\nChrome,浏览器\nCline,Agent\nContinue,Agent',
+              errorText: _error,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+          const SizedBox(height: StSpace.sm),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _allowed,
+            onChanged: (value) {
+              setState(() {
+                _allowed = value == true;
+                if (_allowed) _error = null;
+              });
+            },
+            title: const Text('已由我授权这些浏览器 / Agent 接入 Port'),
+            subtitle: const Text('未注册的浏览器 / Agent 不能向 Port 推送二次认证事件。'),
+            controlAffinity: ListTileControlAffinity.leading,
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('取消'),
+      ),
+      FilledButton(onPressed: _submit, child: const Text('导入')),
     ],
   );
 }
