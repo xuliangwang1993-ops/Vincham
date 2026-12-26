@@ -1,0 +1,15 @@
+[package]
+name = "soundtitle-web-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+
+[[bin]]
+name = "soundtitle-web-backend"
+path = "src/main.rs"
+
+[dependencies]
+soundtitle-core = { path = "../soundtitle-core", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+base64 = "=0.22.1"

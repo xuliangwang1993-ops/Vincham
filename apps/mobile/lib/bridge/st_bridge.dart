@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'generated/audit.dart';
 import 'generated/echo_gate.dart';
 import 'generated/ffi.dart' as api;
@@ -8,6 +10,7 @@ import 'generated/mcp_hub.dart';
 import 'generated/post_process.dart';
 import 'generated/totp_vault.dart';
 import 'generated/upload_queue.dart';
+import 'remote_core.dart';
 
 /// Typed Dart facade for the locked Rust FFI contract.
 /// Does not bypass Rust policy or claim an enrollment/authentication succeeded.
@@ -15,85 +18,195 @@ abstract final class StBridge {
   static Future<void> initialize({
     required String storagePath,
     required String deviceId,
-  }) => SoundTitleBridge.init().then(
-    (_) => api.coreInitialize(storagePath: storagePath, deviceId: deviceId),
-  );
+  }) {
+    if (kIsWeb) {
+      // The browser cannot load the Rust core; the Vultr backend initialises
+      // the native core with its own storage at startup.
+      return RemoteCore.call('initialize').then((_) {});
+    }
+    return SoundTitleBridge.init().then(
+      (_) => api.coreInitialize(storagePath: storagePath, deviceId: deviceId),
+    );
+  }
 
-  static Future<KeyStatus> getKeyStatus() => api.getKeyStatus();
-  static Future<List<McpAgentRegistration>> mcpListAgents() =>
-      api.mcpListAgents();
-  static Future<List<McpToolDefinition>> mcpToolDefinitions() =>
-      api.mcpToolDefinitions();
+  static Future<KeyStatus> getKeyStatus() => kIsWeb
+      ? RemoteCore.call('get_key_status').then(RemoteCore.keyStatus)
+      : api.getKeyStatus();
+  static Future<List<McpAgentRegistration>> mcpListAgents() => kIsWeb
+      ? RemoteCore.call('mcp_list_agents').then(
+          (v) => [for (final a in v as List) RemoteCore.agent(a)],
+        )
+      : api.mcpListAgents();
+  static Future<List<McpToolDefinition>> mcpToolDefinitions() {
+    if (kIsWeb) {
+      // Opaque FRB handle type; not used by the UI.
+      throw UnsupportedError('mcpToolDefinitions is not exposed over the web backend');
+    }
+    return api.mcpToolDefinitions();
+  }
   static Future<void> mcpRegisterAgent(McpAgentRegistration registration) =>
-      api.mcpRegisterAgent(registration: registration);
-  static Future<bool> mcpUnregisterAgent(String agentId) =>
-      api.mcpUnregisterAgent(agentId: agentId);
-  static Future<KeyStatus> suspendKey() => api.suspendKey();
-  static Future<KeyStatus> revokeKey() => api.revokeKey();
-  static Future<GateReadiness> getGateReadiness() => api.getGateReadiness();
-  static Future<EnrollmentRound> startEnrollment(String phraseId) =>
-      api.startEnrollment(phraseId: phraseId);
+      kIsWeb
+      ? RemoteCore.call('mcp_register_agent', {
+          'registration': RemoteCore.agentJson(registration),
+        }).then((_) {})
+      : api.mcpRegisterAgent(registration: registration);
+  static Future<bool> mcpUnregisterAgent(String agentId) => kIsWeb
+      ? RemoteCore.call('mcp_unregister_agent', {
+          'agent_id': agentId,
+        }).then((v) => v == true)
+      : api.mcpUnregisterAgent(agentId: agentId);
+  static Future<KeyStatus> suspendKey() => kIsWeb
+      ? RemoteCore.call('suspend_key').then(RemoteCore.keyStatus)
+      : api.suspendKey();
+  static Future<KeyStatus> revokeKey() => kIsWeb
+      ? RemoteCore.call('revoke_key').then(RemoteCore.keyStatus)
+      : api.revokeKey();
+  static Future<GateReadiness> getGateReadiness() => kIsWeb
+      ? RemoteCore.call('get_gate_readiness').then(RemoteCore.readiness)
+      : api.getGateReadiness();
+  static Future<EnrollmentRound> startEnrollment(String phraseId) => kIsWeb
+      ? RemoteCore.call('start_enrollment', {
+          'phrase_id': phraseId,
+        }).then(RemoteCore.enrollmentRound)
+      : api.startEnrollment(phraseId: phraseId);
   static Future<KeyStatus> submitEnrollmentRound(
     EnrollmentRound round,
     String vectorB64,
-  ) => api.submitEnrollmentRound(round: round, vectorB64: vectorB64);
-  static Future<void> updateSemanticPassword(String password) =>
-      api.updateSemanticPassword(password: password);
+  ) => kIsWeb
+      ? RemoteCore.call('submit_enrollment_round', {
+          'round': RemoteCore.enrollmentRoundJson(round),
+          'vector_b64': vectorB64,
+        }).then(RemoteCore.keyStatus)
+      : api.submitEnrollmentRound(round: round, vectorB64: vectorB64);
+  static Future<void> updateSemanticPassword(String password) => kIsWeb
+      ? RemoteCore.call('update_semantic_password', {
+          'password': password,
+        }).then((_) {})
+      : api.updateSemanticPassword(password: password);
   static Future<GateChallenge> issueGateChallenge(
     GateChallengeRequest request,
-  ) => api.issueGateChallenge(request: request);
+  ) => kIsWeb
+      ? RemoteCore.call('issue_gate_challenge', {
+          'request': RemoteCore.challengeRequestJson(request),
+        }).then(RemoteCore.challenge)
+      : api.issueGateChallenge(request: request);
   static Future<GateDecision> verifyGate(GateVerificationRequest request) =>
-      api.verifyGate(request: request);
-  static Future<EchoGateResult> classifyEchoFrame(EchoGateFrame frame) =>
-      api.classifyEchoFrame(frame: frame);
-  static Future<String> enqueueRecording(UploadJob job) =>
-      api.enqueueRecording(job: job);
-  static Future<UploadStatus> getUploadStatus(String jobId) =>
-      api.getUploadStatus(jobId: jobId);
+      kIsWeb
+      ? RemoteCore.call('verify_gate', {
+          'request': RemoteCore.verificationJson(request),
+        }).then(RemoteCore.decision)
+      : api.verifyGate(request: request);
+  static Future<EchoGateResult> classifyEchoFrame(EchoGateFrame frame) => kIsWeb
+      ? RemoteCore.call('classify_echo_frame', {
+          'frame': RemoteCore.echoFrameJson(frame),
+        }).then(RemoteCore.echoResult)
+      : api.classifyEchoFrame(frame: frame);
+  static Future<String> enqueueRecording(UploadJob job) => kIsWeb
+      ? RemoteCore.call('enqueue_recording', {
+          'job': RemoteCore.uploadJobJson(job),
+        }).then((v) => v as String)
+      : api.enqueueRecording(job: job);
+  static Future<UploadStatus> getUploadStatus(String jobId) => kIsWeb
+      ? RemoteCore.call('get_upload_status', {
+          'job_id': jobId,
+        }).then(RemoteCore.uploadStatus)
+      : api.getUploadStatus(jobId: jobId);
   static Future<PostProcessJob> submitPostProcess(PostProcessRequest request) =>
-      api.submitPostProcess(request: request);
-  static Future<bool> verifyAuditChain() => api.verifyAuditChain();
-  static Future<String> exportAuditJsonl() => api.exportAuditJsonl();
+      kIsWeb
+      ? RemoteCore.call('submit_post_process').then((_) {
+          // Unreachable on success: the core entry point returns an error.
+          throw StateError('post-process result cannot be decoded on web');
+        })
+      : api.submitPostProcess(request: request);
+  static Future<bool> verifyAuditChain() => kIsWeb
+      ? RemoteCore.call('verify_audit_chain').then((v) => v == true)
+      : api.verifyAuditChain();
+  static Future<String> exportAuditJsonl() => kIsWeb
+      ? RemoteCore.call('export_audit_jsonl').then((v) => v as String)
+      : api.exportAuditJsonl();
 
   /// Read-only, paginated view of the newest audit events.
   static Future<List<AuditEvent>> getAuditTail({
     int limit = 50,
     String? cursor,
-  }) => api.getAuditTail(limit: BigInt.from(limit), cursor: cursor);
-  static Future<TotpPolicyStatus> getTotpPolicyStatus() =>
-      api.getTotpPolicyStatus();
+  }) => kIsWeb
+      ? RemoteCore.call('get_audit_tail', {
+          'limit': limit,
+          'cursor': cursor,
+        }).then((v) => [for (final e in v as List) RemoteCore.auditEvent(e)])
+      : api.getAuditTail(limit: BigInt.from(limit), cursor: cursor);
+  static Future<TotpPolicyStatus> getTotpPolicyStatus() => kIsWeb
+      ? RemoteCore.call('get_totp_policy_status').then(RemoteCore.policy)
+      : api.getTotpPolicyStatus();
 
-  static Future<TotpVaultStatus> openTotpVault(String deviceKeyB64) =>
-      api.totpOpenVault(deviceKeyB64: deviceKeyB64);
-  static Future<TotpAccountSummary> totpImportAccount(String uri) =>
-      api.totpImportAccount(uri: uri);
-  static Future<List<TotpAccountSummary>> totpListAccounts() =>
-      api.totpListAccounts();
-  static Future<TotpCode> totpShowCode(String accountId) =>
-      api.totpShowCode(accountId: accountId);
+  static Future<TotpVaultStatus> openTotpVault(String deviceKeyB64) => kIsWeb
+      ? RemoteCore.call('totp_vault_status').then(RemoteCore.vaultStatus)
+      : api.totpOpenVault(deviceKeyB64: deviceKeyB64);
+  static Future<TotpAccountSummary> totpImportAccount(String uri) => kIsWeb
+      ? RemoteCore.call('totp_import_account', {
+          'uri': uri,
+        }).then(RemoteCore.totpAccount)
+      : api.totpImportAccount(uri: uri);
+  static Future<List<TotpAccountSummary>> totpListAccounts() => kIsWeb
+      ? RemoteCore.call('totp_list_accounts').then(
+          (v) => [for (final a in v as List) RemoteCore.totpAccount(a)],
+        )
+      : api.totpListAccounts();
+  static Future<TotpCode> totpShowCode(String accountId) => kIsWeb
+      ? RemoteCore.call('totp_show_code', {
+          'account_id': accountId,
+        }).then(RemoteCore.totpCode)
+      : api.totpShowCode(accountId: accountId);
   static Future<TotpReadResult> totpHearDigit(String accountId, int digit) =>
-      api.totpHearDigit(accountId: accountId, digit: digit);
-  static Future<void> totpRemoveAccount(String accountId) =>
-      api.totpRemoveAccount(accountId: accountId);
+      kIsWeb
+      ? RemoteCore.call('totp_hear_digit', {
+          'account_id': accountId,
+          'digit': digit,
+        }).then(RemoteCore.totpRead)
+      : api.totpHearDigit(accountId: accountId, digit: digit);
+  static Future<void> totpRemoveAccount(String accountId) => kIsWeb
+      ? RemoteCore.call('totp_remove_account', {
+          'account_id': accountId,
+        }).then((_) {})
+      : api.totpRemoveAccount(accountId: accountId);
 
   // ---- microphone handoff (docs/gate-mic-handoff.md) ----
-  static Future<String> micHandoffState() => api.micHandoffState();
-  static Future<String?> micHandoffOwner() => api.micHandoffOwner();
-  static Future<void> micHandoffRequest(String agentId) =>
-      api.micHandoffRequest(agentId: agentId, micHandoff: true);
-  static Future<void> micHandoffBeginListening() =>
-      api.micHandoffBeginListening();
-  static Future<String> micHandoffFinish() => api.micHandoffFinish();
-  static Future<void> micHandoffAcknowledgeReturn() =>
-      api.micHandoffAcknowledgeReturn();
-  static Future<String?> micHandoffCancel() => api.micHandoffCancel();
+  static Future<String> micHandoffState() => kIsWeb
+      ? RemoteCore.call('mic_handoff_state').then((v) => v as String)
+      : api.micHandoffState();
+  static Future<String?> micHandoffOwner() => kIsWeb
+      ? RemoteCore.call('mic_handoff_owner').then((v) => v as String?)
+      : api.micHandoffOwner();
+  static Future<void> micHandoffRequest(String agentId) => kIsWeb
+      ? RemoteCore.call('mic_handoff_request', {
+          'agent_id': agentId,
+        }).then((_) {})
+      : api.micHandoffRequest(agentId: agentId, micHandoff: true);
+  static Future<void> micHandoffBeginListening() => kIsWeb
+      ? RemoteCore.call('mic_handoff_begin_listening').then((_) {})
+      : api.micHandoffBeginListening();
+  static Future<String> micHandoffFinish() => kIsWeb
+      ? RemoteCore.call('mic_handoff_finish').then((v) => v as String)
+      : api.micHandoffFinish();
+  static Future<void> micHandoffAcknowledgeReturn() => kIsWeb
+      ? RemoteCore.call('mic_handoff_acknowledge_return').then((_) {})
+      : api.micHandoffAcknowledgeReturn();
+  static Future<String?> micHandoffCancel() => kIsWeb
+      ? RemoteCore.call('mic_handoff_cancel').then((v) => v as String?)
+      : api.micHandoffCancel();
   static Future<String?> micHandoffResolveReturn({
     required String handoffOwner,
     required List<String> bridgedAgents,
     String? voicePick,
-  }) => api.micHandoffResolveReturn(
-    handoffOwner: handoffOwner,
-    bridgedAgents: bridgedAgents,
-    voicePick: voicePick,
-  );
+  }) => kIsWeb
+      ? RemoteCore.call('mic_handoff_resolve_return', {
+          'handoff_owner': handoffOwner,
+          'bridged_agents': bridgedAgents,
+          'voice_pick': voicePick,
+        }).then((v) => v as String?)
+      : api.micHandoffResolveReturn(
+          handoffOwner: handoffOwner,
+          bridgedAgents: bridgedAgents,
+          voicePick: voicePick,
+        );
 }

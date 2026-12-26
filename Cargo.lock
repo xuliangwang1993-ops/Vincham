@@ -1095,6 +1095,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "soundtitle-web-backend"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde",
+ "serde_json",
+ "soundtitle-core",
+]
+
+[[package]]
 name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

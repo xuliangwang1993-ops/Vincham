@@ -160,7 +160,7 @@ class _ControlTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: StSpace.md),
-        _KeyPanel(green: green, round: round, palette: palette),
+        _KeyPanel(green: green, round: round, palette: palette, state: state),
         const SizedBox(height: StSpace.md),
         Row(
           children: const [
@@ -219,7 +219,10 @@ class _KeyPanel extends StatelessWidget {
     required this.green,
     required this.round,
     required this.palette,
+    required this.state,
   });
+
+  final rust.KeyState? state;
 
   final bool green;
   final int round;
@@ -261,7 +264,13 @@ class _KeyPanel extends StatelessWidget {
               const SizedBox(width: StSpace.sm),
               Expanded(
                 child: Text(
-                  green ? '绿钥匙 · 已上弦' : '红钥匙 · 未验证',
+                  green
+                      ? '绿钥匙 · 已上弦'
+                      : state == rust.KeyState.suspended
+                      ? '钥匙 · 已暂停'
+                      : state == rust.KeyState.revoked
+                      ? '钥匙 · 已吊销'
+                      : '红钥匙 · 未验证',
                   style: StType.title.copyWith(color: foreground),
                 ),
               ),
@@ -269,7 +278,13 @@ class _KeyPanel extends StatelessWidget {
           ),
           const SizedBox(height: StSpace.sm),
           Text(
-            green ? '已通过声纹与审计核验；Gate / Port 可消费本人确认令牌。' : '红钥匙悬顶。身份未确认，授权入口关闭。',
+            green
+                ? '已通过声纹与审计核验；Gate / Port 可消费本人确认令牌。'
+                : state == rust.KeyState.suspended
+                ? '核心返回：钥匙已暂停，授权入口关闭。'
+                : state == rust.KeyState.revoked
+                ? '核心返回：钥匙已吊销，授权入口关闭。'
+                : '红钥匙悬顶。身份未确认，授权入口关闭。',
             style: StType.body.copyWith(color: foreground),
           ),
           const SizedBox(height: StSpace.md),

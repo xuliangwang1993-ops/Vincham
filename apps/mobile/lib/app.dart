@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'platform/local_fs.dart';
 import 'platform/support_dir.dart';
 
+import 'bridge/generated/error.dart' as rust_error;
 import 'bridge/st_bridge.dart';
 import 'bridge/generated/key_state.dart' as rust;
 import 'bridge/generated/gate.dart';
@@ -60,7 +61,11 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       // This State's context sits above MaterialApp, so it has no
       // ScaffoldMessenger ancestor; use the app's messenger key instead.
       _messengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text('钥匙操作失败：$error')),
+        SnackBar(
+          content: Text(
+            '钥匙操作失败：${error is rust_error.SoundTitleError ? error.message : error}',
+          ),
+        ),
       );
     } finally {
       if (mounted) setState(() => _lifecycleBusy = false);
