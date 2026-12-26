@@ -99,21 +99,22 @@ void main() {
     },
   );
 
-  test('Vin-Cham master theme follows the Design System Master palette', () {
-    final theme = buildVinChamTheme();
-    expect(theme.scaffoldBackgroundColor, const Color(0xFFF8FAFC));
-    expect(theme.colorScheme.primary, const Color(0xFF0F172A));
-    expect(theme.colorScheme.onPrimary, const Color(0xFFFFFFFF));
-    expect(theme.colorScheme.secondary, const Color(0xFF1E3A8A));
-    expect(theme.colorScheme.surface, const Color(0xFFF8FAFC));
-    expect(theme.colorScheme.onSurface, const Color(0xFF020617));
-    expect(theme.colorScheme.error, const Color(0xFFDC2626));
-    final shape = theme.cardTheme.shape as RoundedRectangleBorder?;
-    expect(shape?.side.color, const Color(0xFFE2E8F0));
-    expect(theme.brightness, Brightness.light);
+  test('Vin-Cham skins follow the two wireframe palettes', () {
+    final porcelain = buildVinChamTheme(VinChamSkin.porcelainRedwood);
+    expect(porcelain.scaffoldBackgroundColor, const Color(0xFFF7F5EF));
+    expect(porcelain.colorScheme.primary, const Color(0xFF214B76));
+    expect(porcelain.colorScheme.secondary, const Color(0xFF9B2D2F));
+    expect(porcelain.colorScheme.error, const Color(0xFF9B2D2F));
+    expect(porcelain.brightness, Brightness.light);
+
+    final brass = buildVinChamTheme(VinChamSkin.brassMechanical);
+    expect(brass.scaffoldBackgroundColor, const Color(0xFF17191B));
+    expect(brass.colorScheme.primary, const Color(0xFF9E7C43));
+    expect(brass.colorScheme.secondary, const Color(0xFFC64A3F));
+    expect(brass.brightness, Brightness.dark);
   });
 
-  testWidgets('Vin-Cham shell renders the master theme and keeps tab state', (
+  testWidgets('Vin-Cham shell renders both skins and keeps tab state', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -132,14 +133,27 @@ void main() {
         ),
       ),
     );
-    expect(find.byKey(const ValueKey('vincham-shell-master')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('vincham-shell-porcelainRedwood')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('red-key-lantern')), findsOneWidget);
     expect(
       Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
-      const Color(0xFFF8FAFC),
+      const Color(0xFFF7F5EF),
     );
     expect(find.byType(LinearProgressIndicator), findsWidgets);
     expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('vincham-shell-brassMechanical')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
