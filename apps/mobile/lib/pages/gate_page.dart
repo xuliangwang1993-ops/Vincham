@@ -8,6 +8,7 @@ import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
 import '../util/soundtitle_format.dart';
+import '../util/platform_int_from.dart';
 
 /// A Gate agent that is bridged through MCP and can ask the voice lock.
 class GateAgentInfo {
@@ -75,7 +76,7 @@ class _GatePageState extends State<GatePage> {
       riskLevel: 1,
       transport: AgentTransport.localIpc,
       nonce: _generateNonce(),
-      issuedAtMs: DateTime.now().millisecondsSinceEpoch,
+      issuedAtMs: platformInt64FromInt(DateTime.now().millisecondsSinceEpoch),
       micHandoff: true,
     );
     try {

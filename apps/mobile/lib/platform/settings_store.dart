@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
+
+import 'local_fs.dart';
 
 /// Local Vin-Cham preference values.
 ///
@@ -106,9 +107,8 @@ class VoiceSettings {
 abstract final class SettingsStore {
   static Future<VoiceSettings> load(String path) async {
     try {
-      final file = File(path);
-      if (!await file.exists()) return VoiceSettings.defaults;
-      final decoded = jsonDecode(await file.readAsString());
+      if (!await LocalFs.exists(path)) return VoiceSettings.defaults;
+      final decoded = jsonDecode(await LocalFs.readAsString(path));
       return VoiceSettings.fromJson(decoded) ?? VoiceSettings.defaults;
     } on Object {
       return VoiceSettings.defaults;
@@ -119,10 +119,6 @@ abstract final class SettingsStore {
     if (!settings.isValid) {
       throw ArgumentError.value(settings, 'settings', 'invalid voice settings');
     }
-    final file = File(path);
-    await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(settings.toJson()), flush: true);
-    await tmp.rename(file.path);
+    await LocalFs.writeAsStringAtomic(path, jsonEncode(settings.toJson()));
   }
 }

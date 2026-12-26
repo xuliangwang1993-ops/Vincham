@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
+
+import '../platform/support_dir.dart';
 
 import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
@@ -11,6 +12,7 @@ import 'vincham_keys.dart';
 import '../platform/settings_store.dart';
 import 'gate_page.dart';
 import 'totp_page.dart';
+import '../util/platform_int.dart';
 
 /// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
 class VinChamShell extends StatefulWidget {
@@ -507,7 +509,7 @@ class _PortTabState extends State<_PortTab> {
                             : '${account.issuer} · ${account.label}',
                       ),
                       subtitle: Text(
-                        '${account.algorithm} · ${account.digits} 位 · ${account.periodMs ~/ 1000} 秒',
+                        '${account.algorithm} · ${account.digits} 位 · ${platformInt64ToInt(account.periodMs) ~/ 1000} 秒',
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => _openReadPage(account),
@@ -589,8 +591,8 @@ class _SettingTabState extends State<_SettingTab> {
     final override = widget.settingsPath;
     if (override != null) return override;
     try {
-      final support = await getApplicationSupportDirectory();
-      return '${support.path}/soundtitle/voice-settings.json';
+      final support = await applicationSupportPath();
+      return '$support/soundtitle/voice-settings.json';
     } on Object {
       return null;
     }

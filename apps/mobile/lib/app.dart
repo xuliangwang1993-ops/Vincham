@@ -1,8 +1,9 @@
-import 'dart:io';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
+
+import 'platform/local_fs.dart';
+import 'platform/support_dir.dart';
 
 import 'bridge/st_bridge.dart';
 import 'bridge/generated/key_state.dart' as rust;
@@ -41,6 +42,8 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   bool _auditValid = false;
   String accountStoragePath = '';
   bool _lifecycleBusy = false;
+  final GlobalKey<ScaffoldMessengerState> _messengerKey =
+      GlobalKey<ScaffoldMessengerState>();
 
   Future<void> _runLifecycle(Future<rust.KeyStatus> Function() action) async {
     if (_lifecycleBusy) return;
@@ -54,8 +57,11 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       setAudioState(next);
     } on Object catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('钥匙操作失败：$error')));
+      // This State's context sits above MaterialApp, so it has no
+      // ScaffoldMessenger ancestor; use the app's messenger key instead.
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('钥匙操作失败：$error')),
+      );
     } finally {
       if (mounted) setState(() => _lifecycleBusy = false);
     }
@@ -93,24 +99,24 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   }
 
   Future<String> _prepareCoreStorage() async {
-    final support = await getApplicationSupportDirectory();
-    final root = Directory('${support.path}/soundtitle');
-    await root.create(recursive: true);
-    return root.path;
+    final support = await applicationSupportPath();
+    final root = '$support/soundtitle';
+    await LocalFs.createDirectory(root);
+    return root;
   }
 
   Future<String> _stableInstallId(String storagePath) async {
     final account = await AccountIdentityStore.read(storagePath);
     if (account != null) return account.subject;
-    final file = File('$storagePath/device-id');
-    if (await file.exists()) {
-      final id = await file.readAsString();
+    final file = '$storagePath/device-id';
+    if (await LocalFs.exists(file)) {
+      final id = await LocalFs.readAsString(file);
       if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) {
         throw StateError('Invalid installation ID');
       }
       return id;
     }
-    if (await File('$storagePath/soundtitle_audit.sqlite3').exists()) {
+    if (await LocalFs.exists('$storagePath/soundtitle_audit.sqlite3')) {
       throw StateError('Missing installation ID');
     }
     final random = Random.secure();
@@ -118,13 +124,14 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       16,
       (_) => random.nextInt(256),
     ).map((value) => value.toRadixString(16).padLeft(2, '0')).join();
-    await file.create(exclusive: true);
-    await file.writeAsString(generated, flush: true);
+    await LocalFs.createExclusive(file);
+    await LocalFs.writeAsString(file, generated);
     return generated;
   }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    scaffoldMessengerKey: _messengerKey,
     title: 'SoundTitle',
     debugShowCheckedModeBanner: false,
     theme: buildSoundTitleTheme(),

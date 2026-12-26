@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -39,6 +40,9 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
   @override
   void initState() {
     super.initState();
+    // webview_flutter has no browser implementation; constructing a
+    // controller on the web throws and leaves a blank page.
+    if (kIsWeb) return;
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -99,23 +103,37 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('SoundTitle 账号', style: StType.title)),
-    body: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(StSpace.md),
+  Widget build(BuildContext context) {
+    if (kIsWeb) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('SoundTitle 账号', style: StType.title)),
+        body: const Padding(
+          padding: EdgeInsets.all(StSpace.md),
           child: Text(
-            _error ?? '使用 SoundTitle 账号登录（邮箱一次性验证码）。登录后返回即可。',
-            style: StType.caption.copyWith(
-              color: _error == null
-                  ? StColors.mutedForeground
-                  : StColors.warning,
-            ),
+            '网页版暂不支持账号登录：登录页依赖应用内 WebView，浏览器中不可用。请在 Android / iOS 应用中登录。',
+            style: StType.body,
           ),
         ),
-        Expanded(child: WebViewWidget(controller: _controller)),
-      ],
-    ),
-  );
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('SoundTitle 账号', style: StType.title)),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(StSpace.md),
+            child: Text(
+              _error ?? '使用 SoundTitle 账号登录（邮箱一次性验证码）。登录后返回即可。',
+              style: StType.caption.copyWith(
+                color: _error == null
+                    ? StColors.mutedForeground
+                    : StColors.warning,
+              ),
+            ),
+          ),
+          Expanded(child: WebViewWidget(controller: _controller)),
+        ],
+      ),
+    );
+  }
 }

@@ -178,18 +178,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('TotpPage cannot render unconnected state without FFI', (
+  testWidgets('TotpPage shows unconnected vault state without FFI', (
     tester,
   ) async {
-    // TotpPage only exposes `const TotpPage({super.key})`; initState calls
-    // StBridge.totpListAccounts() synchronously, and generated FRB throws
-    // before FutureBuilder can show its unconnected body. No loader can be
-    // injected without editing lib/, so this test records the limitation
-    // instead of faking an unconnected snapshot.
+    // TotpPage used to call StBridge.totpListAccounts() synchronously in
+    // initState, and generated FRB threw before FutureBuilder could show its
+    // unconnected body. The call now runs through Future.sync, so a missing
+    // Rust core (for example on the web, where the wasm module is not
+    // available) renders the honest vault-not-open body instead of crashing.
     await tester.pumpWidget(const MaterialApp(home: TotpPage()));
-    final error = tester.takeException();
-    expect(error, isA<StateError>());
-    expect('$error', contains('flutter_rust_bridge has not been initialized'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('验证码仓库尚未打开。请先完成设备密钥初始化。'), findsOneWidget);
   });
 
   testWidgets('AuditPage empty snapshot shows real empty hint and export', (

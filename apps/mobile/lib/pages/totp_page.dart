@@ -8,6 +8,7 @@ import '../bridge/st_bridge.dart';
 import '../platform/voice_digits_channel.dart';
 import '../design/soundtitle_tokens.dart';
 import '../util/soundtitle_format.dart';
+import '../util/platform_int.dart';
 
 class TotpPage extends StatefulWidget {
   const TotpPage({super.key});
@@ -30,14 +31,18 @@ class _TotpPageState extends State<TotpPage> {
     if (_loaded) return;
     _loaded = true;
     setState(() {
-      _accounts = StBridge.totpListAccounts();
+      _accounts = Future<List<TotpAccountSummary>>.sync(
+        StBridge.totpListAccounts,
+      );
     });
   }
 
   Future<void> _refreshAccounts() async {
     setState(() {
       _loaded = true;
-      _accounts = StBridge.totpListAccounts();
+      _accounts = Future<List<TotpAccountSummary>>.sync(
+        StBridge.totpListAccounts,
+      );
     });
   }
 
@@ -81,7 +86,9 @@ class _TotpPageState extends State<TotpPage> {
       await StBridge.totpImportAccount(uri.trim());
       if (!mounted) return;
       setState(() {
-        _accounts = StBridge.totpListAccounts();
+        _accounts = Future<List<TotpAccountSummary>>.sync(
+          StBridge.totpListAccounts,
+        );
       });
     } on rust.SoundTitleError catch (error) {
       if (!mounted) return;
@@ -350,8 +357,10 @@ class _TotpReadPageState extends State<TotpReadPage> {
         _matched = 0;
         _readComplete = false;
         _error = null;
-        _remainingMs = code.remainingMs;
-        _remainingSeconds = totpRemainingSeconds(code.remainingMs);
+        _remainingMs = platformInt64ToInt(code.remainingMs);
+        _remainingSeconds = totpRemainingSeconds(
+          platformInt64ToInt(code.remainingMs),
+        );
       });
       _startTimer();
     } on rust.SoundTitleError catch (error) {

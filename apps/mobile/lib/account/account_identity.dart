@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
+
+import '../platform/local_fs.dart';
 
 /// Local SoundTitle account identity (subject from account.soundtitle.org).
 ///
@@ -29,14 +30,16 @@ class AccountIdentity {
 abstract final class AccountIdentityStore {
   static const String fileName = 'account-identity.json';
 
-  static File _file(String storagePath) =>
-      File('$storagePath/soundtitle/$fileName');
+  static String _file(String storagePath) =>
+      '$storagePath/soundtitle/$fileName';
 
   static Future<AccountIdentity?> read(String storagePath) async {
     final file = _file(storagePath);
-    if (!await file.exists()) return null;
+    if (!await LocalFs.exists(file)) return null;
     try {
-      return AccountIdentity.fromJson(jsonDecode(await file.readAsString()));
+      return AccountIdentity.fromJson(
+        jsonDecode(await LocalFs.readAsString(file)),
+      );
     } on Object {
       return null;
     }
@@ -47,14 +50,11 @@ abstract final class AccountIdentityStore {
     AccountIdentity identity,
   ) async {
     final file = _file(storagePath);
-    await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(identity.toJson()), flush: true);
-    await tmp.rename(file.path);
+    await LocalFs.writeAsStringAtomic(file, jsonEncode(identity.toJson()));
   }
 
   static Future<void> clear(String storagePath) async {
     final file = _file(storagePath);
-    if (await file.exists()) await file.delete();
+    if (await LocalFs.exists(file)) await LocalFs.delete(file);
   }
 }
