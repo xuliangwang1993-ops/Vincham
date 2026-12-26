@@ -7,6 +7,8 @@ import '../bridge/generated/gate.dart';
 import '../bridge/generated/totp_vault.dart';
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
+import '../components/vincham_four_state_lamp.dart';
+import '../services/vincham_voice_api.dart';
 import '../design/vincham_theme.dart';
 import 'vincham_keys.dart';
 import '../platform/settings_store.dart';
@@ -28,6 +30,7 @@ class VinChamShell extends StatefulWidget {
     this.settingsPath,
     this.initialSettings,
     this.settingsSaver,
+    this.voiceStatusLoader,
   });
 
   final rust.KeyState? keyState;
@@ -50,6 +53,9 @@ class VinChamShell extends StatefulWidget {
   final Future<void> Function(String path, VoiceSettings settings)?
   settingsSaver;
 
+  /// Optional voice status loader; defaults to the aug backend `/api/state`.
+  final Future<Map<String, dynamic>?> Function()? voiceStatusLoader;
+
   @override
   State<VinChamShell> createState() => _VinChamShellState();
 }
@@ -62,7 +68,11 @@ class _VinChamShellState extends State<VinChamShell> {
   Widget build(BuildContext context) {
     final palette = vinChamPaletteFor(_skin);
     final body = switch (_tab) {
-      0 => _ControlTab(widget: widget, palette: palette),
+      0 => _ControlTab(
+        widget: widget,
+        palette: palette,
+        statusLoader: widget.voiceStatusLoader,
+      ),
       1 => _GateTab(widget: widget),
       2 => _PortTab(widget: widget),
       _ => _SettingTab(
@@ -129,18 +139,65 @@ class _VinChamShellState extends State<VinChamShell> {
   }
 }
 
-class _ControlTab extends StatelessWidget {
-  const _ControlTab({required this.widget, required this.palette});
+class _ControlTab extends StatefulWidget {
+  const _ControlTab({
+    required this.widget,
+    required this.palette,
+    this.statusLoader,
+  });
   final VinChamShell widget;
   final VinChamPalette palette;
+  final Future<Map<String, dynamic>?> Function()? statusLoader;
+
+  @override
+  State<_ControlTab> createState() => _ControlTabState();
+}
+
+class _ControlTabState extends State<_ControlTab> {
+  static final VinChamVoiceApi _sharedApi = VinChamVoiceApi();
+  Map<String, dynamic>? _voiceState;
+  bool _loaded = false;
+
+  Future<Map<String, dynamic>?> Function() get _loader =>
+      widget.statusLoader ?? _sharedApi.fetchState;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final state = await _loader();
+    if (!mounted) return;
+    setState(() {
+      _voiceState = state;
+      _loaded = true;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final state = widget.keyState;
+    final palette = widget.palette;
+    final state = widget.widget.keyState;
     final green = state == rust.KeyState.greenActive;
     final round = state == null ? 0 : 4;
+    final vs = _voiceState;
+    final thresholds = vs?['thresholds'];
+    final minSamples = thresholds is Map
+        ? (thresholds['min_samples'] as num?)?.toInt() ?? 5
+        : 5;
+    final sampleCount = (vs?['sample_count'] as num?)?.toInt() ?? 0;
+    final voicedSeconds = (vs?['voiced_seconds'] as num?)?.toDouble() ?? 0;
+    final consistency = (vs?['consistency'] as num?)?.toDouble();
+    final score = (vs?['score'] as num?)?.toDouble();
+    final qualityValue = consistency != null
+        ? consistency.toStringAsFixed(2)
+        : score != null
+        ? score.toStringAsFixed(1)
+        : '未接通';
     return ListView(
-      padding: const EdgeInsets.all(StSpace.md),
+      padding: const EdgeInsets.all(StSpace.sm),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -159,52 +216,63 @@ class _ControlTab extends StatelessWidget {
             TourbillonRing(round: green ? 5 : round),
           ],
         ),
-        const SizedBox(height: StSpace.md),
+        const SizedBox(height: StSpace.sm),
         _KeyPanel(green: green, round: round, palette: palette, state: state),
-        const SizedBox(height: StSpace.md),
+        const SizedBox(height: StSpace.sm),
+        VinChamFourStateLamp(state: vs, onRefresh: _refresh),
         Row(
-          children: const [
+          children: [
             Expanded(
-              child: _StatChip(label: '声纹状态', value: '已登记'),
+              child: _StatChip(
+                label: '声纹状态',
+                value: vs == null
+                    ? (_loaded ? '未登录/未接通' : '查询中…')
+                    : (vs['identity_registered'] == true ? '已登记' : '未通过，未接通'),
+              ),
             ),
-            SizedBox(width: StSpace.sm),
+            const SizedBox(width: StSpace.sm),
             Expanded(
-              child: _StatChip(label: '活体得分', value: '0.93'),
+              child: _StatChip(label: '活体得分', value: qualityValue),
             ),
           ],
         ),
         const SizedBox(height: StSpace.sm),
         Row(
-          children: const [
+          children: [
             Expanded(
-              child: _StatChip(label: '采样条数', value: '4 / 5'),
+              child: _StatChip(
+                label: '采样条数',
+                value: vs == null
+                    ? '未接通'
+                    : '$sampleCount / $minSamples（${voicedSeconds.toStringAsFixed(1)}s）',
+              ),
             ),
-            SizedBox(width: StSpace.sm),
-            Expanded(
-              child: _StatChip(label: '刷脸入口', value: '可用'),
+            const SizedBox(width: StSpace.sm),
+            const Expanded(
+              child: _StatChip(label: '刷脸入口', value: '系统锁屏'),
             ),
           ],
         ),
-        const SizedBox(height: StSpace.md),
+        const SizedBox(height: StSpace.sm),
         Row(
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: widget.onSuspendKey,
+                onPressed: widget.widget.onSuspendKey,
                 child: const Text('暂停钥匙'),
               ),
             ),
             const SizedBox(width: StSpace.sm),
             Expanded(
               child: FilledButton(
-                onPressed: widget.onRevokeKey,
+                onPressed: widget.widget.onRevokeKey,
                 child: const Text('吊销钥匙'),
               ),
             ),
           ],
         ),
-        const SizedBox(height: StSpace.md),
-        if (!widget.auditValid)
+        const SizedBox(height: StSpace.sm),
+        if (!widget.widget.auditValid)
           const Padding(
             padding: EdgeInsets.only(top: StSpace.sm),
             child: Text('审计链校验未通过：授权保持关闭。', style: StType.caption),

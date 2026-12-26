@@ -5,7 +5,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../components/vincham_four_state_lamp.dart';
 import '../design/soundtitle_tokens.dart';
+import '../platform/trusted_capture_channel.dart';
+import '../services/vincham_voice_api.dart';
 
 /// Account identity resolved from account.soundtitle.org after email sign-in.
 class AccountSession {
@@ -21,9 +24,17 @@ class AccountSession {
 /// We only read `subject`/`email` from the session endpoint after the portal
 /// reports `authenticated: true`; no password or token is stored in the app.
 class AccountLoginPage extends StatefulWidget {
-  const AccountLoginPage({super.key, this.onSignedIn});
+  const AccountLoginPage({
+    super.key,
+    this.onSignedIn,
+    this.showVoiceWorkbench = true,
+  });
 
   final Future<void> Function(AccountSession session)? onSignedIn;
+
+  /// When true (default), signing in keeps the page open to show the voice
+  /// workbench until the user taps "完成并返回". Pass false for legacy pop.
+  final bool showVoiceWorkbench;
 
   @override
   State<AccountLoginPage> createState() => _AccountLoginPageState();
@@ -35,7 +46,14 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
 
   late final WebViewController _controller;
   bool _checking = false;
+  bool _signedIn = false;
+  AccountSession? _sessionForPop;
+  bool _busy = false;
+  int _roundNumber = 1;
   String? _error;
+  String? _workbenchNote;
+  Map<String, dynamic>? _voiceState;
+  Map<String, dynamic>? _issuedToken;
 
   @override
   void initState() {
@@ -76,7 +94,15 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
           final session = AccountSession(subject: subject, email: email);
           await widget.onSignedIn?.call(session);
           if (!mounted) return;
-          Navigator.of(context).pop(session);
+          if (!widget.showVoiceWorkbench) {
+            Navigator.of(context).pop(session);
+            return;
+          }
+          setState(() {
+            _signedIn = true;
+            _sessionForPop = session;
+          });
+          await _refreshVoiceState();
           return;
         }
       }
@@ -85,6 +111,242 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     } finally {
       _checking = false;
     }
+  }
+
+
+  /// Evaluates a JS expression that resolves to a JSON string (or plain string)
+  /// inside the portal WebView so HttpOnly session cookies are included.
+  Future<dynamic> _runPortalJs(String expression) async {
+    final raw = await _controller.runJavaScriptReturningResult(expression);
+    final text = _decodeJs(raw).trim();
+    if (text.isEmpty) return null;
+    try {
+      return jsonDecode(text);
+    } on Object {
+      return text;
+    }
+  }
+
+  Map<String, dynamic>? _extractState(dynamic decoded) {
+    if (decoded is Map && decoded['state'] is Map) {
+      return Map<String, dynamic>.from(decoded['state'] as Map);
+    }
+    if (decoded is Map && decoded['result'] is Map) {
+      final inner = decoded['result'] as Map;
+      if (inner['state'] is Map) {
+        return Map<String, dynamic>.from(inner['state'] as Map);
+      }
+    }
+    return null;
+  }
+
+  Future<void> _refreshVoiceState() async {
+    try {
+      final decoded = await _runPortalJs(
+        "fetch('/api/aug/state',{credentials:'include',headers:{Accept:'application/json'}})"
+        '.then(r=>r.text()).catch(e=>"")',
+      );
+      final state = _extractState(decoded);
+      if (!mounted) return;
+      setState(() {
+        _voiceState = state;
+        if (state == null) {
+          _workbenchNote = '未登录/未接通（后端 /api/aug/state 未返回有效状态）';
+        }
+      });
+    } on Object catch (error) {
+      if (mounted) setState(() => _workbenchNote = '状态刷新失败：$error');
+    }
+  }
+
+  /// Preferred path: page-exposed JS bridge; fallback: native trusted capture
+  /// bridge POSTed to same-origin `/api/aug/ingest` via WebView fetch.
+  Future<void> _sampleRound() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _workbenchNote = '采音中…';
+    });
+    try {
+      final webResult = await _runPortalJs(
+        "(window.VinChamVoicePage && typeof window.VinChamVoicePage.sampleRound === 'function')"
+        " ? Promise.resolve(window.VinChamVoicePage.sampleRound()).then(v=>JSON.stringify({web:true,result:v})).catch(e=>JSON.stringify({web:true,error:String(e)}))"
+        ' : Promise.resolve(JSON.stringify({fallback:true}))',
+      );
+      if (webResult is Map && webResult['web'] == true) {
+        if (webResult['error'] != null) {
+          if (mounted) {
+            setState(() {
+              _workbenchNote = '网页采音失败：${webResult['error']}';
+              _busy = false;
+            });
+          }
+          return;
+        }
+        final state = _extractState(webResult['result']);
+        if (mounted) {
+          setState(() {
+            if (state != null) _voiceState = state;
+            _workbenchNote = state != null ? '网页采音已入库' : '网页采音已返回（未含最新状态）';
+            _busy = false;
+          });
+        }
+        if (state == null) await _refreshVoiceState();
+        return;
+      }
+
+      // Fallback: native trusted capture bridge -> same-origin /api/aug/ingest.
+      final outcome = await TrustedCaptureChannel.captureEnrollmentRound(
+        phraseId: 'soundtitle-enroll-v1',
+        roundNumber: _roundNumber,
+      );
+      _roundNumber += 1;
+      final sample = outcome.sample;
+      if (!outcome.ok || sample == null) {
+        if (mounted) {
+          setState(() {
+            _workbenchNote = '原生采音不可用/未通过：${outcome.code} ${outcome.message}';
+            _busy = false;
+          });
+        }
+        return;
+      }
+      if (!sample.vadResult.passed) {
+        if (mounted) {
+          setState(() {
+            _workbenchNote = 'VAD 未通过（voiced_ratio=${sample.vadResult.voicedRatio.toStringAsFixed(2)}），未提交入库';
+            _busy = false;
+          });
+        }
+        return;
+      }
+      final bodyJson = jsonEncode(VinChamVoiceApi.sampleToIngestBody(sample));
+      final js =
+          "fetch('/api/aug/ingest',{method:'POST',credentials:'include',"
+          "headers:{'Content-Type':'application/json'},body:${jsonEncode(bodyJson)}})"
+          '.then(async r=>({status:r.status,text:await r.text()}))'
+          '.then(x=>x.text).catch(e=>"")';
+      final decoded = await _runPortalJs(js);
+      final state = _extractState(decoded);
+      if (!mounted) return;
+      setState(() {
+        if (state != null) _voiceState = state;
+        _workbenchNote = state != null
+            ? '原生样本已提交（服务端状态已刷新）'
+            : '采音入库未成功：${decoded is String && decoded.isNotEmpty ? decoded : '后端未返回 state'}';
+        _busy = false;
+      });
+      if (state == null) await _refreshVoiceState();
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _workbenchNote = '采音异常：$error';
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  /// Issues a short-lived verification token via same-origin `/api/aug/token/issue`
+  /// (or `window.VinChamVoicePage.issueToken` when exposed). Token is never logged.
+  Future<void> _issueToken() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _workbenchNote = '正在请求系统锁屏验证令牌…';
+    });
+    try {
+      final decoded = await _runPortalJs(
+        "(window.VinChamVoicePage && typeof window.VinChamVoicePage.issueToken === 'function')"
+        " ? Promise.resolve(window.VinChamVoicePage.issueToken()).then(v=>JSON.stringify(v)).catch(e=>JSON.stringify({ok:false,error:String(e)}))"
+        " : fetch('/api/aug/token/issue',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.text()).catch(e=>'')",
+      );
+      final map = decoded is Map
+          ? Map<String, dynamic>.from(decoded)
+          : <String, dynamic>{};
+      final state = _extractState(map);
+      if (!mounted) return;
+      setState(() {
+        if (state != null) _voiceState = state;
+        _busy = false;
+        if (map['ok'] == true && map['token'] is String) {
+          _issuedToken = map;
+          _workbenchNote = '令牌已签发';
+        } else {
+          _issuedToken = null;
+          final hint = map['message'] ?? map['error'] ?? '需先完成系统锁屏验证';
+          _workbenchNote = '领令牌未完成：$hint（也可在下方网页内点系统锁屏验证）';
+        }
+      });
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _workbenchNote = '领令牌异常：$error';
+        });
+      }
+    }
+  }
+
+  Widget _buildWorkbench() {
+    final issued = _issuedToken;
+    final ttl = issued?['ttl_seconds'];
+    return Material(
+      color: StColors.card,
+      child: Padding(
+        padding: const EdgeInsets.all(StSpace.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            VinChamFourStateLamp(
+              state: _voiceState,
+              message: _signedIn ? (_workbenchNote ?? '已登录账户站') : null,
+            ),
+            if (issued != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: StSpace.xs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'jti: ${issued['jti'] ?? '-'} · 有效 ${ttl ?? '-'} 秒',
+                      style: StType.caption,
+                    ),
+                    SelectableText(
+                      'token（勿分享）: ${issued['token']}',
+                      style: StType.caption,
+                    ),
+                  ],
+                ),
+              ),
+            Wrap(
+              spacing: StSpace.sm,
+              runSpacing: StSpace.xs,
+              children: [
+                FilledButton(
+                  onPressed: _busy ? null : _sampleRound,
+                  child: Text(_busy ? '处理中…' : '输音码采样'),
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : _issueToken,
+                  child: const Text('系统锁屏领令牌'),
+                ),
+                OutlinedButton(
+                  onPressed: () =>
+                      Navigator.of(context).pop(_sessionForPop),
+                  child: const Text('完成并返回'),
+                ),
+              ],
+            ),
+            const Text(
+              '也可在下方网页内点系统锁屏验证。',
+              style: StType.caption,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   String _decodeJs(Object? raw) {
@@ -120,6 +382,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
       appBar: AppBar(title: const Text('SoundTitle 账号', style: StType.title)),
       body: Column(
         children: [
+          if (_signedIn) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 320), child: SingleChildScrollView(child: _buildWorkbench())),
           Padding(
             padding: const EdgeInsets.all(StSpace.md),
             child: Text(
