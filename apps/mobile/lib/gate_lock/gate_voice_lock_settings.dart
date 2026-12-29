@@ -2,10 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'passphrase_crypto.dart';
-import 'port_session_login_panel.dart';
 import 'voice_lock_controller.dart';
 
-/// Settings card for the gate spoken-passphrase lock.
+/// Gate "声音锁" section: spoken passphrase set / change / disable, fuzzy
+/// threshold, idle re-lock timeout and the voiceprint toggle.
+///
+/// Lives on the Gate page (Gate owns the lock). It deliberately has no Port
+/// login: the Port session login lives on the Port page. The lock only depends
+/// on the stored Port session as a service (STT on Windows, voiceprint).
 class GateVoiceLockSettingsCard extends StatefulWidget {
   const GateVoiceLockSettingsCard({super.key, this.controller});
 
@@ -236,7 +240,6 @@ class _GateVoiceLockSettingsCardState extends State<GateVoiceLockSettingsCard> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
-            const PortSessionLoginPanel(),
             if (isIos)
               Text(
                 'iOS 不允许应用阻止切换到其他应用；如需锁定屏幕，请在系统设置中开启“引导式访问”。',

@@ -33,6 +33,8 @@ import 'port/port_native_channels.dart';
 import 'platform/secure_key_channel.dart';
 import 'platform/trusted_capture_channel.dart';
 import 'gate_lock/gate_voice_lock_host.dart';
+import 'gate_lock/deep_link_lock_queue.dart';
+import 'gate_lock/voice_lock_controller.dart';
 
 class SoundTitleApp extends StatefulWidget {
   const SoundTitleApp({super.key});
@@ -53,6 +55,10 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       GlobalKey<ScaffoldMessengerState>();
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<IncomingVerification>? _deepLinkSub;
+  late final DeepLinkLockQueue _deepLinkQueue = DeepLinkLockQueue(
+    controller: GateVoiceLockController.instance,
+    open: _pushIncomingVerify,
+  );
   String _deviceId = 'vincham-mobile-device';
 
   @override
@@ -64,6 +70,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   @override
   void dispose() {
     _deepLinkSub?.cancel();
+    _deepLinkQueue.dispose();
     super.dispose();
   }
 
@@ -79,7 +86,13 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     }
   }
 
+  /// Deep links are queued while the gate voice lock is locked and opened
+  /// after unlock, so the verify page never records underneath the lock.
   void _openIncomingVerify(IncomingVerification incoming) {
+    _deepLinkQueue.handle(incoming);
+  }
+
+  void _pushIncomingVerify(IncomingVerification incoming) {
     _navigatorKey.currentState?.push(
       MaterialPageRoute<void>(
         builder: (_) => PortVerifyPage(incoming: incoming, deviceId: _deviceId),
@@ -224,7 +237,19 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
             ),
         ],
       ),
-      '/gate-readiness': (_) => GateReadinessPage(readiness: _gateReadiness),
+      '/gate-readiness': (_) => GateReadinessPage(
+        readiness: _gateReadiness,
+        agents: [
+          for (final a in _mcpAgents)
+            GateAgentInfo(
+              agentId: a.agentId,
+              displayName: a.displayName,
+              transport: a.transport,
+              online: a.online,
+              micHandoff: a.micHandoff,
+            ),
+        ],
+      ),
       '/recordings': (_) => const RecordingsPage(),
       '/post-process': (_) => const PostProcessPage(),
       '/audit': (_) => const AuditPage(),

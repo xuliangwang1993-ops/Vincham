@@ -71,7 +71,10 @@ class GateHubClient {
 
   Map<String, dynamic> _decode(http.Response res) {
     if (res.statusCode == 401 || res.statusCode == 403) {
-      throw const GateHubException('未授权：请先通过 Port 页面的访问登录');
+      throw GateHubException(
+        'Gate Hub 未连接（HTTP ${res.statusCode} 未授权）：'
+        '原生客户端访问 Gate Hub 被拒绝，服务列表和麦克风状态暂不可用。',
+      );
     }
     Object? decoded;
     try {
