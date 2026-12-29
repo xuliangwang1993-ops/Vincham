@@ -44,6 +44,7 @@
 		A400000000000000000000B7 /* OverlayProvisioningSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A400000000000000000000A2 /* OverlayProvisioningSupport.swift */; };
 		A400000000000000000000B8 /* OverlayBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A400000000000000000000A3 /* OverlayBootstrap.swift */; };
 		A400000000000000000000B9 /* OverlayProvisioningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A400000000000000000000A6 /* OverlayProvisioningTests.swift */; };
+		A400000000000000000000BA /* OverlayDeviceIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A400000000000000000000A4 /* OverlayDeviceIdentity.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -597,6 +598,7 @@
 				A400000000000000000000B6 /* OverlayGateClient.swift in Sources */,
 				A400000000000000000000B7 /* OverlayProvisioningSupport.swift in Sources */,
 				A400000000000000000000B8 /* OverlayBootstrap.swift in Sources */,
+				A400000000000000000000BA /* OverlayDeviceIdentity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
