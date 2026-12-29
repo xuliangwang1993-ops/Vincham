@@ -4,7 +4,6 @@ import '../design/soundtitle_tokens.dart';
 import '../gate_lock/gate_voice_lock_settings.dart';
 import '../overlay/overlay_panel.dart';
 import '../port/mic_occupancy.dart';
-import '../port/port_native_channels.dart';
 import '../services/gate_hub_client.dart';
 import 'gate_hub_panel.dart';
 
@@ -69,13 +68,7 @@ class GateTab extends StatelessWidget {
           ],
           trailing: [
             const SizedBox(height: StSpace.lg),
-            overlayPanel ??
-                OverlayPanel(
-                  // On iOS, ssh:// links go through the existing deep-link
-                  // channel; platforms without that channel report false and
-                  // the panel shows the SSH address instead.
-                  onOpenUrl: PortNativeChannels.openReturnUrl,
-                ),
+            overlayPanel ?? const OverlayPanel(),
             const SizedBox(height: StSpace.lg),
             Card(
               key: const ValueKey('gate-authorization'),

@@ -41,6 +41,10 @@ enum OverlayConnectionState {
 /// handler (for example on Linux, Android or web in this build). In that case
 /// [state] is always [OverlayConnectionState.error] and [code] is
 /// `channel_unavailable`; the UI must not treat it as connected.
+///
+/// [configured] is only present on `provision` responses: true only when a
+/// currently valid, correctly signed profile for the profileId is stored in
+/// the native Keychain. Null means the channel did not report it.
 class OverlayChannelResult {
   const OverlayChannelResult({
     required this.state,
@@ -48,6 +52,7 @@ class OverlayChannelResult {
     this.code = '',
     this.message = '',
     this.profileId = '',
+    this.configured,
     this.channelAvailable = true,
   });
 
@@ -58,6 +63,7 @@ class OverlayChannelResult {
     ok: false,
     code: 'channel_unavailable',
     message: reason,
+    configured: false,
     channelAvailable: false,
   );
 
@@ -74,6 +80,9 @@ class OverlayChannelResult {
   final String code;
   final String message;
   final String profileId;
+
+  /// `provision` only: whether a valid signed profile is stored natively.
+  final bool? configured;
   final bool channelAvailable;
 
   bool get isConnected =>
@@ -96,31 +105,31 @@ class OverlayChannelResult {
     final profileId = map['profileId'] is String
         ? map['profileId'] as String
         : '';
+    final configured = map['configured'] is bool
+        ? map['configured'] as bool
+        : null;
     return OverlayChannelResult(
       state: state,
       ok: ok,
       code: code,
       message: message,
       profileId: profileId,
+      configured: configured,
     );
   }
 }
 
-/// Stored overlay profile reference (the full WireGuard profile with the
-/// private key stays in the iOS Keychain; Dart only ever passes [profileId]).
+/// Stored overlay profile reference.
+///
+/// Only the `profileId` (an identifier pre-provisioned by the trusted native
+/// host / pinned trust anchor) is kept here. The signed WireGuard profile,
+/// device keys and device session live in the iOS Keychain / App Group
+/// bootstrap and never pass through Dart.
 class OverlayProfileConfig {
-  const OverlayProfileConfig({
-    required this.profileId,
-    this.displayName = '',
-    this.deviceId = '',
-  });
+  const OverlayProfileConfig({required this.profileId, this.displayName = ''});
 
   final String profileId;
   final String displayName;
-
-  /// Optional local Gate device id used for `gate_network` operations that
-  /// require a device session (`discover` / `resolve`).
-  final String deviceId;
 
   bool get isValid => profileId.trim().isNotEmpty;
 
@@ -128,12 +137,10 @@ class OverlayProfileConfig {
       OverlayProfileConfig(
         profileId: (json['profileId'] as String?)?.trim() ?? '',
         displayName: (json['displayName'] as String?)?.trim() ?? '',
-        deviceId: (json['deviceId'] as String?)?.trim() ?? '',
       );
 
   Map<String, Object?> toJson() => {
     'profileId': profileId,
     if (displayName.isNotEmpty) 'displayName': displayName,
-    if (deviceId.isNotEmpty) 'deviceId': deviceId,
   };
 }

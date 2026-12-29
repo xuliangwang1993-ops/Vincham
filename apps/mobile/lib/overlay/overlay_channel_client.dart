@@ -4,9 +4,13 @@ import 'overlay_channel.dart';
 
 /// Client for the shared `vincham/overlay` platform channel.
 ///
-/// Contract with iOS (`OverlayChannel.swift`):
+/// Contract agreed with iOS (`OverlayChannel.swift`, commit 9a20fc4):
 /// - `connect` takes a map containing only `profileId` (never a private key);
 /// - `disconnect` and `status` take no arguments;
+/// - `provision` takes only `profileId` and returns `state` plus a boolean
+///   `configured`; the native host performs device registration, session
+///   acquisition and signed-profile import, so Dart never handles an
+///   enrollment token, device key, WireGuard private key or session credential;
 /// - every call returns a map whose `state` is one of
 ///   `disconnected` / `connecting` / `connected` / `disconnecting` / `error`.
 ///
@@ -17,6 +21,7 @@ abstract class OverlayChannel {
   Future<OverlayChannelResult> connect(String profileId);
   Future<OverlayChannelResult> disconnect();
   Future<OverlayChannelResult> status();
+  Future<OverlayChannelResult> provision(String profileId);
 }
 
 class MethodChannelOverlay implements OverlayChannel {
@@ -74,4 +79,24 @@ class MethodChannelOverlay implements OverlayChannel {
 
   @override
   Future<OverlayChannelResult> status() => _invoke('status');
+
+  @override
+  Future<OverlayChannelResult> provision(String profileId) async {
+    if (!isValidProfileId(profileId)) {
+      return OverlayChannelResult.failure(
+        'invalid_profile_id',
+        'profileId 为空或包含不支持的字符',
+      );
+    }
+    // Only profileId: the native host reads the trusted bootstrap / trust
+    // anchor and performs registration + session itself. No token or key
+    // is ever passed from Dart.
+    final result = await _invoke('provision', <String, Object?>{
+      'profileId': profileId,
+    });
+    if (!result.channelAvailable) return result;
+    // The contract requires `configured` on provision; if it is missing or
+    // not a bool, treat as not configured rather than assuming success.
+    return result;
+  }
 }

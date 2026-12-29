@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../design/soundtitle_tokens.dart';
-import '../platform/speech_listener.dart';
-import '../platform/url_opener.dart';
+import '../gate_lock/voice_lock_speech.dart';
 import 'overlay_channel.dart';
 import 'overlay_channel_client.dart';
 import 'overlay_network_api.dart';
@@ -11,30 +10,38 @@ import 'overlay_voice.dart';
 
 /// Vincham overlay network card shown inside the Gate bridge area.
 ///
-/// Displays the connection state reported by `vincham/overlay` and the
-/// authorized devices / virtual IP / SSH / ACL data returned by the Gate
-/// `gate_network` control plane. Voice intents are limited to connect,
-/// disconnect, SSH to an authorized device and revoking an authorization;
-/// authorization changes always require an explicit confirmation.
+/// - 「配置 Gate」calls `vincham/overlay` `provision(profileId)`: the native
+///   host reads the trusted bootstrap / pinned trust anchor, registers the
+///   device, obtains a session and imports the signed profile into Keychain.
+///   Dart only passes the pre-provisioned `profileId` and receives `state`
+///   plus `configured`; no token, device key, WireGuard key or session
+///   credential ever crosses this UI.
+/// - 「连接 / 断开」use the same channel's `connect(profileId)` /
+///   `disconnect()`. A missing profile reference or an unavailable channel
+///   never shows as connected.
+/// - Devices / ACLs come from the no-session Gate calls `gate_network_status`
+///   and `list_acls` only. `relay_state` is not read and `discover` is not
+///   called without a real device session.
+/// - Voice: the platform speech pipeline's transcript is parsed by
+///   [parseOverlayVoiceIntent]; connect, disconnect, SSH and revoking an
+///   authorization each show the recognised text in a confirmation dialog
+///   before anything happens. Unsupported speech is reported explicitly.
 class OverlayPanel extends StatefulWidget {
   const OverlayPanel({
     super.key,
     this.channel,
     this.api,
     this.profileStore,
-    this.listen,
-    this.openUrl,
-    this.onOpenUrl,
+    this.speech,
   });
 
   final OverlayChannel? channel;
   final OverlayNetworkApi? api;
   final OverlayProfileStore? profileStore;
-  final Future<String?> Function()? listen;
-  final bool Function(String url)? openUrl;
 
-  /// Optional async opener (used on iOS where `openReturnUrl` is available).
-  final Future<bool> Function(String url)? onOpenUrl;
+  /// Speech-to-text capture. Defaults to the app's existing platform speech
+  /// pipeline ([PlatformVoiceLockSpeech]: Web Speech API / Vosk / iOS speech).
+  final VoiceLockSpeech? speech;
 
   @override
   State<OverlayPanel> createState() => _OverlayPanelState();
@@ -45,10 +52,15 @@ class _OverlayPanelState extends State<OverlayPanel> {
   late final OverlayNetworkApi _api = widget.api ?? OverlayNetworkApi();
   late final OverlayProfileStore _store =
       widget.profileStore ?? const FileOverlayProfileStore();
+  late final VoiceLockSpeech _speech =
+      widget.speech ?? const PlatformVoiceLockSpeech();
 
   OverlayProfileConfig? _profile;
   bool _profileLoaded = false;
   OverlayChannelResult? _conn;
+
+  /// From `provision`: true only when native reports a valid stored profile.
+  bool? _configured;
   OverlayNetworkSnapshot? _snapshot;
   String? _apiError;
   bool _apiAttempted = false;
@@ -69,15 +81,15 @@ class _OverlayPanelState extends State<OverlayPanel> {
       _profile = profile;
       _profileLoaded = true;
     });
-    // Without a local profile there is nothing on this device to connect, so
-    // do not poll the backend until the user asks for a refresh.
-    if (profile == null && _api.session == null) return;
+    // Without a profileId reference there is nothing this UI may pass to the
+    // channel; do not query anything until the user refreshes.
+    if (profile == null) return;
     await _refreshChannel();
     await _refreshNetwork();
   }
 
   Future<void> _refreshChannel() async {
-    // Without a configured profile the channel cannot be used; never show a
+    // Without a profile reference the channel cannot be used; never show a
     // stale "connected" from a previous profile.
     if (_profile == null) {
       if (!mounted) return;
@@ -90,9 +102,7 @@ class _OverlayPanelState extends State<OverlayPanel> {
   }
 
   Future<void> _refreshNetwork({bool force = false}) async {
-    // The default backend URL points at the local development host; only
-    // query it automatically when a profile is configured.
-    if (!force && _profile == null && _api.session == null) return;
+    if (!force && _profile == null) return;
     _apiAttempted = true;
     try {
       final snap = await _api.load();
@@ -115,17 +125,6 @@ class _OverlayPanelState extends State<OverlayPanel> {
     await _refreshNetwork(force: true);
   }
 
-  /// Connection state to display. Missing profile or unavailable channel can
-  /// never read as connected.
-  OverlayConnectionState? get _effectiveState {
-    if (!_profileLoaded) return null;
-    if (_profile == null) return null;
-    final c = _conn;
-    if (c == null) return null;
-    if (!c.channelAvailable) return OverlayConnectionState.error;
-    return c.state;
-  }
-
   String _stateText() {
     if (!_profileLoaded) return '读取配置…';
     if (_profile == null) return '未配置（未连接）';
@@ -142,8 +141,47 @@ class _OverlayPanelState extends State<OverlayPanel> {
   }
 
   bool get _isConnected =>
-      _effectiveState == OverlayConnectionState.connected &&
-      (_conn?.ok ?? false);
+      _profile != null && _configured != false && (_conn?.isConnected ?? false);
+
+  String _configuredText() {
+    if (_profile == null) return '配置状态：未配置';
+    switch (_configured) {
+      case true:
+        return '配置状态：已配置（原生受信配置）';
+      case false:
+        return '配置状态：未配置';
+      case null:
+        return '配置状态：未确认（点「配置 Gate」向原生确认）';
+    }
+  }
+
+  Future<void> _provision() async {
+    final profile = _profile;
+    if (profile == null) {
+      setState(() => _notice = '缺少 Gate profileId 引用，无法配置');
+      return;
+    }
+    if (_busy) return;
+    setState(() => _busy = true);
+    final result = await _channel.provision(profile.profileId);
+    if (!mounted) return;
+    final configured = result.channelAvailable && result.configured == true;
+    setState(() {
+      _busy = false;
+      _conn = result;
+      _configured = configured;
+      _notice = configured
+          ? '原生配置已就绪（state：${result.state.label}）'
+          : _provisionFailureText(result);
+    });
+    await _refreshNetwork();
+  }
+
+  String _provisionFailureText(OverlayChannelResult r) {
+    if (!r.channelAvailable) return '通道不可用（未配置）：${r.message}';
+    final detail = r.message.isNotEmpty ? r.message : r.code;
+    return '未配置：${detail.isEmpty ? '原生未返回 configured' : detail}';
+  }
 
   Future<void> _connect() async {
     final profile = _profile;
@@ -158,6 +196,11 @@ class _OverlayPanelState extends State<OverlayPanel> {
     setState(() {
       _busy = false;
       _conn = result;
+      if (result.code == 'profile_not_found' ||
+          result.code == 'authorization_key_missing' ||
+          result.code == 'bootstrap_missing') {
+        _configured = false;
+      }
       _notice = result.state == OverlayConnectionState.connected
           ? 'overlay 已连接'
           : (result.message.isNotEmpty
@@ -185,12 +228,27 @@ class _OverlayPanelState extends State<OverlayPanel> {
 
   // ------------------------------------------------------------- voice
 
-  Future<bool> _confirm(String title, String body, {Key? yesKey}) async {
+  Future<bool> _confirm(
+    String title,
+    String body, {
+    String? spoken,
+    Key? yesKey,
+  }) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
-        content: Text(body),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (spoken != null && spoken.isNotEmpty) ...[
+              Text('识别到：「$spoken」', style: StType.caption),
+              const SizedBox(height: StSpace.xs),
+            ],
+            Text(body),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -208,103 +266,95 @@ class _OverlayPanelState extends State<OverlayPanel> {
   }
 
   Future<void> _voice() async {
-    final listen = widget.listen;
-    final canSpeak = listen != null || speechRecognitionSupported;
-    String? text;
-    if (canSpeak) {
-      setState(() {
-        _listening = true;
-        _notice = '请说出指令，例如“连接设备网络”“SSH 到 服务器”';
-      });
-      try {
-        text = await (listen ?? listenOnce)();
-      } on Object {
-        text = null;
-      }
-      if (!mounted) return;
-      setState(() => _listening = false);
+    if (_listening) return;
+    setState(() {
+      _listening = true;
+      _notice = '正在听…';
+    });
+    SpokenAttempt attempt;
+    try {
+      attempt = await _speech.capture();
+    } on Object catch (e) {
+      attempt = SpokenAttempt(sttAvailable: false, message: '语音识别失败：$e');
     }
-    if (text == null || text.trim().isEmpty) {
-      text = await _askCommand(speechTried: canSpeak);
+    if (!mounted) return;
+    setState(() => _listening = false);
+    if (!attempt.sttAvailable) {
+      final reason = attempt.message.isEmpty ? '此平台暂未接入语音识别' : attempt.message;
+      setState(() => _notice = reason);
+      final text = await _askCommand(speechTried: true, reason: reason);
+      if (text == null || text.trim().isEmpty) return;
+      await _executeTranscript(text.trim());
+      return;
     }
-    if (text == null || text.trim().isEmpty) return;
-    await _handleIntent(parseOverlayVoiceIntent(text));
+    final transcript = (attempt.transcript ?? '').trim();
+    if (transcript.isEmpty) {
+      final reason = attempt.message.isEmpty
+          ? '没有识别到语音，可以直接输入指令'
+          : '没有识别到语音：${attempt.message}';
+      setState(() => _notice = reason);
+      final text = await _askCommand(speechTried: true, reason: reason);
+      if (text == null || text.trim().isEmpty) return;
+      await _executeTranscript(text.trim());
+      return;
+    }
+    await _executeTranscript(transcript);
   }
 
-  Future<String?> _askCommand({required bool speechTried}) async {
-    final controller = TextEditingController();
-    final result = await showDialog<String>(
+  Future<void> _executeTranscript(String transcript) async {
+    final intent = parseOverlayVoiceIntent(transcript);
+    await _handleIntent(intent, transcript);
+  }
+
+  Future<String?> _askCommand({
+    required bool speechTried,
+    required String reason,
+  }) {
+    return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('语音设备网络指令'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              speechTried
-                  ? '没有识别到语音，可以直接输入指令。'
-                  : '此平台暂未接入语音识别，请输入指令文本（等同语音转文字后的结果）。',
-              style: StType.caption,
-            ),
-            const SizedBox(height: StSpace.sm),
-            TextField(
-              key: const ValueKey('overlay-voice-command-field'),
-              controller: controller,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: '连接设备网络 / 断开设备网络 / SSH 到 服务器',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            key: const ValueKey('overlay-voice-command-submit'),
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('执行'),
-          ),
-        ],
-      ),
+      builder: (_) => _OverlayCommandDialog(reason: reason),
     );
-    controller.dispose();
-    return result;
   }
 
-  Future<void> _handleIntent(OverlayVoiceIntent intent) async {
+  Future<void> _handleIntent(OverlayVoiceIntent intent, String spoken) async {
     switch (intent.action) {
       case OverlayVoiceAction.unsupported:
-        setState(() => _notice = intent.reason);
+        setState(() => _notice = '识别到「$spoken」：${intent.reason}');
       case OverlayVoiceAction.connect:
-        await _voiceConnect();
+        await _voiceConnect(spoken);
       case OverlayVoiceAction.disconnect:
-        await _voiceDisconnect();
+        await _voiceDisconnect(spoken);
       case OverlayVoiceAction.ssh:
-        await _voiceSsh(intent.deviceQuery);
+        await _voiceSsh(intent.deviceQuery, spoken);
       case OverlayVoiceAction.revokeAuthorization:
-        await _voiceRevoke(intent.deviceQuery);
+        await _voiceRevoke(intent.deviceQuery, spoken);
     }
   }
 
-  Future<void> _voiceConnect() async {
+  Future<void> _voiceConnect(String spoken) async {
     if (_profile == null) {
       setState(() => _notice = '缺少 overlay profile 配置，无法连接');
+      return;
+    }
+    if (_configured == false) {
+      setState(() => _notice = '设备网络未配置，请先点「配置 Gate」');
       return;
     }
     final go = await _confirm(
       '连接设备网络',
       '将通过 overlay 通道连接配置 ${_profile!.profileId}。确认连接？',
+      spoken: spoken,
     );
     if (!go) return;
     await _connect();
   }
 
-  Future<void> _voiceDisconnect() async {
-    final go = await _confirm('断开设备网络', '将断开当前 overlay 连接。确认断开？');
+  Future<void> _voiceDisconnect(String spoken) async {
+    final go = await _confirm(
+      '断开设备网络',
+      '将断开当前 overlay 连接。确认断开？',
+      spoken: spoken,
+    );
     if (!go) return;
     await _disconnect();
   }
@@ -315,9 +365,7 @@ class _OverlayPanelState extends State<OverlayPanel> {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return null;
     for (final d in snap.devices) {
-      if (d.deviceId.toLowerCase() == q ||
-          d.label.toLowerCase() == q ||
-          d.displayName.toLowerCase() == q) {
+      if (d.deviceId.toLowerCase() == q || d.label.toLowerCase() == q) {
         return d;
       }
     }
@@ -330,59 +378,47 @@ class _OverlayPanelState extends State<OverlayPanel> {
     return null;
   }
 
-  Future<void> _voiceSsh(String query) async {
+  Future<void> _voiceSsh(String query, String spoken) async {
     if (_snapshot == null) {
       setState(() => _notice = '设备列表尚未加载，无法 SSH');
       return;
     }
     final device = _matchDevice(query);
     if (device == null) {
-      setState(() => _notice = '未找到已授权设备：$query');
+      setState(() => _notice = '未找到已授权设备：$query（没有对应 ACL 授权）');
       return;
     }
     if (!device.allowsSsh) {
-      setState(() => _notice = '设备 ${device.label} 没有 SSH 授权');
+      setState(() => _notice = '设备 ${device.label} 未获得 SSH 授权（缺少 ACL）');
       return;
     }
-    final ip = device.virtualIp;
-    if (ip.isEmpty) {
-      setState(() => _notice = '设备 ${device.label} 未上报虚拟 IP（需要设备会话 discover）');
-      return;
-    }
-    final port = device.sshPort;
-    if (port == null) {
-      setState(() => _notice = '设备 ${device.label} 未上报 SSH 服务端口');
-      return;
-    }
-    final url = 'ssh://$ip:$port';
-    final go = await _confirm(
-      'SSH 到 ${device.label}',
-      '已授权设备 ${device.label}\n虚拟地址：$ip\nSSH：$ip:$port\n\n只会打开 SSH 客户端，不在应用内执行任何命令。',
-    );
-    if (!go) return;
-    final opened = await _open(url);
-    if (!mounted) return;
+    // list_acls carries no virtual IP / SSH port, and Dart has no real
+    // device-session entry yet: report the recognised intent truthfully
+    // instead of guessing an address.
     setState(
-      () => _notice = opened ? '已请求打开 SSH：$ip:$port' : '无法在此平台打开 SSH：$url',
+      () => _notice =
+          '识别到「$spoken」：设备 ${device.label} 已授权 SSH，'
+          '但虚拟 IP / 端口未上报（需要真实设备会话），未打开 SSH',
     );
   }
 
-  Future<void> _voiceRevoke(String query) async {
+  Future<void> _voiceRevoke(String query, String spoken) async {
     if (_snapshot == null) {
       setState(() => _notice = '设备列表尚未加载，无法撤销授权');
       return;
     }
     final device = _matchDevice(query);
     if (device == null) {
-      setState(() => _notice = '未找到已授权设备：$query');
+      setState(() => _notice = '未找到已授权设备：$query（没有对应 ACL 授权）');
       return;
     }
-    await _revokeDevice(device, fromVoice: true);
+    await _revokeDevice(device, fromVoice: true, spoken: spoken);
   }
 
   Future<void> _revokeDevice(
     OverlayAuthorizedDevice device, {
     bool fromVoice = false,
+    String? spoken,
   }) async {
     if (device.aclIds.isEmpty) {
       setState(() => _notice = '设备 ${device.label} 没有可撤销的授权');
@@ -391,40 +427,17 @@ class _OverlayPanelState extends State<OverlayPanel> {
     final go = await _confirm(
       '撤销对 ${device.label} 的授权',
       '将撤销 ${device.aclIds.length} 条 ACL 授权（${device.aclIds.join('、')}）。\n'
-          '这是授权变更，确认后会立即生效，可随时重新授权。',
+          '这是授权变更，确认后会立即生效，可随时重新授权。\n'
+          '设备会话目前不在此 UI 中，撤销需由原生/设备侧完成。',
+      spoken: spoken,
     );
     if (!go) return;
-    if (_api.session == null) {
-      setState(() => _notice = '未配置设备会话，无法撤销授权');
-      return;
+    // No Dart-side device session exists yet; do not fake a revoke.
+    if (!mounted) return;
+    setState(() => _notice = '撤销授权需要在原生设备会话中完成，当前 Flutter 侧未接入会话入口');
+    if (fromVoice) {
+      // Speech path is bound to the same confirmation; nothing is mutated.
     }
-    try {
-      for (final aclId in device.aclIds) {
-        await _api.revokeAcl(aclId);
-      }
-      if (!mounted) return;
-      setState(
-        () => _notice = fromVoice
-            ? '已撤销对 ${device.label} 的授权'
-            : '已撤销 ${device.aclIds.length} 条授权',
-      );
-    } on OverlayApiException catch (e) {
-      if (!mounted) return;
-      setState(() => _notice = '撤销授权失败：${e.message}');
-    }
-    await _refreshNetwork();
-  }
-
-  Future<bool> _open(String url) async {
-    final asyncOpener = widget.onOpenUrl;
-    if (asyncOpener != null) {
-      try {
-        return await asyncOpener(url);
-      } on Object {
-        return false;
-      }
-    }
-    return (widget.openUrl ?? openExternalUrl)(url);
   }
 
   // -------------------------------------------------------------- build
@@ -472,14 +485,27 @@ class _OverlayPanelState extends State<OverlayPanel> {
                 color: connected ? StColors.greenKey : scheme.onSurface,
               ),
             ),
+            const SizedBox(height: StSpace.xs),
+            Text(
+              _configuredText(),
+              key: const ValueKey('overlay-configured-state'),
+              style: StType.caption,
+            ),
             const SizedBox(height: StSpace.sm),
             Wrap(
               spacing: StSpace.sm,
               runSpacing: StSpace.xs,
               children: [
+                OutlinedButton(
+                  key: const ValueKey('overlay-provision'),
+                  onPressed: _busy || _profile == null ? null : _provision,
+                  child: const Text('配置 Gate'),
+                ),
                 FilledButton(
                   key: const ValueKey('overlay-connect'),
-                  onPressed: _busy || _profile == null ? null : _connect,
+                  onPressed: _busy || _profile == null || _configured == false
+                      ? null
+                      : _connect,
                   child: const Text('连接'),
                 ),
                 OutlinedButton(
@@ -504,7 +530,7 @@ class _OverlayPanelState extends State<OverlayPanel> {
             ] else if (_profileLoaded) ...[
               const SizedBox(height: StSpace.xs),
               Text(
-                '未找到 overlay profile 配置（${_store.description}），连接入口已禁用。',
+                '未找到 overlay profile 引用（${_store.description}），连接与配置入口已禁用。',
                 key: const ValueKey('overlay-no-profile'),
                 style: StType.caption,
               ),
@@ -531,14 +557,6 @@ class _OverlayPanelState extends State<OverlayPanel> {
                 const LinearProgressIndicator()
               else
                 _statusBlock(status),
-              if (snap != null && snap.note.isNotEmpty) ...[
-                const SizedBox(height: StSpace.xs),
-                Text(
-                  snap.note,
-                  key: const ValueKey('overlay-network-note'),
-                  style: StType.caption.copyWith(color: StColors.warning),
-                ),
-              ],
               const SizedBox(height: StSpace.sm),
               ..._deviceList(snap),
               if (snap != null) _aclList(snap),
@@ -576,7 +594,7 @@ class _OverlayPanelState extends State<OverlayPanel> {
     final devices = snap.devices;
     return [
       const SizedBox(height: StSpace.sm),
-      Text('已授权设备', style: StType.label),
+      Text('已授权设备（来自 ACL）', style: StType.label),
       const SizedBox(height: StSpace.xs),
       if (devices.isEmpty)
         Text(
@@ -585,17 +603,13 @@ class _OverlayPanelState extends State<OverlayPanel> {
           style: StType.caption,
         )
       else
-        for (final d in devices)
-          _deviceTile(d, hasSession: _api.session != null),
+        for (final d in devices) _deviceTile(d),
     ];
   }
 
-  Widget _deviceTile(OverlayAuthorizedDevice d, {required bool hasSession}) {
+  Widget _deviceTile(OverlayAuthorizedDevice d) {
     final ip = d.virtualIp.isEmpty ? '未上报' : d.virtualIp;
-    final ssh = !d.allowsSsh
-        ? '未授权'
-        : (d.sshPort != null ? '${d.virtualIp}:${d.sshPort}' : '已授权（端口未上报）');
-    final online = d.online == null ? '' : (d.online! ? ' · 在线' : ' · 离线');
+    final ssh = d.allowsSsh ? '已授权' : '未授权';
     return ListTile(
       key: ValueKey('overlay-device-${d.deviceId}'),
       contentPadding: EdgeInsets.zero,
@@ -606,16 +620,9 @@ class _OverlayPanelState extends State<OverlayPanel> {
       ),
       title: Text(d.label, style: StType.body),
       subtitle: Text(
-        'IP $ip · SSH $ssh$online · ACL ${d.aclIds.length} 条',
+        'IP $ip · SSH $ssh · ACL ${d.aclIds.length} 条',
         style: StType.caption,
       ),
-      trailing: hasSession && d.aclIds.isNotEmpty
-          ? TextButton(
-              key: ValueKey('overlay-revoke-${d.deviceId}'),
-              onPressed: _busy ? null : () => _revokeDevice(d),
-              child: const Text('撤销授权'),
-            )
-          : null,
     );
   }
 
@@ -657,6 +664,61 @@ class _OverlayPanelState extends State<OverlayPanel> {
           if (inactive > 0) Text('$inactive 条已撤销/过期', style: StType.caption),
         ],
       ),
+    );
+  }
+}
+
+/// Text fallback used when speech recognition is unavailable or silent.
+/// Owns its controller so it is disposed with the dialog's own state.
+class _OverlayCommandDialog extends StatefulWidget {
+  const _OverlayCommandDialog({required this.reason});
+
+  final String reason;
+
+  @override
+  State<_OverlayCommandDialog> createState() => _OverlayCommandDialogState();
+}
+
+class _OverlayCommandDialogState extends State<_OverlayCommandDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('语音设备网络指令'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.reason, style: StType.caption),
+          const SizedBox(height: StSpace.sm),
+          TextField(
+            key: const ValueKey('overlay-voice-command-field'),
+            controller: _controller,
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: '连接设备网络 / 断开设备网络 / SSH 到 服务器',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const ValueKey('overlay-voice-command-submit'),
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('执行'),
+        ),
+      ],
     );
   }
 }

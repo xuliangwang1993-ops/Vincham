@@ -93,104 +93,32 @@ class OverlayAcl {
   );
 }
 
-class OverlayService {
-  const OverlayService({
-    required this.name,
-    required this.protocol,
-    required this.port,
-  });
-
-  final String name;
-  final String protocol;
-  final int port;
-
-  bool get isSsh => protocol == 'ssh';
-
-  factory OverlayService.fromJson(Map<String, dynamic> j) => OverlayService(
-    name: (j['name'] ?? '').toString(),
-    protocol: (j['protocol'] ?? '').toString(),
-    port: j['port'] is num ? (j['port'] as num).toInt() : 0,
-  );
-}
-
-/// A device visible to the signed-in device through ACL grants (`discover`).
-class OverlayDiscoveredDevice {
-  const OverlayDiscoveredDevice({
-    required this.deviceId,
-    required this.displayName,
-    required this.kind,
-    required this.virtualIp,
-    required this.online,
-    required this.services,
-  });
-
-  final String deviceId;
-  final String displayName;
-  final String kind;
-  final String virtualIp;
-  final bool online;
-  final List<OverlayService> services;
-
-  factory OverlayDiscoveredDevice.fromJson(Map<String, dynamic> j) =>
-      OverlayDiscoveredDevice(
-        deviceId: (j['device_id'] ?? '').toString(),
-        displayName: (j['display_name'] ?? '').toString(),
-        kind: (j['kind'] ?? '').toString(),
-        virtualIp: (j['virtual_ip'] ?? '').toString(),
-        online: j['online'] == true,
-        services: [
-          if (j['services'] is List)
-            for (final s in j['services'] as List)
-              if (s is Map)
-                OverlayService.fromJson(Map<String, dynamic>.from(s)),
-        ],
-      );
-}
-
-/// Device session required by `discover` / `resolve` / ACL mutations.
+/// A device the local user is authorized to reach, derived from active ACLs.
 ///
-/// Held in memory only; never persisted or logged.
-class OverlayDeviceSession {
-  const OverlayDeviceSession({
-    required this.deviceId,
-    required this.sessionCredential,
-  });
-  final String deviceId;
-  final String sessionCredential;
-}
-
-/// A device the user is authorized to reach (derived from active ACLs).
+/// `list_acls` is the only no-session Gate call that names peers. It carries
+/// device ids and services but no virtual IP / online flag, so those stay
+/// null unless a real device session is available (not yet exposed to Dart).
 class OverlayAuthorizedDevice {
   const OverlayAuthorizedDevice({
     required this.deviceId,
-    this.displayName = '',
     this.virtualIp = '',
     this.online,
-    this.services = const [],
     this.allowsSsh = false,
     this.aclIds = const [],
+    this.services = const [],
   });
 
   final String deviceId;
-  final String displayName;
   final String virtualIp;
   final bool? online;
-  final List<OverlayService> services;
   final bool allowsSsh;
   final List<String> aclIds;
+  final List<String> services;
 
-  String get label => displayName.trim().isEmpty ? deviceId : displayName;
+  String get label => deviceId;
 
-  /// SSH endpoint from reported services, or null when not reported.
-  OverlayService? get sshService {
-    for (final s in services) {
-      if (s.isSsh) return s;
-    }
-    return null;
-  }
-
-  /// SSH port when known; null when the device has not reported services.
-  int? get sshPort => sshService?.port;
+  /// True when the active ACL allows at least one SSH grant.
+  bool get allowsAnySsh => allowsSsh;
 }
 
 /// Snapshot loaded from the Gate network control plane.
@@ -199,35 +127,26 @@ class OverlayNetworkSnapshot {
     required this.status,
     required this.acls,
     required this.devices,
-    this.devicesFromDiscovery = false,
-    this.note = '',
   });
 
   final OverlayNetworkStatus status;
   final List<OverlayAcl> acls;
   final List<OverlayAuthorizedDevice> devices;
-
-  /// True when [devices] includes `discover` data (IP / SSH port / online).
-  final bool devicesFromDiscovery;
-
-  /// Extra explanation shown in the UI (for example discovery was denied).
-  final String note;
 }
 
 /// Thin client for the backend `gate_network` operations.
 ///
-/// Reuses the same `/v1/call` endpoint as [RemoteCore]; every value shown in
-/// the UI comes from these responses. Failures are raised, never turned into
-/// a fake connected/authorized state.
+/// Reuses the same `/v1/call` endpoint as [RemoteCore]. Only two no-session
+/// calls are made: `gate_network_status` and `list_acls`. It deliberately does
+/// NOT call `relay_state` (that would expose the whole Gate view without a
+/// device session) and does NOT call `discover` because Dart has no real
+/// device-session entry yet. Every value shown comes from these responses.
 class OverlayNetworkApi {
-  OverlayNetworkApi({this.client, Uri? baseUri, this.session})
+  OverlayNetworkApi({this.client, Uri? baseUri})
     : _baseUri = baseUri ?? Uri.parse(RemoteCore.baseUrl);
 
   final http.Client? client;
   final Uri _baseUri;
-
-  /// Optional in-memory device session for `discover` / ACL changes.
-  final OverlayDeviceSession? session;
 
   Future<Map<String, dynamic>> _call(
     String op,
@@ -282,18 +201,14 @@ class OverlayNetworkApi {
     );
   }
 
-  Future<Object?> _network(
-    String networkOp,
-    Map<String, dynamic> fields,
-  ) async {
+  Future<Object?> _network(String networkOp) async {
     final body = await _call('gate_network', {
-      'request': {'protocol': kGateNetworkProtocol, 'op': networkOp, ...fields},
+      'request': {'protocol': kGateNetworkProtocol, 'op': networkOp},
     });
     return _unwrapResult(body);
   }
 
-  /// Reads `gate_network_status` plus `list_acls`, and enriches devices with
-  /// `discover` when an in-memory [session] is available.
+  /// Reads `gate_network_status` and `list_acls`.
   Future<OverlayNetworkSnapshot> load() async {
     final statusBody = await _call('gate_network_status', const {});
     final statusRaw = _unwrapResult(statusBody);
@@ -308,7 +223,7 @@ class OverlayNetworkApi {
     );
 
     // `list_acls` returns a JSON array directly in `result`.
-    final rawAcls = await _network('list_acls', const {});
+    final rawAcls = await _network('list_acls');
     final acls = <OverlayAcl>[
       if (rawAcls is List)
         for (final item in rawAcls)
@@ -316,85 +231,32 @@ class OverlayNetworkApi {
     ];
 
     final active = acls.where((a) => a.active).toList();
-
-    var discovered = <OverlayDiscoveredDevice>[];
-    var discoveredOk = false;
-    var note = '';
-
-    final s = session;
-    if (s != null && s.deviceId.isNotEmpty && s.sessionCredential.isNotEmpty) {
-      try {
-        final raw = await _network('discover', {
-          'device_id': s.deviceId,
-          'session_credential': s.sessionCredential,
-        });
-        if (raw is List) {
-          discovered = [
-            for (final item in raw)
-              if (item is Map)
-                OverlayDiscoveredDevice.fromJson(
-                  Map<String, dynamic>.from(item),
-                ),
-          ];
-          discoveredOk = true;
-        }
-      } on OverlayApiException catch (e) {
-        note = '设备发现不可用（${e.code}）';
-      }
-    }
-
-    final byId = {for (final d in discovered) d.deviceId: d};
-    final deviceIds = <String>{};
     final aclIdsByDevice = <String, List<String>>{};
+    final servicesByDevice = <String, Set<String>>{};
     final sshAllowed = <String, bool>{};
 
     for (final acl in active) {
       final target = acl.toDeviceId;
       if (target.isEmpty) continue;
-      deviceIds.add(target);
       aclIdsByDevice.putIfAbsent(target, () => []).add(acl.aclId);
+      servicesByDevice.putIfAbsent(target, () => <String>{}).add(acl.service);
       sshAllowed[target] = (sshAllowed[target] ?? false) || acl.allowsSsh;
-    }
-    for (final d in discovered) {
-      deviceIds.add(d.deviceId);
     }
 
     final devices = <OverlayAuthorizedDevice>[];
-    for (final id in deviceIds) {
-      final d = byId[id];
+    for (final entry in aclIdsByDevice.entries) {
+      final services = servicesByDevice[entry.key]!.toList()..sort();
       devices.add(
         OverlayAuthorizedDevice(
-          deviceId: id,
-          displayName: d?.displayName ?? '',
-          virtualIp: d?.virtualIp ?? '',
-          online: d?.online,
-          services: d?.services ?? const [],
-          allowsSsh: sshAllowed[id] ?? false,
-          aclIds: aclIdsByDevice[id] ?? const [],
+          deviceId: entry.key,
+          allowsSsh: sshAllowed[entry.key] ?? false,
+          aclIds: entry.value,
+          services: services,
         ),
       );
     }
     devices.sort((a, b) => a.label.compareTo(b.label));
 
-    return OverlayNetworkSnapshot(
-      status: status,
-      acls: acls,
-      devices: devices,
-      devicesFromDiscovery: discoveredOk,
-      note: note,
-    );
-  }
-
-  /// Revokes one ACL grant. Callers must confirm with the user first.
-  Future<void> revokeAcl(String aclId) async {
-    final s = session;
-    if (s == null) {
-      throw const OverlayApiException('session_missing', '未配置设备会话，无法修改授权');
-    }
-    await _network('revoke_acl', {
-      'device_id': s.deviceId,
-      'session_credential': s.sessionCredential,
-      'acl_id': aclId,
-    });
+    return OverlayNetworkSnapshot(status: status, acls: acls, devices: devices);
   }
 }
