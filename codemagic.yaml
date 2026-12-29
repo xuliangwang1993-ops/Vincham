@@ -216,6 +216,11 @@ workflows:
           set -euo pipefail
           pip3 show codemagic-cli-tools >/dev/null 2>&1 || pip3 install codemagic-cli-tools
           cd "$CM_BUILD_DIR/apps/mobile"
+          BUILT_DIR=$(xcodebuild -project ios/Runner.xcodeproj -scheme Runner -configuration Release -showBuildSettings 2>/dev/null | awk -F" = " "/^ *BUILT_PRODUCTS_DIR =/{print $2; exit}")
+          test -n "$BUILT_DIR"
+          mkdir -p "$BUILT_DIR"
+          cp "$CM_BUILD_DIR/wireguard-go-out/libwg-go.a" "$BUILT_DIR/libwg-go.a"
+          cp "$CM_BUILD_DIR/wireguard-go-out/wireguard-go-version.h" "$BUILT_DIR/wireguard-go-version.h"
           xcode-project use-profiles --project ios/Runner.xcodeproj --profile "$HOME/Library/MobileDevice/Provisioning Profiles/*.mobileprovision" --export-options-plist "$CM_BUILD_DIR/ExportOptions.plist"
           flutter build ipa --release --export-options-plist="$CM_BUILD_DIR/ExportOptions.plist" --verbose
           unzip -Z1 build/ios/ipa/*.ipa | rg 'PlugIns/(OverlayTunnelExtension|SoundTitleWidgetExtension)\.appex'
