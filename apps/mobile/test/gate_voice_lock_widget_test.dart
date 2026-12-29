@@ -104,6 +104,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('port-voice-switch')));
     await tester.pump();
     expect(gateActions, 1);
+
+    // Let the idle re-lock timer (started by the tap above) fire, so no timer
+    // is pending when the tree is disposed (checked before tearDown on
+    // Flutter 3.47).
+    await tester.pump(const Duration(seconds: 121));
   });
 
   testWidgets('app pause and resume re-lock gate', (tester) async {
