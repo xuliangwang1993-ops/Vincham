@@ -130,6 +130,20 @@ workflows:
           ls -d /Applications/Xcode* 2>/dev/null || true
           sudo xcode-select -s /Applications/Xcode-26.3.app/Contents/Developer
           xcodebuild -version
+      - name: Patch WireGuardKit manifest in temporary CI checkout
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          git clone --depth 1 --branch 1.0.16-27 https://github.com/WireGuard/wireguard-apple.git wireguard-apple
+          python3 - <<'PYMANIFEST'
+          from pathlib import Path
+          p=Path("wireguard-apple/Package.swift")
+          s=p.read_text()
+          old="// swift-tools-version:5.3"
+          assert old in s
+          p.write_text(s.replace(old, "// swift-tools-version:5.9", 1))
+          PYMANIFEST
+          # Clone-for-build only: does not modify the GitHub package.
       - name: Restore development signing materials
         script: |
           set -euo pipefail
