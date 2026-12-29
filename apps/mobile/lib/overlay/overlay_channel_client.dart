@@ -4,24 +4,29 @@ import 'overlay_channel.dart';
 
 /// Client for the shared `vincham/overlay` platform channel.
 ///
-/// Contract agreed with iOS (`OverlayChannel.swift`, commit 9a20fc4):
-/// - `connect` takes a map containing only `profileId` (never a private key);
+/// Fixed contract with iOS:
+/// - `connect({profileId})` connects using the natively stored profile;
 /// - `disconnect` and `status` take no arguments;
-/// - `provision` takes only `profileId` and returns `state` plus a boolean
-///   `configured`; the native host performs device registration, session
-///   acquisition and signed-profile import, so Dart never handles an
-///   enrollment token, device key, WireGuard private key or session credential;
-/// - every call returns a map whose `state` is one of
-///   `disconnected` / `connecting` / `connected` / `disconnecting` / `error`.
+/// - `provision({profileId})` returns `state` plus `configured` (bool);
+/// - `overlayProfiles({profileId})` returns `configured`, `state`, `devices`
+///   (display-only device info; no secrets, no credentials in Dart);
+/// - `revokeCurrentProfile({profileId, deviceId})` revokes the specified device
+///   for this profile (the native side checks it is the profile's own device
+///   and owns the device session).
 ///
-/// A missing plugin (other platforms, or iOS builds without the channel)
-/// collapses to [OverlayChannelResult.unavailable] and is never reported as
-/// connected.
+/// Dart never passes enrollment tokens, private keys or session credentials.
+/// A missing plugin collapses to [OverlayChannelResult.unavailable] and is
+/// never reported as connected.
 abstract class OverlayChannel {
   Future<OverlayChannelResult> connect(String profileId);
   Future<OverlayChannelResult> disconnect();
   Future<OverlayChannelResult> status();
   Future<OverlayChannelResult> provision(String profileId);
+  Future<OverlayChannelResult> overlayProfiles(String profileId);
+  Future<OverlayChannelResult> revokeCurrentProfile(
+    String profileId,
+    String deviceId,
+  );
 }
 
 class MethodChannelOverlay implements OverlayChannel {
@@ -39,6 +44,9 @@ class MethodChannelOverlay implements OverlayChannel {
       value.isNotEmpty &&
       value.length <= 128 &&
       _profileIdPattern.hasMatch(value);
+
+  static bool isValidDeviceId(String value) =>
+      value.trim().isNotEmpty && value.length <= 128;
 
   Future<OverlayChannelResult> _invoke(
     String method, [
@@ -69,8 +77,6 @@ class MethodChannelOverlay implements OverlayChannel {
         'profileId 为空或包含不支持的字符',
       );
     }
-    // Only the identifier crosses the channel; key material stays in the
-    // platform Keychain.
     return _invoke('connect', <String, Object?>{'profileId': profileId});
   }
 
@@ -88,15 +94,42 @@ class MethodChannelOverlay implements OverlayChannel {
         'profileId 为空或包含不支持的字符',
       );
     }
-    // Only profileId: the native host reads the trusted bootstrap / trust
-    // anchor and performs registration + session itself. No token or key
-    // is ever passed from Dart.
-    final result = await _invoke('provision', <String, Object?>{
+    return _invoke('provision', <String, Object?>{'profileId': profileId});
+  }
+
+  @override
+  Future<OverlayChannelResult> overlayProfiles(String profileId) async {
+    if (!isValidProfileId(profileId)) {
+      return OverlayChannelResult.failure(
+        'invalid_profile_id',
+        'profileId 为空或包含不支持的字符',
+      );
+    }
+    return _invoke('overlayProfiles', <String, Object?>{
       'profileId': profileId,
     });
-    if (!result.channelAvailable) return result;
-    // The contract requires `configured` on provision; if it is missing or
-    // not a bool, treat as not configured rather than assuming success.
-    return result;
+  }
+
+  @override
+  Future<OverlayChannelResult> revokeCurrentProfile(
+    String profileId,
+    String deviceId,
+  ) async {
+    if (!isValidProfileId(profileId)) {
+      return OverlayChannelResult.failure(
+        'invalid_profile_id',
+        'profileId 为空或包含不支持的字符',
+      );
+    }
+    if (!isValidDeviceId(deviceId)) {
+      return OverlayChannelResult.failure(
+        'invalid_device_id',
+        'deviceId 为空或过长',
+      );
+    }
+    return _invoke('revokeCurrentProfile', <String, Object?>{
+      'profileId': profileId,
+      'deviceId': deviceId,
+    });
   }
 }
