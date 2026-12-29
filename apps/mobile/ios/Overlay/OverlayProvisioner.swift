@@ -798,6 +798,18 @@ final class OverlayProvisioner {
                                        configured: existing))
   }
 
+  private func finishFailure(
+    profileId: String,
+    error: OverlayGateError,
+    completion: @escaping ([String: Any]) -> Void
+  ) {
+    finishFailure(
+      profileId: profileId,
+      error: OverlayProfileError(code: error.code, message: error.message),
+      completion: completion
+    )
+  }
+
   private func failurePayload(
     profileId: String,
     code: String,
