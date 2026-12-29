@@ -19,6 +19,8 @@ class PortLockVerifyResult {
     this.padFlagged = false,
     this.message = '',
     this.auditSeq = 0,
+    this.unlockGrant = '',
+    this.unlockGrantVpStatus = '',
   });
 
   final int httpStatus;
@@ -36,6 +38,10 @@ class PortLockVerifyResult {
   final bool padFlagged;
   final String message;
   final int auditSeq;
+
+  /// Short-lived HMAC-signed unlock grant issued by Port /api/lock/verify.
+  final String unlockGrant;
+  final String unlockGrantVpStatus;
 
   bool get unauthorized => httpStatus == 401;
   bool get rateLimited => httpStatus == 429;
@@ -73,6 +79,8 @@ class PortLockVerifyResult {
       padFlagged: j['pad_flagged'] == true,
       message: (j['message'] as String?) ?? '',
       auditSeq: (j['audit_seq'] as num?)?.toInt() ?? 0,
+      unlockGrant: (j['unlock_grant'] as String?) ?? '',
+      unlockGrantVpStatus: (j['unlock_grant_vp_status'] as String?) ?? '',
     );
   }
 }

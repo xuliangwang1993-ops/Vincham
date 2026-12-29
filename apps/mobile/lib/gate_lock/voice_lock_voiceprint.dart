@@ -17,10 +17,18 @@ enum VoiceprintOutcome {
 }
 
 class VoiceprintCheck {
-  const VoiceprintCheck(this.outcome, this.reason, {this.score});
+  const VoiceprintCheck(
+    this.outcome,
+    this.reason, {
+    this.score,
+    this.unlockGrant,
+  });
   final VoiceprintOutcome outcome;
   final String reason;
   final double? score;
+
+  /// Port-signed unlock grant for Gate Hub POST /api/unlock (when issued).
+  final String? unlockGrant;
 }
 
 /// Checks whether the speaker of [wavBytes] is the enrolled user.
@@ -55,6 +63,7 @@ VoiceprintCheck voiceprintFromLockResult(PortLockVerifyResult r) {
         VoiceprintOutcome.matched,
         r.voiceprintReason,
         score: r.voiceprintScore,
+        unlockGrant: r.unlockGrant.isEmpty ? null : r.unlockGrant,
       );
     case 'mismatched':
       return VoiceprintCheck(
@@ -69,6 +78,7 @@ VoiceprintCheck voiceprintFromLockResult(PortLockVerifyResult r) {
         VoiceprintOutcome.unavailable,
         r.voiceprintReason.isEmpty ? '声纹服务没有返回结果' : r.voiceprintReason,
         score: r.voiceprintScore,
+        unlockGrant: r.unlockGrant.isEmpty ? null : r.unlockGrant,
       );
   }
 }

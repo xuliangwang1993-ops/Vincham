@@ -4,10 +4,48 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../port/port_session_store.dart';
+import '../services/gate_hub_client.dart';
 import 'passphrase_crypto.dart';
 import 'voice_lock_speech.dart';
 import 'voice_lock_store.dart';
 import 'voice_lock_voiceprint.dart';
+
+/// Synchronises local voice lock state with Gate Hub's server-side enforcement.
+abstract class GateHubLockSync {
+  Future<void> engageLock({required String reason});
+  Future<bool> releaseLock({required String unlockGrant});
+}
+
+class DefaultGateHubLockSync implements GateHubLockSync {
+  DefaultGateHubLockSync({GateHubClient? hub}) : _hub = hub;
+  final GateHubClient? _hub;
+
+  GateHubClient _client() => _hub ?? GateHubClient();
+
+  bool get _canReachHub => kIsWeb || PortSessionStore.instance.isSignedIn;
+
+  @override
+  Future<void> engageLock({required String reason}) async {
+    if (!_canReachHub) return;
+    try {
+      await _client().engageLock(reason: reason);
+    } on Object {
+      // Never block local lock if offline.
+    }
+  }
+
+  @override
+  Future<bool> releaseLock({required String unlockGrant}) async {
+    if (!_canReachHub || unlockGrant.isEmpty) return false;
+    try {
+      final st = await _client().releaseLock(unlockGrant: unlockGrant);
+      return !st.locked;
+    } on Object {
+      return false;
+    }
+  }
+}
 
 enum UnlockStatus {
   unlocked,
@@ -56,11 +94,13 @@ class GateVoiceLockController extends ChangeNotifier {
     VoiceLockStore? store,
     VoiceLockSpeech? speech,
     VoiceLockVoiceprint? voiceprint,
+    GateHubLockSync? hubSync,
     this.backoff = const UnlockBackoff(),
     DateTime Function()? clock,
   }) : store = store ?? const PlatformVoiceLockStore(),
        speech = speech ?? const PlatformVoiceLockSpeech(),
        voiceprint = voiceprint ?? const PortBackendVoiceprint(),
+       hubSync = hubSync ?? DefaultGateHubLockSync(),
        _clock = clock ?? DateTime.now;
 
   /// Shared instance used by the app shell and available to platform shells.
@@ -69,6 +109,7 @@ class GateVoiceLockController extends ChangeNotifier {
   final VoiceLockStore store;
   final VoiceLockSpeech speech;
   final VoiceLockVoiceprint voiceprint;
+  final GateHubLockSync hubSync;
   final UnlockBackoff backoff;
   final DateTime Function() _clock;
 
@@ -106,15 +147,18 @@ class GateVoiceLockController extends ChangeNotifier {
   Future<void> load() async {
     _record = await store.read();
     _loaded = true;
-    _setLocked(isEnabled);
+    _setLocked(isEnabled, reason: 'startup');
     notifyListeners();
   }
 
-  void _setLocked(bool value) {
+  void _setLocked(bool value, {String reason = 'manual'}) {
     if (_locked == value) return;
     _locked = value;
     if (!value) _restartIdleTimer();
-    if (value) _idleTimer?.cancel();
+    if (value) {
+      _idleTimer?.cancel();
+      unawaited(hubSync.engageLock(reason: reason));
+    }
     _lockedChanges.add(value);
     notifyListeners();
   }
@@ -229,7 +273,7 @@ class GateVoiceLockController extends ChangeNotifier {
         backoffUntilMs: 0,
       ),
     );
-    _setLocked(true);
+    _setLocked(true, reason: 'passphrase_set');
     notifyListeners();
     return null;
   }
@@ -269,13 +313,13 @@ class GateVoiceLockController extends ChangeNotifier {
   // ------------------------------------------------------------ locking
 
   /// Locks gate if the lock is enabled.
-  void lock() {
-    if (isEnabled) _setLocked(true);
+  void lock({String reason = 'manual'}) {
+    if (isEnabled) _setLocked(true, reason: reason);
   }
 
   /// Called on app pause / resume.
-  void onAppBackgrounded() => lock();
-  void onAppResumed() => lock();
+  void onAppBackgrounded() => lock(reason: 'pause');
+  void onAppResumed() => lock(reason: 'resume');
 
   /// Records user activity while unlocked, restarting the idle timer.
   void noteActivity() {
@@ -285,7 +329,7 @@ class GateVoiceLockController extends ChangeNotifier {
   void _restartIdleTimer() {
     _idleTimer?.cancel();
     if (!isEnabled || _record.idleTimeoutSeconds <= 0) return;
-    _idleTimer = Timer(idleTimeout, lock);
+    _idleTimer = Timer(idleTimeout, () => lock(reason: 'idle'));
   }
 
   /// Listens once and tries to unlock with what was heard.
@@ -355,6 +399,10 @@ class GateVoiceLockController extends ChangeNotifier {
     }
 
     await _save(_record.copyWith(failedAttempts: 0, backoffUntilMs: 0));
+    final grant = vp?.unlockGrant ?? '';
+    if (grant.isNotEmpty) {
+      unawaited(hubSync.releaseLock(unlockGrant: grant));
+    }
     _setLocked(false);
     final degraded = vp != null && vp.outcome == VoiceprintOutcome.unavailable;
     return UnlockResult(
