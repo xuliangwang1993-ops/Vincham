@@ -46,7 +46,122 @@ pub const ROTATION_CHALLENGE_TTL_MS: i64 = 30_000;
 pub const VIRTUAL_CIDR: &str = "100.64.0.0/10";
 pub const VIRTUAL_GATEWAY: &str = "100.64.0.1";
 const VIRTUAL_FIRST_HOST: u32 = 2;
-const VIRTUAL_LAST_HOST: u32 = 0x3FFF_FFFE;
+
+/// Virtual address plan. Configurable per Gate; persisted with the snapshot.
+/// Defaults to the shared 100.64.0.0/10 range. A plan that overlaps a local
+/// interface (for example an existing Tailscale 100.x address) must be
+/// rejected before the network is enabled.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CidrConfig {
+    pub network: u32,
+    pub prefix: u8,
+    pub gateway: u32,
+}
+
+impl Default for CidrConfig {
+    fn default() -> Self {
+        Self::parse(VIRTUAL_CIDR).expect("default cidr")
+    }
+}
+
+impl CidrConfig {
+    pub fn parse(cidr: &str) -> Result<Self, NetworkFailure> {
+        let (addr, prefix) = cidr.trim().split_once('/').ok_or_else(cidr_invalid)?;
+        let prefix: u8 = prefix.parse().map_err(|_| cidr_invalid())?;
+        if prefix > 30 {
+            return Err(cidr_invalid());
+        }
+        let ip: std::net::Ipv4Addr = addr.parse().map_err(|_| cidr_invalid())?;
+        let mask = if prefix == 0 {
+            0
+        } else {
+            u32::MAX << (32 - prefix)
+        };
+        let network = u32::from(ip) & mask;
+        let gateway = network | 1;
+        Ok(Self {
+            network,
+            prefix,
+            gateway,
+        })
+    }
+
+    pub fn network_addr(&self) -> std::net::Ipv4Addr {
+        std::net::Ipv4Addr::from(self.network)
+    }
+
+    pub fn gateway_addr(&self) -> std::net::Ipv4Addr {
+        std::net::Ipv4Addr::from(self.gateway)
+    }
+
+    pub fn broadcast(&self) -> u32 {
+        self.network | (!0u32 >> self.prefix)
+    }
+
+    pub fn contains(&self, ip: u32) -> bool {
+        let mask = if self.prefix == 0 {
+            0
+        } else {
+            u32::MAX << (32 - self.prefix)
+        };
+        (ip & mask) == self.network
+    }
+
+    pub fn overlaps(&self, other: &CidrConfig) -> bool {
+        self.contains(other.network) || other.contains(self.network)
+    }
+
+    pub fn cidr_string(&self) -> String {
+        format!("{}/{}", self.network_addr(), self.prefix)
+    }
+
+    pub fn gateway_string(&self) -> String {
+        self.gateway_addr().to_string()
+    }
+
+    /// First and last assignable host. Gateway is reserved.
+    pub fn host_range(&self) -> (u32, u32) {
+        let first = self.network.saturating_add(2);
+        let last = self.broadcast().saturating_sub(1);
+        (first, last)
+    }
+}
+
+fn cidr_invalid() -> NetworkFailure {
+    NetworkFailure::new(NetworkReason::CidrInvalid, "virtual CIDR is invalid")
+}
+
+fn cidr_conflict() -> NetworkFailure {
+    NetworkFailure::new(
+        NetworkReason::CidrConflict,
+        "virtual CIDR conflicts with an existing local network",
+    )
+}
+
+/// Parse `ip -o -4 addr show` output into (interface, address) pairs.
+pub fn parse_ip_addr_output(text: &str) -> Vec<(String, u32)> {
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(_index) = parts.next() else { continue };
+        let Some(iface) = parts.next() else { continue };
+        let iface = iface.trim_end_matches(':').to_owned();
+        let mut iter = parts;
+        while let Some(token) = iter.next() {
+            if token == "inet" {
+                if let Some(addr) = iter.next() {
+                    if let Some((ip, _prefix)) = addr.split_once('/') {
+                        if let Ok(ip) = ip.parse::<std::net::Ipv4Addr>() {
+                            out.push((iface, u32::from(ip)));
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+    out
+}
 
 const AUTH_DOMAIN: &str = "vincham.gate-network.auth.v1";
 const ROTATE_DOMAIN: &str = "vincham.gate-network.rotate.v1";
@@ -76,6 +191,8 @@ pub enum NetworkReason {
     NotFound,
     StorageFailure,
     GateClosed,
+    CidrConflict,
+    CidrInvalid,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -266,6 +383,10 @@ struct NetworkSnapshot {
     rotations: BTreeMap<String, RotationRec>,
     acls: Vec<AclRec>,
     next_host: u32,
+    #[serde(default)]
+    cidr: CidrConfig,
+    #[serde(default)]
+    enabled: bool,
     audit: Vec<AuditEvent>,
 }
 
@@ -280,6 +401,8 @@ impl Default for NetworkSnapshot {
             rotations: BTreeMap::new(),
             acls: Vec::new(),
             next_host: VIRTUAL_FIRST_HOST,
+            cidr: CidrConfig::default(),
+            enabled: true,
             audit: Vec::new(),
         }
     }
@@ -412,6 +535,8 @@ pub struct GateNetwork {
     rotations: BTreeMap<String, RotationRec>,
     acls: Vec<AclRec>,
     next_host: u32,
+    cidr: CidrConfig,
+    enabled: bool,
     audit: InMemoryAuditChain,
     store: Option<NetworkStore>,
 }
@@ -442,6 +567,8 @@ impl GateNetwork {
             rotations: BTreeMap::new(),
             acls: Vec::new(),
             next_host: VIRTUAL_FIRST_HOST,
+            cidr: CidrConfig::default(),
+            enabled: true,
             audit: InMemoryAuditChain::new(),
             store: None,
         }
@@ -500,6 +627,12 @@ impl GateNetwork {
                 "gate network is closed",
             ));
         }
+        if !self.enabled {
+            return Err(NetworkFailure::new(
+                NetworkReason::GateClosed,
+                "gate network is not enabled",
+            ));
+        }
         Ok(())
     }
 
@@ -527,7 +660,10 @@ impl GateNetwork {
         self.challenges = snapshot.challenges;
         self.rotations = snapshot.rotations;
         self.acls = snapshot.acls;
-        self.next_host = snapshot.next_host.max(VIRTUAL_FIRST_HOST);
+        self.cidr = snapshot.cidr;
+        self.enabled = snapshot.enabled;
+        let (first, _) = self.cidr.host_range();
+        self.next_host = snapshot.next_host.max(first);
         self.audit = InMemoryAuditChain::restore(snapshot.audit).map_err(|_| storage_failure())?;
         Ok(())
     }
@@ -542,6 +678,8 @@ impl GateNetwork {
             rotations: self.rotations.clone(),
             acls: self.acls.clone(),
             next_host: self.next_host,
+            cidr: self.cidr.clone(),
+            enabled: self.enabled,
             audit: self.audit.events().to_vec(),
         }
     }
@@ -740,14 +878,10 @@ impl GateNetwork {
             .values()
             .map(|device| device.virtual_ip.clone())
             .collect();
-        let mut host = self.next_host;
-        while host <= VIRTUAL_LAST_HOST {
-            let ip = format!(
-                "100.{}.{}.{}",
-                64 + (host >> 16),
-                (host >> 8) & 0xff,
-                host & 0xff
-            );
+        let (first, last) = self.cidr.host_range();
+        let mut host = self.next_host.max(first);
+        while host <= last {
+            let ip = std::net::Ipv4Addr::from(host).to_string();
             if !used.iter().any(|existing| existing == &ip) {
                 self.next_host = host + 1;
                 return Ok(ip);
@@ -758,6 +892,90 @@ impl GateNetwork {
             NetworkReason::StorageFailure,
             "virtual address pool exhausted",
         ))
+    }
+
+    // ---- network configuration ---------------------------------------------
+
+    /// Configure the virtual address plan. Refuses a CIDR that overlaps an
+    /// existing local interface (e.g. Tailscale) or is invalid. Persisted.
+    pub fn configure_cidr(
+        &mut self,
+        cidr: &str,
+        local_addresses: &[(String, u32)],
+    ) -> Result<Value, NetworkFailure> {
+        let parsed = CidrConfig::parse(cidr)?;
+        for (iface, addr) in local_addresses {
+            if parsed.contains(*addr) {
+                self.audit_and_persist(
+                    "cidr.conflict",
+                    "gate",
+                    "rejected",
+                    &json!({ "cidr": parsed.cidr_string(), "interface": iface }),
+                )?;
+                return Err(cidr_conflict());
+            }
+        }
+        if self.devices.values().any(|device| {
+            device
+                .virtual_ip
+                .parse::<std::net::Ipv4Addr>()
+                .map(|ip| parsed.contains(u32::from(ip)))
+                .unwrap_or(false)
+        }) {
+            return Err(NetworkFailure::new(
+                NetworkReason::CidrInvalid,
+                "existing devices are outside the new CIDR",
+            ));
+        }
+        self.cidr = parsed;
+        let (first, _) = self.cidr.host_range();
+        self.next_host = first;
+        self.audit_and_persist(
+            "cidr.configured",
+            "gate",
+            "ok",
+            &json!({ "cidr": self.cidr.cidr_string() }),
+        )?;
+        Ok(self.network_status())
+    }
+
+    /// Enable or disable the overlay network. Enabling re-checks the local
+    /// interface list for a conflict; a conflicting plan stays disabled.
+    pub fn set_enabled(
+        &mut self,
+        enabled: bool,
+        local_addresses: &[(String, u32)],
+    ) -> Result<Value, NetworkFailure> {
+        if enabled {
+            for (iface, addr) in local_addresses {
+                if self.cidr.contains(*addr) {
+                    self.enabled = false;
+                    self.audit_and_persist(
+                        "cidr.conflict",
+                        "gate",
+                        "rejected",
+                        &json!({ "cidr": self.cidr.cidr_string(), "interface": iface }),
+                    )?;
+                    return Err(cidr_conflict());
+                }
+            }
+        }
+        self.enabled = enabled;
+        self.audit_and_persist(
+            "network.enabled",
+            "gate",
+            if enabled { "ok" } else { "disabled" },
+            &json!({ "enabled": enabled }),
+        )?;
+        Ok(self.network_status())
+    }
+
+    pub fn cidr(&self) -> &CidrConfig {
+        &self.cidr
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
     }
 
     // ---- auth --------------------------------------------------------------
@@ -1255,8 +1473,9 @@ impl GateNetwork {
         json!({
             "protocol": PROTOCOL,
             "connection": self.connection,
-            "virtual_cidr": VIRTUAL_CIDR,
-            "virtual_gateway": VIRTUAL_GATEWAY,
+            "virtual_cidr": self.cidr.cidr_string(),
+            "virtual_gateway": self.cidr.gateway_string(),
+            "enabled": self.enabled,
             "owners": self.owners.len(),
             "devices": self.devices.len(),
             "online_devices": self.devices.values().filter(|d| self.is_online(d)).count(),
@@ -1520,6 +1739,45 @@ impl GateNetwork {
                 )?))
             }
             "network_status" => Ok(self.network_status()),
+            "configure_cidr" => {
+                let cidr = text_field(request, "cidr")?;
+                let local = request
+                    .get("local_addresses")
+                    .cloned()
+                    .map(serde_json::from_value::<Vec<(String, String)>>)
+                    .transpose()
+                    .map_err(|_| invalid())?
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|(iface, ip)| {
+                        ip.parse::<std::net::Ipv4Addr>()
+                            .ok()
+                            .map(|ip| (iface, u32::from(ip)))
+                    })
+                    .collect::<Vec<_>>();
+                Ok(self.configure_cidr(&cidr, &local)?)
+            }
+            "set_network_enabled" => {
+                let enabled = request
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .ok_or_else(invalid)?;
+                let local = request
+                    .get("local_addresses")
+                    .cloned()
+                    .map(serde_json::from_value::<Vec<(String, String)>>)
+                    .transpose()
+                    .map_err(|_| invalid())?
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|(iface, ip)| {
+                        ip.parse::<std::net::Ipv4Addr>()
+                            .ok()
+                            .map(|ip| (iface, u32::from(ip)))
+                    })
+                    .collect::<Vec<_>>();
+                Ok(self.set_enabled(enabled, &local)?)
+            }
             "set_gate_connection" => {
                 let state: GateConnectionState = parse_field(request, "state")?;
                 Ok(self.set_connection(state)?)

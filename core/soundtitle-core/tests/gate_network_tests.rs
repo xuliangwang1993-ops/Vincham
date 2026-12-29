@@ -533,3 +533,137 @@ fn cross_owner_acl_is_rejected() {
     );
     assert_eq!(reason(&denied), Some("permission_denied"));
 }
+
+#[test]
+fn cidr_is_configurable_and_persists_across_restart() {
+    let dir = scratch("cidr");
+    let mut network = GateNetwork::at(T0);
+    network.open_store(&dir).unwrap();
+    let status = ok_result(&rpc(
+        &mut network,
+        "configure_cidr",
+        json!({ "cidr": "10.77.0.0/16", "local_addresses": [] }),
+    ));
+    assert_eq!(status["virtual_cidr"], "10.77.0.0/16");
+    assert_eq!(status["virtual_gateway"], "10.77.0.1");
+
+    let owner = ok_result(&rpc(
+        &mut network,
+        "enroll_owner",
+        json!({ "display_name": "Martin" }),
+    ));
+    let phone = enroll_device(
+        &mut network,
+        owner["enrollment_token"].as_str().unwrap(),
+        "phone",
+        "phone",
+    );
+    assert_eq!(phone.virtual_ip, "10.77.0.2");
+
+    let mut restarted = GateNetwork::at(T0 + 1_000);
+    restarted.open_store(&dir).unwrap();
+    let status = restarted.network_status();
+    assert_eq!(status["virtual_cidr"], "10.77.0.0/16");
+    assert_eq!(status["virtual_gateway"], "10.77.0.1");
+    let token2 = ok_result(&rpc(
+        &mut restarted,
+        "issue_enrollment_token",
+        json!({ "device_id": phone.id, "session_credential": phone.credential }),
+    ));
+    let server = enroll_device(
+        &mut restarted,
+        token2["enrollment_token"].as_str().unwrap(),
+        "server",
+        "server",
+    );
+    assert_eq!(server.virtual_ip, "10.77.0.3");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cidr_conflicting_with_tailscale_interface_is_rejected() {
+    let mut network = GateNetwork::at(T0);
+    // A Tailscale interface at 100.122.11.13 falls inside the default 100.64.0.0/10.
+    let conflict = rpc(
+        &mut network,
+        "configure_cidr",
+        json!({
+            "cidr": "100.64.0.0/10",
+            "local_addresses": [["tailscale0", "100.122.11.13"]]
+        }),
+    );
+    assert_eq!(reason(&conflict), Some("cidr_conflict"));
+    assert_eq!(network.network_status()["virtual_cidr"], "100.64.0.0/10");
+
+    let ok = ok_result(&rpc(
+        &mut network,
+        "configure_cidr",
+        json!({
+            "cidr": "10.88.0.0/16",
+            "local_addresses": [["tailscale0", "100.122.11.13"], ["eth0", "192.168.1.5"]]
+        }),
+    ));
+    assert_eq!(ok["virtual_cidr"], "10.88.0.0/16");
+}
+
+#[test]
+fn conflicting_cidr_cannot_be_enabled() {
+    let mut network = GateNetwork::at(T0);
+    ok_result(&rpc(
+        &mut network,
+        "configure_cidr",
+        json!({ "cidr": "10.99.0.0/16", "local_addresses": [] }),
+    ));
+    let rejected = rpc(
+        &mut network,
+        "set_network_enabled",
+        json!({
+            "enabled": true,
+            "local_addresses": [["tailscale0", "10.99.3.4"]]
+        }),
+    );
+    assert_eq!(reason(&rejected), Some("cidr_conflict"));
+    assert_eq!(network.network_status()["enabled"], false);
+    let disabled = rpc(&mut network, "enroll_owner", json!({ "display_name": "x" }));
+    assert_eq!(reason(&disabled), Some("gate_closed"));
+
+    let enabled = ok_result(&rpc(
+        &mut network,
+        "set_network_enabled",
+        json!({
+            "enabled": true,
+            "local_addresses": [["tailscale0", "100.122.11.13"]]
+        }),
+    ));
+    assert_eq!(enabled["enabled"], true);
+    ok_result(&rpc(
+        &mut network,
+        "enroll_owner",
+        json!({ "display_name": "x" }),
+    ));
+}
+
+#[test]
+fn invalid_cidr_is_rejected() {
+    let mut network = GateNetwork::at(T0);
+    for cidr in ["not-a-cidr", "10.0.0.0/33", "10.0.0.0/31"] {
+        let rejected = rpc(
+            &mut network,
+            "configure_cidr",
+            json!({ "cidr": cidr, "local_addresses": [] }),
+        );
+        assert_eq!(reason(&rejected), Some("cidr_invalid"), "{cidr}");
+    }
+}
+
+#[test]
+fn ip_addr_output_parser_reads_interfaces() {
+    let sample = "1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever\n4: tailscale0    inet 100.122.11.13/32 scope global tailscale0\n";
+    let parsed = soundtitle_core::gate_network::parse_ip_addr_output(sample);
+    assert_eq!(parsed.len(), 2);
+    assert_eq!(parsed[1].0, "tailscale0");
+    assert_eq!(
+        parsed[1].1,
+        u32::from(std::net::Ipv4Addr::new(100, 122, 11, 13))
+    );
+}

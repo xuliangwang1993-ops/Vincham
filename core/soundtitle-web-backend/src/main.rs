@@ -121,8 +121,35 @@ fn with_network(
     body(guard.as_mut().expect("gate network"))
 }
 
+fn local_ipv4_addresses() -> Vec<(String, String)> {
+    let output = std::process::Command::new("ip")
+        .args(["-o", "-4", "addr", "show"])
+        .output();
+    match output {
+        Ok(output) if output.status.success() => {
+            let text = String::from_utf8_lossy(&output.stdout);
+            soundtitle_core::gate_network::parse_ip_addr_output(&text)
+                .into_iter()
+                .map(|(iface, ip)| (iface, std::net::Ipv4Addr::from(ip).to_string()))
+                .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
 fn gate_network_dispatch(storage: &std::path::Path, request: &Value) -> Value {
-    with_network(storage, |network| network.handle_json(request))
+    // The Gate host's own interface list is authoritative for CIDR conflict
+    // checks; a client-supplied list is ignored.
+    let mut request = request.clone();
+    if matches!(
+        request.get("op").and_then(Value::as_str),
+        Some("configure_cidr") | Some("set_network_enabled")
+    ) {
+        if let Some(object) = request.as_object_mut() {
+            object.insert("local_addresses".to_owned(), json!(local_ipv4_addresses()));
+        }
+    }
+    with_network(storage, |network| network.handle_json(&request))
 }
 
 fn bad_args(message: String) -> Value {
