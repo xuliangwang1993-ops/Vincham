@@ -1,5 +1,6 @@
 import Flutter
 import Security
+import Speech
 import UIKit
 #if canImport(WidgetKit)
 import WidgetKit
@@ -164,6 +165,93 @@ import WidgetKit
     return bytes.base64EncodedString()
   }
 
+  // MARK: - Gate voice lock
+
+  private static let voiceLockService = "com.soundtitle.soundtitle.gate-voice-lock"
+  private static let voiceLockAccount = "record-v1"
+
+  private static func voiceLockKeychainRead() -> String? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: voiceLockService,
+      kSecAttrAccount as String: voiceLockAccount,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+      let data = item as? Data
+    else {
+      return nil
+    }
+    return String(data: data, encoding: .utf8)
+  }
+
+  private static func voiceLockKeychainWrite(_ value: String) -> Bool {
+    let base: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: voiceLockService,
+      kSecAttrAccount as String: voiceLockAccount,
+    ]
+    SecItemDelete(base as CFDictionary)
+    var attributes = base
+    attributes[kSecValueData as String] = Data(value.utf8)
+    attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+    return SecItemAdd(attributes as CFDictionary, nil) == errSecSuccess
+  }
+
+  /// On-device speech recognition of a recorded WAV (gate voice lock).
+  private static func transcribeWav(
+    _ data: Data, lang: String, result: @escaping FlutterResult
+  ) {
+    SFSpeechRecognizer.requestAuthorization { status in
+      guard status == .authorized else {
+        DispatchQueue.main.async {
+          result(["available": false, "message": "请在系统设置中允许 Vincham 使用语音识别"])
+        }
+        return
+      }
+      guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: lang)),
+        recognizer.isAvailable
+      else {
+        DispatchQueue.main.async {
+          result(["available": false, "message": "语音识别当前不可用"])
+        }
+        return
+      }
+      let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("gate_voice_lock_\(UUID().uuidString).wav")
+      do {
+        try data.write(to: url)
+      } catch {
+        DispatchQueue.main.async {
+          result(["available": true, "message": "无法读取录音"])
+        }
+        return
+      }
+      let request = SFSpeechURLRecognitionRequest(url: url)
+      if recognizer.supportsOnDeviceRecognition {
+        request.requiresOnDeviceRecognition = true
+      }
+      var finished = false
+      recognizer.recognitionTask(with: request) { recognition, error in
+        if finished { return }
+        if let recognition = recognition, recognition.isFinal {
+          finished = true
+          try? FileManager.default.removeItem(at: url)
+          let text = recognition.bestTranscription.formattedString
+          DispatchQueue.main.async { result(["available": true, "text": text]) }
+        } else if error != nil {
+          finished = true
+          try? FileManager.default.removeItem(at: url)
+          DispatchQueue.main.async {
+            result(["available": true, "message": "没有识别到语音"])
+          }
+        }
+      }
+    }
+  }
+
   private func handleMethodCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
     switch call.method {
@@ -214,6 +302,18 @@ import WidgetKit
           )
         )
       }
+    case "voiceLockSecureRead":
+      result(Self.voiceLockKeychainRead())
+    case "voiceLockSecureWrite":
+      let value = args["value"] as? String ?? ""
+      result(Self.voiceLockKeychainWrite(value))
+    case "transcribeWav":
+      guard let data = args["bytes"] as? FlutterStandardTypedData else {
+        result(["available": false, "message": "没有录音数据"])
+        return
+      }
+      let lang = args["lang"] as? String ?? "zh-CN"
+      Self.transcribeWav(data.data, lang: lang, result: result)
     case "stopAudioService":
       let reason = args["reason"] as? String ?? "用户已停止"
       let outcome = AudioSessionAdapter.shared.deactivate(reason: reason)

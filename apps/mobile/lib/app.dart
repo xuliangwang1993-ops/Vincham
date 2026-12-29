@@ -32,6 +32,7 @@ import 'port/incoming_verification.dart';
 import 'port/port_native_channels.dart';
 import 'platform/secure_key_channel.dart';
 import 'platform/trusted_capture_channel.dart';
+import 'gate_lock/gate_voice_lock_host.dart';
 
 class SoundTitleApp extends StatefulWidget {
   const SoundTitleApp({super.key});
@@ -182,6 +183,8 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     title: 'SoundTitle',
     debugShowCheckedModeBanner: false,
     theme: buildSoundTitleTheme(),
+    builder: (context, child) =>
+        GateVoiceLockHost(child: child ?? const SizedBox.shrink()),
     routes: {
       '/enroll': (_) => EnrollPage(
         round: (_latestStatus?.enrollmentRound ?? 0) + 1,

@@ -16,6 +16,7 @@ import 'gate_page.dart';
 import 'port_main_page.dart';
 import 'totp_page.dart';
 import '../util/platform_int.dart';
+import '../gate_lock/gate_voice_lock_settings.dart';
 
 /// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
 class VinChamShell extends StatefulWidget {
@@ -829,6 +830,8 @@ class _SettingTabState extends State<_SettingTab> {
           const SizedBox(height: StSpace.sm),
           Text(_status!, style: StType.caption),
         ],
+        const SizedBox(height: StSpace.md),
+        const GateVoiceLockSettingsCard(),
       ],
     );
   }
