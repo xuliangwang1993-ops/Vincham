@@ -228,6 +228,6 @@ workflows:
           python3 "$CM_BUILD_DIR/tools/patch_xcode_wireguard_library_path.py" "$CM_BUILD_DIR/apps/mobile/ios/Runner.xcodeproj/project.pbxproj"
           xcode-project use-profiles --project ios/Runner.xcodeproj --profile "$HOME/Library/MobileDevice/Provisioning Profiles/*.mobileprovision" --export-options-plist "$CM_BUILD_DIR/ExportOptions.plist"
           flutter build ipa --release --export-options-plist="$CM_BUILD_DIR/ExportOptions.plist" --verbose
-          unzip -Z1 build/ios/ipa/*.ipa | rg 'PlugIns/(OverlayTunnelExtension|SoundTitleWidgetExtension)\.appex'
+          unzip -Z1 build/ios/ipa/*.ipa | grep -E 'PlugIns/(OverlayTunnelExtension|SoundTitleWidgetExtension)\.appex'
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
