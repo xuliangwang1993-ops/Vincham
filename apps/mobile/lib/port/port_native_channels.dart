@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../platform/url_opener.dart';
 import 'incoming_verification.dart';
 import 'otpauth_migration.dart';
 
@@ -18,6 +19,9 @@ class PortNativeChannels {
   );
   static const MethodChannel _credentialSyncChannel = MethodChannel(
     'vincham.port/credential_sync',
+  );
+  static const MethodChannel _windowChannel = MethodChannel(
+    'vincham.port/window',
   );
 
   static final StreamController<IncomingVerification> _incomingController =
@@ -69,16 +73,18 @@ class PortNativeChannels {
   /// Opens a return target URL scheme or universal link (e.g. tg://, commbank://, https://...).
   static Future<bool> openReturnUrl(String url) async {
     if (kIsWeb || url.trim().isEmpty) return false;
+    final trimmed = url.trim();
     try {
       final ok = await _deepLinkChannel.invokeMethod<bool>('openUrl', {
-        'url': url.trim(),
+        'url': trimmed,
       });
-      return ok == true;
+      if (ok == true) return true;
     } on MissingPluginException {
-      return false;
+      return openExternalUrl(trimmed);
     } on PlatformException {
-      return false;
+      return openExternalUrl(trimmed);
     }
+    return openExternalUrl(trimmed);
   }
 
   /// Starts native 16kHz mono PCM16 WAV microphone recording.
@@ -187,6 +193,22 @@ class PortNativeChannels {
       return '';
     } on PlatformException {
       return '';
+    }
+  }
+
+  /// Enables or disables Windows kiosk lock mode (fullscreen, always-on-top,
+  /// non-minimisable). Note: Ctrl+Alt+Del cannot be blocked by user-mode apps.
+  static Future<bool> setKioskLock({required bool locked}) async {
+    if (kIsWeb) return false;
+    try {
+      final ok = await _windowChannel.invokeMethod<bool>('setKioskLock', {
+        'locked': locked,
+      });
+      return ok == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
     }
   }
 

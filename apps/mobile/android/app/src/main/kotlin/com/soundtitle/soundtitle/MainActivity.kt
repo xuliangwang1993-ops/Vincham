@@ -122,6 +122,54 @@ class MainActivity : FlutterActivity() {
                     }
                 }.start()
             }
+            "listenPhrase" -> {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    result.error("mic_permission_denied", "请先允许使用麦克风", null)
+                } else {
+                    Thread {
+                        try {
+                            val seconds = call.argument<Int>("timeoutSeconds") ?: 8
+                            val (text, wav) = VoiceDigits(applicationContext).listenPhrase(seconds)
+                            runOnUiThread {
+                                result.success(mapOf("text" to text, "wav" to wav, "available" to true))
+                            }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("listen_phrase_failed", e.message ?: "phrase recognition failed", null) }
+                        }
+                    }.start()
+                }
+            }
+            "voiceLockSecureRead" -> {
+                try {
+                    result.success(voiceLockSecureRead())
+                } catch (e: Exception) {
+                    result.error("voice_lock_store_failed", e.message, null)
+                }
+            }
+            "voiceLockSecureWrite" -> {
+                try {
+                    voiceLockSecureWrite(call.argument<String>("value") ?: "")
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.error("voice_lock_store_failed", e.message, null)
+                }
+            }
+            "startLockTask" -> {
+                try {
+                    startLockTask()
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
+            "stopLockTask" -> {
+                try {
+                    stopLockTask()
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
             "scanLocalAgents" -> result.success(scanLocalAgents())
             "getTrustedCaptureStatus" -> {
                 val bridge = TrustedCaptureBridge(applicationContext) { loadOrCreateVaultKey() }
@@ -566,6 +614,44 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Gate voice lock record: encrypted with a dedicated Android Keystore key.
+    private fun voiceLockKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (keyStore.getEntry(VOICE_LOCK_KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                VOICE_LOCK_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun voiceLockSecureRead(): String? {
+        val blob = getSharedPreferences(VAULT_PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(VOICE_LOCK_RECORD, null) ?: return null
+        val parts = blob.split(":", limit = 2)
+        if (parts.size != 2) return null
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, voiceLockKey(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.DEFAULT)))
+        return String(cipher.doFinal(Base64.decode(parts[1], Base64.DEFAULT)), Charsets.UTF_8)
+    }
+
+    private fun voiceLockSecureWrite(value: String) {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, voiceLockKey())
+        val blob = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        if (!getSharedPreferences(VAULT_PREFS_NAME, Context.MODE_PRIVATE).edit().putString(VOICE_LOCK_RECORD, blob).commit()) {
+            throw IllegalStateException("voice lock record could not be stored")
+        }
+    }
+
     companion object {
         const val METHOD_CHANNEL = "com.soundtitle.soundtitle/platform"
         const val EVENT_CHANNEL = "com.soundtitle.soundtitle/platform_events"
@@ -575,6 +661,8 @@ class MainActivity : FlutterActivity() {
         const val VAULT_KEY_ALIAS = "soundtitle.totp.vault.key.v1"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val VOICE_LOCK_KEY_ALIAS = "soundtitle.gate.voice.lock.key.v1"
+        const val VOICE_LOCK_RECORD = "gate_voice_lock_record_v1"
 
         const val ACTION_PLATFORM_COMMAND = "com.soundtitle.soundtitle.ACTION_PLATFORM_COMMAND"
         const val EXTRA_ACTION = "soundtitle_action"

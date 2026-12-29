@@ -1,0 +1,396 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import 'passphrase_crypto.dart';
+import 'voice_lock_speech.dart';
+import 'voice_lock_store.dart';
+import 'voice_lock_voiceprint.dart';
+
+enum UnlockStatus {
+  unlocked,
+  wrongPhrase,
+  nothingHeard,
+  speechUnavailable,
+  voiceprintMismatch,
+  backedOff,
+  notEnabled,
+  busy,
+}
+
+class UnlockResult {
+  const UnlockResult(
+    this.status,
+    this.message, {
+    this.voiceprint,
+    this.retryAfter = Duration.zero,
+  });
+
+  final UnlockStatus status;
+  final String message;
+  final VoiceprintCheck? voiceprint;
+  final Duration retryAfter;
+
+  bool get unlocked => status == UnlockStatus.unlocked;
+}
+
+/// Result of checking a heard phrase against the stored hashes.
+class PhraseMatch {
+  const PhraseMatch(this.matched, {this.exact = false, this.similarity});
+  final bool matched;
+  final bool exact;
+
+  /// Only known when the reference text was available (setting a phrase).
+  final double? similarity;
+}
+
+/// Gate spoken-passphrase lock state.
+///
+/// Exposes [isLocked] and notifies listeners (and [lockedChanges]) whenever
+/// the lock state changes, so a platform shell (for example the Windows
+/// desktop shell) can enter or leave a kiosk / always-on-top mode.
+class GateVoiceLockController extends ChangeNotifier {
+  GateVoiceLockController({
+    VoiceLockStore? store,
+    VoiceLockSpeech? speech,
+    VoiceLockVoiceprint? voiceprint,
+    this.backoff = const UnlockBackoff(),
+    DateTime Function()? clock,
+  }) : store = store ?? const PlatformVoiceLockStore(),
+       speech = speech ?? const PlatformVoiceLockSpeech(),
+       voiceprint = voiceprint ?? const PortBackendVoiceprint(),
+       _clock = clock ?? DateTime.now;
+
+  /// Shared instance used by the app shell and available to platform shells.
+  static final GateVoiceLockController instance = GateVoiceLockController();
+
+  final VoiceLockStore store;
+  final VoiceLockSpeech speech;
+  final VoiceLockVoiceprint voiceprint;
+  final UnlockBackoff backoff;
+  final DateTime Function() _clock;
+
+  VoiceLockRecord _record = const VoiceLockRecord(enabled: false);
+  bool _loaded = false;
+  bool _locked = false;
+  bool _busy = false;
+  Timer? _idleTimer;
+  final StreamController<bool> _lockedChanges =
+      StreamController<bool>.broadcast();
+
+  VoiceLockRecord get record => _record;
+  bool get isLoaded => _loaded;
+
+  /// True when a passphrase is set and the lock is switched on.
+  bool get isEnabled => _record.enabled && _record.hasPassphrase;
+
+  /// True while gate is locked. Platform shells can watch this.
+  bool get isLocked => _locked;
+
+  bool get isBusy => _busy;
+
+  Stream<bool> get lockedChanges => _lockedChanges.stream;
+
+  Duration get idleTimeout => Duration(seconds: _record.idleTimeoutSeconds);
+
+  double get fuzzyThreshold => _record.fuzzyThreshold;
+
+  /// Remaining back-off, or zero.
+  Duration get backoffRemaining {
+    final left = _record.backoffUntilMs - _clock().millisecondsSinceEpoch;
+    return left > 0 ? Duration(milliseconds: left) : Duration.zero;
+  }
+
+  Future<void> load() async {
+    _record = await store.read();
+    _loaded = true;
+    _setLocked(isEnabled);
+    notifyListeners();
+  }
+
+  void _setLocked(bool value) {
+    if (_locked == value) return;
+    _locked = value;
+    if (!value) _restartIdleTimer();
+    if (value) _idleTimer?.cancel();
+    _lockedChanges.add(value);
+    notifyListeners();
+  }
+
+  Future<void> _save(VoiceLockRecord next) async {
+    _record = next;
+    await store.write(next);
+  }
+
+  // ------------------------------------------------------------ matching
+
+  /// Checks [heard] against the stored record without needing the phrase.
+  ///
+  /// A hash cannot be compared fuzzily, so tolerance for small STT
+  /// differences is hash-based:
+  /// - exact hash of the normalised text;
+  /// - one inserted character: hash of the heard text with one character
+  ///   removed equals the stored hash;
+  /// - one dropped character: hash of the heard text equals one of the
+  ///   stored hashes of the phrase with one character removed.
+  /// One-character tolerance is only allowed when it still meets the
+  /// configured similarity threshold.
+  PhraseMatch matchHeard(String heard) {
+    final n = normalizePassphrase(heard).replaceAll(' ', '');
+    if (n.isEmpty || !_record.hasPassphrase) return const PhraseMatch(false);
+    final stored = PassphraseHash(
+      saltB64: _record.saltB64,
+      hashB64: _record.hashB64,
+      iterations: _record.iterations,
+    );
+    if (verifyPassphraseExact(n, stored)) {
+      return const PhraseMatch(true, exact: true, similarity: 1);
+    }
+    final threshold = _record.fuzzyThreshold;
+    if (threshold >= 1.0) return const PhraseMatch(false);
+    final chars = n.runes.toList();
+    final refLen = max(_record.phraseLength, 1);
+
+    // Heard text has one extra character.
+    final simInserted = 1 - 1 / max(chars.length, refLen);
+    if (chars.length >= 2 && simInserted >= threshold) {
+      for (var i = 0; i < chars.length; i++) {
+        final variant = String.fromCharCodes([
+          ...chars.sublist(0, i),
+          ...chars.sublist(i + 1),
+        ]);
+        if (verifyPassphraseExact(variant, stored)) {
+          return PhraseMatch(true, similarity: simInserted);
+        }
+      }
+    }
+
+    // Heard text dropped one character.
+    final simDropped = 1 - 1 / max(chars.length, refLen);
+    if (simDropped >= threshold) {
+      final salt = base64Decode(_record.saltB64);
+      final key = pbkdf2HmacSha256(
+        utf8.encode(n),
+        salt,
+        _record.iterations,
+        PassphraseHash.keyLength,
+      );
+      for (final h in _record.deletionHashesB64) {
+        if (constantTimeEquals(key, base64Decode(h))) {
+          return PhraseMatch(true, similarity: simDropped);
+        }
+      }
+    }
+    return const PhraseMatch(false);
+  }
+
+  // ------------------------------------------------------------ settings
+
+  /// Sets or changes the spoken passphrase. When a passphrase already
+  /// exists, [currentPhrase] must match it.
+  Future<String?> setPassphrase(
+    String newPhrase, {
+    String? currentPhrase,
+  }) async {
+    final problem = passphraseProblem(newPhrase);
+    if (problem != null) return problem;
+    if (_record.hasPassphrase) {
+      if (currentPhrase == null || !matchHeard(currentPhrase).matched) {
+        return '当前口令不正确';
+      }
+    }
+    final normalized = normalizePassphrase(newPhrase).replaceAll(' ', '');
+    final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
+    final main = hashPassphrase(normalized, salt: salt);
+    final chars = normalized.runes.toList();
+    final deletions = <String>[];
+    // Only keep deletion hashes when dropping one character still satisfies
+    // the threshold at unlock time; storing them is harmless otherwise.
+    if (chars.length >= minPassphraseLength + 1) {
+      for (var i = 0; i < chars.length; i++) {
+        final variant = String.fromCharCodes([
+          ...chars.sublist(0, i),
+          ...chars.sublist(i + 1),
+        ]);
+        deletions.add(hashPassphrase(variant, salt: salt).hashB64);
+      }
+    }
+    await _save(
+      _record.copyWith(
+        enabled: true,
+        saltB64: main.saltB64,
+        hashB64: main.hashB64,
+        iterations: main.iterations,
+        deletionHashesB64: deletions,
+        phraseLength: chars.length,
+        failedAttempts: 0,
+        backoffUntilMs: 0,
+      ),
+    );
+    _setLocked(true);
+    notifyListeners();
+    return null;
+  }
+
+  /// Turns the lock off. Requires the current phrase to have been read.
+  Future<String?> disable(String currentPhrase) async {
+    if (!_record.hasPassphrase) return '尚未设置口令';
+    if (!matchHeard(currentPhrase).matched) return '当前口令不正确';
+    await _save(
+      const VoiceLockRecord(enabled: false).copyWith(
+        fuzzyThreshold: _record.fuzzyThreshold,
+        idleTimeoutSeconds: _record.idleTimeoutSeconds,
+        requireVoiceprint: _record.requireVoiceprint,
+      ),
+    );
+    _setLocked(false);
+    notifyListeners();
+    return null;
+  }
+
+  Future<void> updateOptions({
+    double? fuzzyThreshold,
+    int? idleTimeoutSeconds,
+    bool? requireVoiceprint,
+  }) async {
+    await _save(
+      _record.copyWith(
+        fuzzyThreshold: fuzzyThreshold?.clamp(0.6, 1.0),
+        idleTimeoutSeconds: idleTimeoutSeconds,
+        requireVoiceprint: requireVoiceprint,
+      ),
+    );
+    if (!_locked) _restartIdleTimer();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ locking
+
+  /// Locks gate if the lock is enabled.
+  void lock() {
+    if (isEnabled) _setLocked(true);
+  }
+
+  /// Called on app pause / resume.
+  void onAppBackgrounded() => lock();
+  void onAppResumed() => lock();
+
+  /// Records user activity while unlocked, restarting the idle timer.
+  void noteActivity() {
+    if (!_locked) _restartIdleTimer();
+  }
+
+  void _restartIdleTimer() {
+    _idleTimer?.cancel();
+    if (!isEnabled || _record.idleTimeoutSeconds <= 0) return;
+    _idleTimer = Timer(idleTimeout, lock);
+  }
+
+  /// Listens once and tries to unlock with what was heard.
+  Future<UnlockResult> listenAndUnlock() async {
+    if (!isEnabled) {
+      return const UnlockResult(UnlockStatus.notEnabled, '未开启声音锁');
+    }
+    if (_busy) return const UnlockResult(UnlockStatus.busy, '正在处理');
+    final wait = backoffRemaining;
+    if (wait > Duration.zero) {
+      return UnlockResult(
+        UnlockStatus.backedOff,
+        '尝试次数过多，请 ${wait.inSeconds + 1} 秒后再试',
+        retryAfter: wait,
+      );
+    }
+    _busy = true;
+    notifyListeners();
+    try {
+      final attempt = await speech.capture();
+      if (!attempt.sttAvailable) {
+        return UnlockResult(
+          UnlockStatus.speechUnavailable,
+          attempt.message.isEmpty ? '此平台无法识别语音，保持锁定' : attempt.message,
+        );
+      }
+      final heard = attempt.transcript?.trim() ?? '';
+      if (heard.isEmpty) {
+        return UnlockResult(
+          UnlockStatus.nothingHeard,
+          attempt.message.isEmpty ? '没有听清，请再读一次口令' : attempt.message,
+        );
+      }
+      return await _evaluate(heard, attempt);
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Evaluates an already transcribed phrase (used by [listenAndUnlock]).
+  Future<UnlockResult> unlockWithTranscript(
+    String heard, {
+    SpokenAttempt? attempt,
+  }) => _evaluate(heard, attempt ?? SpokenAttempt(transcript: heard));
+
+  Future<UnlockResult> _evaluate(String heard, SpokenAttempt attempt) async {
+    final match = matchHeard(heard);
+    if (!match.matched) {
+      return _registerFailure('口令不对，请再试一次');
+    }
+
+    VoiceprintCheck? vp;
+    if (_record.requireVoiceprint) {
+      vp = await voiceprint.check(attempt.wavBytes, transcript: heard);
+      if (vp.outcome == VoiceprintOutcome.mismatched) {
+        final failure = await _registerFailure(
+          '声纹不匹配，未开锁${vp.reason.isEmpty ? '' : '：${vp.reason}'}',
+        );
+        return UnlockResult(
+          UnlockStatus.voiceprintMismatch,
+          failure.message,
+          voiceprint: vp,
+          retryAfter: failure.retryAfter,
+        );
+      }
+    }
+
+    await _save(_record.copyWith(failedAttempts: 0, backoffUntilMs: 0));
+    _setLocked(false);
+    final degraded = vp != null && vp.outcome == VoiceprintOutcome.unavailable;
+    return UnlockResult(
+      UnlockStatus.unlocked,
+      degraded
+          ? '已开锁（仅核对了口令文字；声纹未核对：${vp.reason}）'
+          : (vp != null ? '已开锁（口令与声纹均通过）' : '已开锁'),
+      voiceprint: vp,
+    );
+  }
+
+  Future<UnlockResult> _registerFailure(String message) async {
+    final failures = _record.failedAttempts + 1;
+    final delay = backoff.delayAfter(failures);
+    await _save(
+      _record.copyWith(
+        failedAttempts: failures,
+        backoffUntilMs: delay > Duration.zero
+            ? _clock().add(delay).millisecondsSinceEpoch
+            : 0,
+      ),
+    );
+    notifyListeners();
+    return UnlockResult(
+      UnlockStatus.wrongPhrase,
+      delay > Duration.zero
+          ? '$message。已连续失败 $failures 次，请 ${delay.inSeconds} 秒后再试'
+          : message,
+      retryAfter: delay,
+    );
+  }
+
+  @override
+  void dispose() {
+    _idleTimer?.cancel();
+    _lockedChanges.close();
+    super.dispose();
+  }
+}
