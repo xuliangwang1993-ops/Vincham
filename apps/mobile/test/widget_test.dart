@@ -157,7 +157,7 @@ void main() {
 
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
-    expect(find.text('MCP 桥接 Agent'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gate-voice-lock-settings')), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       1,
@@ -231,7 +231,7 @@ void main() {
     expect(find.text('审计链校验未通过：授权保持关闭。'), findsOneWidget);
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
-    expect(find.text('MCP 桥接 Agent'), findsOneWidget);
+    expect(find.byKey(const ValueKey('gate-voice-lock-settings')), findsOneWidget);
   });
 
   testWidgets(
