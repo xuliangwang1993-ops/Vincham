@@ -60,6 +60,12 @@ class _OverlayPanelState extends State<OverlayPanel> {
   /// From `provision`: true only when native reports a valid stored profile.
   bool? _configured;
   List<OverlayDeviceSummary>? _devices;
+
+  /// True when the visible device list comes from an earlier successful
+  /// `overlayProfiles` response because a later refresh failed (kept for
+  /// honesty instead of wiping a known real list with a failure `devices: []`).
+  bool _devicesStale = false;
+  String? _devicesStaleReason;
   bool _busy = false;
   bool _listening = false;
   String? _notice;
@@ -108,21 +114,36 @@ class _OverlayPanelState extends State<OverlayPanel> {
       return;
     }
     setState(() {
-      // Only replace the visible device list when the channel actually
-      // reported `devices`; on a failure that omits it, keep what is real.
-      if (result.devices != null) {
+      final failed =
+          result.ok == false || result.state == OverlayConnectionState.error;
+      if (!failed && result.devices != null) {
+        // A successful call explicitly returned the authoritative device list
+        // (including an empty list). Adopt it and clear staleness.
         _devices = result.devices;
+        _devicesStale = false;
+        _devicesStaleReason = null;
       } else {
+        // Failure path (e.g. native returns `devices: []` on error): never wipe
+        // a previously known list for this profile. Keep prior data and mark it
+        // stale / unupdated, or leave null and report that nothing updated.
+        final hasPrior = _devices != null && _devices!.isNotEmpty;
         _devices ??= const [];
+        if (hasPrior) {
+          _devicesStale = true;
+          _devicesStaleReason = result.message.isNotEmpty
+              ? result.message
+              : (result.code.isNotEmpty ? result.code : '原生读取失败');
+        } else {
+          _devices = result.devices ?? _devices;
+          _devicesStaleReason = result.message.isNotEmpty
+              ? result.message
+              : (result.code.isNotEmpty ? result.code : null);
+        }
       }
       if (result.configured != null) _configured = result.configured;
-      if (result.code.isNotEmpty &&
-          result.state == OverlayConnectionState.error) {
-        // OverlayProfiles failure (e.g. no session yet): surface its real state
-        // without claiming connected.
-        if (result.state != OverlayConnectionState.connected) {
-          _conn = result;
-        }
+      if (result.state == OverlayConnectionState.error &&
+          result.code.isNotEmpty) {
+        _conn = result;
       }
     });
   }
@@ -637,6 +658,23 @@ class _OverlayPanelState extends State<OverlayPanel> {
         key: const ValueKey('overlay-devices-title'),
         style: StType.label,
       ),
+      if (_devicesStale) ...[
+        const SizedBox(height: StSpace.xs),
+        Text(
+          '上次刷新失败，以下为上次的真实设备列表（已过期、未更新）'
+          '${_devicesStaleReason != null ? '：$_devicesStaleReason' : ''}',
+          key: const ValueKey('overlay-devices-stale'),
+          style: StType.caption.copyWith(color: StColors.warning),
+        ),
+      ] else if (_devicesStaleReason != null &&
+          (devices == null || devices.isEmpty)) ...[
+        const SizedBox(height: StSpace.xs),
+        Text(
+          '设备列表刷新失败，暂无更新后的数据：$_devicesStaleReason',
+          key: const ValueKey('overlay-devices-refresh-failed'),
+          style: StType.caption.copyWith(color: StColors.warning),
+        ),
+      ],
       const SizedBox(height: StSpace.xs),
       if (devices == null)
         Text('设备列表加载中…', style: StType.caption)
@@ -655,7 +693,8 @@ class _OverlayPanelState extends State<OverlayPanel> {
     final online = d.revoked
         ? '已撤销'
         : (d.online == null ? '' : (d.online! ? ' · 在线' : ' · 离线'));
-    final canRevokeSelf = d.isCurrentDevice && !d.revoked;
+    // Never offer revoke off a stale list snapshot.
+    final canRevokeSelf = d.isCurrentDevice && !d.revoked && !_devicesStale;
     return ListTile(
       key: ValueKey('overlay-device-${d.deviceId}'),
       contentPadding: EdgeInsets.zero,
@@ -680,7 +719,6 @@ class _OverlayPanelState extends State<OverlayPanel> {
   }
 }
 
-/// Text fallback used when speech recognition is unavailable or silent.
 /// Text fallback used when speech recognition is unavailable or silent.
 /// Owns its controller so it is disposed with the dialog's own state.
 class _OverlayCommandDialog extends StatefulWidget {

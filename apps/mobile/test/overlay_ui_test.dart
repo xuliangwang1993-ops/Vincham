@@ -414,24 +414,6 @@ void main() {
         'gate-1',
       );
     });
-
-    testWidgets('profile store group placeholder has no secret UI fields', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(480, 2400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      return tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: OverlayPanel(
-              channel: FakeOverlayChannel(),
-              profileStore: MemoryOverlayProfileStore(_profile()),
-            ),
-          ),
-        ),
-      );
-    });
   });
 
   group('Overlay voice intents parser', () {
@@ -1044,5 +1026,394 @@ void main() {
       expect(find.textContaining('IP / 端口未上报'), findsOneWidget);
       expect(opened, isEmpty);
     });
+  });
+
+  group('C regression: necessary user-visible paths', () {
+    Future<void> pumpPanel(
+      WidgetTester tester, {
+      required OverlayChannel channel,
+      required OverlayProfileStore store,
+      VoiceLockSpeech? speech,
+    }) async {
+      tester.view.physicalSize = const Size(520, 2800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OverlayPanel(
+                channel: channel,
+                profileStore: store,
+                speech: speech,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('provision response without configured is shown as 未配置', (
+      tester,
+    ) async {
+      final channel =
+          FakeOverlayChannel(
+              onProvision: const OverlayChannelResult(
+                state: OverlayConnectionState.disconnected,
+                ok: true,
+              ),
+            )
+            ..onOverlayProfilesCall = (_) => const OverlayChannelResult(
+              state: OverlayConnectionState.disconnected,
+              ok: true,
+              configured: false,
+              devices: [],
+            );
+      await pumpPanel(
+        tester,
+        channel: channel,
+        store: MemoryOverlayProfileStore(_profile()),
+      );
+      await tester.tap(find.byKey(const ValueKey('overlay-provision')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('未配置'), findsWidgets);
+      expect(find.text('配置状态：未配置'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('overlay-connect')))
+            .onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets('connect failure marks profile as 未配置 and disables connect', (
+      tester,
+    ) async {
+      var connectFailed = false;
+      final channel =
+          FakeOverlayChannel(
+              onProvision: const OverlayChannelResult(
+                state: OverlayConnectionState.disconnected,
+                ok: true,
+                configured: true,
+              ),
+              onConnect: const OverlayChannelResult(
+                state: OverlayConnectionState.error,
+                ok: false,
+                code: 'profile_not_found',
+                message: 'no protected overlay profile for this profileId',
+              ),
+            )
+            ..onOverlayProfilesCall = (_) => OverlayChannelResult(
+              state: OverlayConnectionState.disconnected,
+              ok: true,
+              configured: !connectFailed,
+              devices: const [],
+            );
+      await pumpPanel(
+        tester,
+        channel: channel,
+        store: MemoryOverlayProfileStore(_profile()),
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('overlay-connect')))
+            .onPressed,
+        isNotNull,
+      );
+      connectFailed = true;
+      await tester.tap(find.byKey(const ValueKey('overlay-connect')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('no protected overlay profile'), findsWidgets);
+      expect(find.text('配置状态：未配置'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('overlay-connect')))
+            .onPressed,
+        isNull,
+      );
+    });
+
+    testWidgets(
+      'voice connect is refused before confirmation when unconfigured',
+      (tester) async {
+        final channel =
+            FakeOverlayChannel(
+                onProvision: const OverlayChannelResult(
+                  state: OverlayConnectionState.error,
+                  ok: false,
+                  code: 'bootstrap_missing',
+                  message: 'missing bootstrap',
+                  configured: false,
+                ),
+              )
+              ..onOverlayProfilesCall = (_) => const OverlayChannelResult(
+                state: OverlayConnectionState.disconnected,
+                ok: true,
+                configured: false,
+                devices: [],
+              );
+        await pumpPanel(
+          tester,
+          channel: channel,
+          store: MemoryOverlayProfileStore(_profile()),
+          speech: ScriptedSpeech(transcript: '连接设备网络'),
+        );
+        await tester.tap(find.byKey(const ValueKey('overlay-provision')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('overlay-voice')));
+        await tester.pumpAndSettle();
+        expect(find.text('设备网络未配置，请先点「配置 Gate」'), findsOneWidget);
+        expect(find.byKey(const ValueKey('overlay-confirm-yes')), findsNothing);
+        expect(channel.calls.where((c) => c.startsWith('connect')), isEmpty);
+      },
+    );
+
+    testWidgets('voice connect cancelled does not call connect', (
+      tester,
+    ) async {
+      final channel =
+          FakeOverlayChannel(
+              onProvision: const OverlayChannelResult(
+                state: OverlayConnectionState.disconnected,
+                ok: true,
+                configured: true,
+              ),
+            )
+            ..onOverlayProfilesCall = (_) => const OverlayChannelResult(
+              state: OverlayConnectionState.disconnected,
+              ok: true,
+              configured: true,
+              devices: [],
+            );
+      await pumpPanel(
+        tester,
+        channel: channel,
+        store: MemoryOverlayProfileStore(_profile()),
+        speech: ScriptedSpeech(transcript: '连接设备网络'),
+      );
+      await tester.tap(find.byKey(const ValueKey('overlay-provision')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('overlay-voice')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(channel.calls.where((c) => c.startsWith('connect')), isEmpty);
+    });
+
+    testWidgets('allowsSsh false renders 未授权 and unknown renders 未上报 in list', (
+      tester,
+    ) async {
+      final channel = FakeOverlayChannel()
+        ..onOverlayProfilesCall = (_) => const OverlayChannelResult(
+          state: OverlayConnectionState.disconnected,
+          ok: true,
+          configured: true,
+          devices: [
+            OverlayDeviceSummary(
+              deviceId: 'no-ssh',
+              virtualIp: '10.88.0.3',
+              allowsSsh: false,
+              isCurrentDevice: false,
+            ),
+            OverlayDeviceSummary(
+              deviceId: 'unknown-ssh',
+              virtualIp: '10.88.0.4',
+              allowsSsh: null,
+              isCurrentDevice: false,
+            ),
+          ],
+        );
+      await pumpPanel(
+        tester,
+        channel: channel,
+        store: MemoryOverlayProfileStore(_profile()),
+      );
+      expect(find.textContaining('IP 10.88.0.3 · SSH 未授权'), findsOneWidget);
+      expect(find.textContaining('IP 10.88.0.4 · SSH 未上报'), findsOneWidget);
+    });
+
+    testWidgets('voice SSH for allowsSsh false shows 未获得 SSH 授权', (
+      tester,
+    ) async {
+      final channel = FakeOverlayChannel()
+        ..onOverlayProfilesCall = (_) => const OverlayChannelResult(
+          state: OverlayConnectionState.disconnected,
+          ok: true,
+          configured: true,
+          devices: [
+            OverlayDeviceSummary(
+              deviceId: 'no-ssh',
+              virtualIp: '10.88.0.3',
+              allowsSsh: false,
+            ),
+          ],
+        );
+      await pumpPanel(
+        tester,
+        channel: channel,
+        store: MemoryOverlayProfileStore(_profile()),
+        speech: ScriptedSpeech(transcript: 'SSH 到 no-ssh'),
+      );
+      await tester.tap(find.byKey(const ValueKey('overlay-voice')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('未获得 SSH 授权'), findsOneWidget);
+    });
+
+    testWidgets('voice SSH for unknown allowsSsh shows 未上报', (tester) async {
+      final channel = FakeOverlayChannel()
+        ..onOverlayProfilesCall = (_) => const OverlayChannelResult(
+          state: OverlayConnectionState.disconnected,
+          ok: true,
+          configured: true,
+          devices: [
+            OverlayDeviceSummary(
+              deviceId: 'unknown-ssh',
+              virtualIp: '10.88.0.4',
+              allowsSsh: null,
+            ),
+          ],
+        );
+      await pumpPanel(
+        tester,
+        channel: channel,
+        store: MemoryOverlayProfileStore(_profile()),
+        speech: ScriptedSpeech(transcript: 'SSH 到 unknown-ssh'),
+      );
+      await tester.tap(find.byKey(const ValueKey('overlay-voice')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SSH 授权状态未上报'), findsOneWidget);
+    });
+
+    testWidgets(
+      'native failure returning devices: [] keeps prior real list and marks stale',
+      (tester) async {
+        var failNext = false;
+        final channel = FakeOverlayChannel();
+        channel.onOverlayProfilesCall = (_) {
+          if (failNext) {
+            // B's failure path returns configured/state with devices: [].
+            return const OverlayChannelResult(
+              state: OverlayConnectionState.error,
+              ok: false,
+              code: 'session_expired',
+              message: 'session expired',
+              configured: true,
+              devices: [],
+            );
+          }
+          return OverlayChannelResult(
+            state: OverlayConnectionState.connected,
+            ok: true,
+            configured: true,
+            devices: [
+              const OverlayDeviceSummary(
+                deviceId: 'srv-1',
+                virtualIp: '10.88.0.3',
+                allowsSsh: true,
+                sshPort: 22,
+              ),
+            ],
+          );
+        };
+        await pumpPanel(
+          tester,
+          channel: channel,
+          store: MemoryOverlayProfileStore(_profile()),
+        );
+        expect(
+          find.byKey(const ValueKey('overlay-device-srv-1')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('overlay-devices-stale')),
+          findsNothing,
+        );
+
+        failNext = true;
+        await tester.tap(find.byKey(const ValueKey('overlay-refresh')));
+        await tester.pumpAndSettle();
+
+        // Known list is preserved and explicitly labelled stale.
+        expect(
+          find.byKey(const ValueKey('overlay-device-srv-1')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('IP 10.88.0.3'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('overlay-devices-stale')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('已过期、未更新'), findsOneWidget);
+        expect(find.text('暂无可显示的设备'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'native success with devices: [] replaces prior list as authoritative empty',
+      (tester) async {
+        var nowEmpty = false;
+        final channel = FakeOverlayChannel();
+        channel.onOverlayProfilesCall = (_) => OverlayChannelResult(
+          state: OverlayConnectionState.disconnected,
+          ok: true,
+          configured: true,
+          devices: nowEmpty
+              ? const []
+              : const [
+                  OverlayDeviceSummary(
+                    deviceId: 'srv-1',
+                    virtualIp: '10.88.0.3',
+                  ),
+                ],
+        );
+        await pumpPanel(
+          tester,
+          channel: channel,
+          store: MemoryOverlayProfileStore(_profile()),
+        );
+        expect(
+          find.byKey(const ValueKey('overlay-device-srv-1')),
+          findsOneWidget,
+        );
+
+        nowEmpty = true;
+        await tester.tap(find.byKey(const ValueKey('overlay-refresh')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('暂无可显示的设备'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('overlay-devices-stale')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'first-load failure does not fake devices and reports no update',
+      (tester) async {
+        final channel = FakeOverlayChannel()
+          ..onOverlayProfilesCall = (_) => const OverlayChannelResult(
+            state: OverlayConnectionState.error,
+            ok: false,
+            code: 'bootstrap_missing',
+            message: 'bootstrap missing',
+            configured: false,
+            devices: [],
+          );
+        await pumpPanel(
+          tester,
+          channel: channel,
+          store: MemoryOverlayProfileStore(_profile()),
+        );
+        expect(find.text('暂无可显示的设备'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('overlay-devices-stale')),
+          findsNothing,
+        );
+        expect(find.textContaining('设备列表刷新失败，暂无更新后的数据'), findsOneWidget);
+      },
+    );
   });
 }

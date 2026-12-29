@@ -54,7 +54,12 @@ Dart 从不接收、保存或传递 enrollment token、device 私钥、WireGuard
     `configured` 变 false）；
   - **失败**：提示 `撤销失败：<原生 message/code>`，**不覆盖原有真实设备列表
     和连接状态**，随后重新从 `status` + `overlayProfiles` 拉取真实状态；
-    如果 `overlayProfiles` 失败返回里没有 `devices`（`null`），保留原设备列表。
+    原生失败（`ok == false` 或 `state == error`）即使返回 `devices: []` 也不覆盖
+    同一 profile 已知的真实列表：保留上次成功列表并显示「上次刷新失败，以下为上次的
+    真实设备列表（已过期、未更新）」（`overlay-devices-stale`），且过期期间隐藏撤销按钮；
+    仅当 `ok == true` 且 `state != error` 且 `devices` 非 null 时才把它当作权威列表替换
+    （包括真正为空时显示「暂无可显示的设备」）。首次加载就失败且没有旧列表时，显示空态并
+    提示「设备列表刷新失败，暂无更新后的数据」。
 - 语音「撤销对 <当前设备|本机|deviceId> 的授权」同样只能匹配 `isCurrentDevice`
   的条目；匹配到其它设备明确提示「只能撤销该 profile 自身的设备」。
 
@@ -94,8 +99,13 @@ revokeCurrentProfile native operations`）：
 在 `apps/mobile` 下（使用 `/home/alma/.local/share/flutter-sdk-local`）：
 - `dart format --output=none --set-exit-if-changed lib/overlay lib/gate/gate_tab.dart test/overlay_ui_test.dart`：0 changed
 - `flutter analyze`：No issues found!
-- `flutter test test/overlay_ui_test.dart`：31 passed
-- `flutter test` 全量：186 passed
+- `flutter test test/overlay_ui_test.dart`：40 passed
+- `flutter test` 全量：195 passed
+
+本提交（在 `7fdb061` 基础上）补回用户可见必要回归测试（provision 缺 `configured`、
+`connect` 失败显示未配置、语音未配置拒绝、语音 connect 取消、`allowsSsh` false/未知的
+列表与语音提示）并合并重复的测试项；未补旧 HTTP `gate_network` 测试。同时实现原生失败
+`devices: []` 不覆盖已知列表并标注过期（见上）。
 
 **重要**：以上测试全部使用 Dart 层 MockChannel / FakeOverlayChannel，验证的是契约
 序列化、解析和界面行为，**不是**跨端联调成功。真机互操作仍需 macOS/Xcode、签名
