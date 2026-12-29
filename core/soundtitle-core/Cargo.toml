@@ -12,9 +12,14 @@ default = ["aec3"]
 aec3 = ["dep:webrtc-audio-processing"]
 trusted-capture-bridge = []
 
+[[bin]]
+name = "vincham-agent"
+path = "src/bin/vincham_agent.rs"
+
 [dependencies]
 aes-gcm = "=0.10.3"
 base64 = "=0.22.1"
+ed25519-dalek = { version = "=2.1.1", default-features = false, features = ["std", "zeroize", "rand_core", "fast"] }
 flutter_rust_bridge = "=2.11.1"
 hmac = "=0.12.1"
 rand = "=0.8.5"

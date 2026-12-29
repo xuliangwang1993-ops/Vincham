@@ -96,6 +96,35 @@ fn wrap<T: Serialize>(result: Result<T, SoundTitleError>) -> Value {
     }
 }
 
+fn with_network(
+    storage: &std::path::Path,
+    body: impl FnOnce(&mut soundtitle_core::gate_network::GateNetwork) -> Value,
+) -> Value {
+    use std::sync::Mutex;
+
+    use soundtitle_core::gate_network::GateNetwork;
+
+    static NETWORK: Mutex<Option<GateNetwork>> = Mutex::new(None);
+    let mut guard = NETWORK.lock().unwrap_or_else(|error| error.into_inner());
+    if guard.is_none() {
+        let mut network = GateNetwork::new();
+        if let Err(error) = network.open_store(storage) {
+            return json!({
+                "ok": false,
+                "protocol": soundtitle_core::gate_network::PROTOCOL,
+                "reason": error.reason,
+                "message": error.message
+            });
+        }
+        *guard = Some(network);
+    }
+    body(guard.as_mut().expect("gate network"))
+}
+
+fn gate_network_dispatch(storage: &std::path::Path, request: &Value) -> Value {
+    with_network(storage, |network| network.handle_json(request))
+}
+
 fn bad_args(message: String) -> Value {
     json!({ "ok": false, "error": { "code": "InvalidInput", "message": message, "retryable": false } })
 }
@@ -105,7 +134,7 @@ fn arg<T: serde::de::DeserializeOwned>(args: &Value, name: &str) -> Result<T, Va
         .map_err(|e| bad_args(format!("invalid argument {name}: {e}")))
 }
 
-fn dispatch(op: &str, args: &Value) -> Value {
+fn dispatch(op: &str, args: &Value, storage: &std::path::Path) -> Value {
     macro_rules! a {
         ($name:literal) => {
             match arg(args, $name) {
@@ -230,7 +259,17 @@ fn dispatch(op: &str, args: &Value) -> Value {
                 voice_pick,
             ))
         }
-        other => json!({ "ok": false, "error": { "code": "InvalidInput", "message": format!("unknown operation {other}"), "retryable": false } }),
+        "gate_network" => {
+            let request: Value = a!("request");
+            gate_network_dispatch(storage, &request)
+        }
+        "gate_network_status" => with_network(
+            storage,
+            |network| json!({ "ok": true, "protocol": soundtitle_core::gate_network::PROTOCOL, "result": network.network_status() }),
+        ),
+        other => {
+            json!({ "ok": false, "error": { "code": "InvalidInput", "message": format!("unknown operation {other}"), "retryable": false } })
+        }
     }
 }
 
@@ -321,7 +360,12 @@ fn handle(mut stream: TcpStream, config: &Config) {
         return;
     }
     match (request.method.as_str(), request.path.as_str()) {
-        ("OPTIONS", _) => respond(&mut stream, "204 No Content", &json!(null), allowed.as_deref()),
+        ("OPTIONS", _) => respond(
+            &mut stream,
+            "204 No Content",
+            &json!(null),
+            allowed.as_deref(),
+        ),
         ("GET", "/health") => {
             let status = ffi::get_key_status();
             respond(
@@ -335,10 +379,14 @@ fn handle(mut stream: TcpStream, config: &Config) {
             let parsed: Result<Value, _> = serde_json::from_slice(&request.body);
             let body = match parsed {
                 Ok(value) => {
-                    let op = value.get("op").and_then(Value::as_str).unwrap_or("").to_owned();
+                    let op = value
+                        .get("op")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
                     let args = value.get("args").cloned().unwrap_or(json!({}));
                     let started = std::time::Instant::now();
-                    let result = dispatch(&op, &args);
+                    let result = dispatch(&op, &args, &config.storage);
                     eprintln!(
                         "op={} ok={} {}ms",
                         op,
@@ -384,10 +432,9 @@ fn main() {
     fs::set_permissions(&config.storage, fs::Permissions::from_mode(0o700)).ok();
 
     let device_id = load_or_create_device_id(&config.storage).expect("device id");
-    if let Err(error) = ffi::core_initialize(
-        config.storage.to_string_lossy().into_owned(),
-        device_id,
-    ) {
+    if let Err(error) =
+        ffi::core_initialize(config.storage.to_string_lossy().into_owned(), device_id)
+    {
         eprintln!("core_initialize failed: {}", error.message);
         std::process::exit(1);
     }
