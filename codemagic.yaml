@@ -121,6 +121,10 @@ workflows:
       groups:
         - vincham-overlay-signing
     scripts:
+      - name: Clean SwiftPM package resolution cache
+        script: |
+          rm -rf "$HOME/Library/Caches/org.swift.swiftpm" "$HOME/.swiftpm"
+          mkdir -p "$CM_BUILD_DIR/ios-spm-cache"
       - name: Select Xcode 26.3
         script: |
           ls -d /Applications/Xcode* 2>/dev/null || true
