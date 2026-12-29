@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../design/soundtitle_tokens.dart';
 import '../port/incoming_verification.dart';
 import '../port/port_backend_client.dart';
 import '../port/port_native_channels.dart';
+import '../port/port_session_store.dart';
 
 /// Unified Vincham Port verify & fill-back screen.
 /// Every incoming 2FA source (SMS deep link, OCR, voice readout, email,
@@ -93,6 +96,11 @@ class _PortVerifyPageState extends State<PortVerifyPage> {
     });
     try {
       final res = await _client.login(pass);
+      if (res.ok && res.sessionToken.isNotEmpty) {
+        // Share the session with the gate voice lock (voiceprint check,
+        // Windows speech-to-text).
+        unawaited(PortSessionStore.instance.remember(res.sessionToken));
+      }
       if (!mounted) return;
       setState(() {
         _loggingIn = false;

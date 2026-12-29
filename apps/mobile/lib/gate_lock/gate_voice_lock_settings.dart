@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'passphrase_crypto.dart';
+import 'port_session_login_panel.dart';
 import 'voice_lock_controller.dart';
 
 /// Settings card for the gate spoken-passphrase lock.
@@ -234,6 +235,8 @@ class _GateVoiceLockSettingsCardState extends State<GateVoiceLockSettingsCard> {
               '存储：${_c.store.description}。只保存加盐哈希，不保存口令原文。',
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            const SizedBox(height: 8),
+            const PortSessionLoginPanel(),
             if (isIos)
               Text(
                 'iOS 不允许应用阻止切换到其他应用；如需锁定屏幕，请在系统设置中开启“引导式访问”。',

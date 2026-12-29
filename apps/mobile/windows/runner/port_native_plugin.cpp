@@ -1,6 +1,7 @@
 #include "port_native_plugin.h"
 
 #include <shellapi.h>
+#include <wincrypt.h>
 
 #include <algorithm>
 #include <cctype>
@@ -297,6 +298,50 @@ bool PortNativePlugin::SetKioskLocked(bool locked) {
   return true;
 }
 
+
+namespace {
+
+constexpr char kB64[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+std::string Base64Encode(const BYTE* data, size_t len) {
+  std::string out;
+  out.reserve(((len + 2) / 3) * 4);
+  for (size_t i = 0; i < len; i += 3) {
+    uint32_t n = static_cast<uint32_t>(data[i]) << 16;
+    if (i + 1 < len) n |= static_cast<uint32_t>(data[i + 1]) << 8;
+    if (i + 2 < len) n |= static_cast<uint32_t>(data[i + 2]);
+    out.push_back(kB64[(n >> 18) & 63]);
+    out.push_back(kB64[(n >> 12) & 63]);
+    out.push_back(i + 1 < len ? kB64[(n >> 6) & 63] : '=');
+    out.push_back(i + 2 < len ? kB64[n & 63] : '=');
+  }
+  return out;
+}
+
+bool Base64Decode(const std::string& in, std::vector<uint8_t>* out) {
+  out->clear();
+  int val = 0;
+  int bits = -8;
+  for (unsigned char c : in) {
+    if (c == '=') break;
+    const char* p = strchr(kB64, c);
+    if (!p || c == 0) return false;
+    val = (val << 6) + static_cast<int>(p - kB64);
+    bits += 6;
+    if (bits >= 0) {
+      out->push_back(static_cast<uint8_t>((val >> bits) & 0xFF));
+      bits -= 8;
+    }
+  }
+  return true;
+}
+
+// Extra entropy binds DPAPI blobs to this app's session storage.
+const BYTE kSessionEntropy[] = "vincham.port.session.v1";
+
+}  // namespace
+
 void PortNativePlugin::HandleWindowMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
@@ -313,6 +358,54 @@ void PortNativePlugin::HandleWindowMethodCall(
     }
     bool ok = SetKioskLocked(locked);
     result->Success(flutter::EncodableValue(ok));
+    return;
+  }
+  if (call.method_name() == "dpapiProtect" ||
+      call.method_name() == "dpapiUnprotect") {
+    std::string value;
+    if (const auto* args =
+            std::get_if<flutter::EncodableMap>(call.arguments())) {
+      auto it = args->find(flutter::EncodableValue("value"));
+      if (it != args->end()) {
+        if (const auto* v = std::get_if<std::string>(&it->second)) {
+          value = *v;
+        }
+      }
+    }
+    DATA_BLOB entropy;
+    entropy.pbData = const_cast<BYTE*>(kSessionEntropy);
+    entropy.cbData = static_cast<DWORD>(sizeof(kSessionEntropy) - 1);
+    DATA_BLOB in;
+    DATA_BLOB out;
+    out.pbData = nullptr;
+    out.cbData = 0;
+    std::vector<uint8_t> decoded;
+    BOOL ok = FALSE;
+    if (call.method_name() == "dpapiProtect") {
+      in.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(value.data()));
+      in.cbData = static_cast<DWORD>(value.size());
+      ok = ::CryptProtectData(&in, L"Vincham Port session", &entropy, nullptr,
+                              nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out);
+      if (ok) {
+        result->Success(
+            flutter::EncodableValue(Base64Encode(out.pbData, out.cbData)));
+      }
+    } else {
+      if (!Base64Decode(value, &decoded)) {
+        result->Success(flutter::EncodableValue());
+        return;
+      }
+      in.pbData = decoded.data();
+      in.cbData = static_cast<DWORD>(decoded.size());
+      ok = ::CryptUnprotectData(&in, nullptr, &entropy, nullptr, nullptr,
+                                CRYPTPROTECT_UI_FORBIDDEN, &out);
+      if (ok) {
+        result->Success(flutter::EncodableValue(
+            std::string(reinterpret_cast<char*>(out.pbData), out.cbData)));
+      }
+    }
+    if (out.pbData) ::LocalFree(out.pbData);
+    if (!ok) result->Success(flutter::EncodableValue());
     return;
   }
   result->NotImplemented();

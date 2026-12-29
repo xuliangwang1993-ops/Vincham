@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../platform/speech_listener.dart';
 import '../port/port_native_channels.dart';
+import 'port_lock_audio.dart';
 
 /// One captured spoken attempt.
 class SpokenAttempt {
@@ -43,7 +44,17 @@ abstract class VoiceLockSpeech {
 ///   on-device speech recognition (`SFSpeechRecognizer`) on that recording.
 /// - Other platforms: no STT; reports unavailable.
 class PlatformVoiceLockSpeech implements VoiceLockSpeech {
-  const PlatformVoiceLockSpeech();
+  const PlatformVoiceLockSpeech({
+    this.lockVerifier,
+    this.windowsRecordDuration = const Duration(seconds: 6),
+  });
+
+  /// Backend verifier used on Windows (defaults to the shared instance).
+  final PortLockAudioVerifier? lockVerifier;
+
+  /// How long Windows records after the user taps "read passphrase".
+  /// The voiceprint check needs at least 3 seconds of audio.
+  final Duration windowsRecordDuration;
 
   static const MethodChannel _platform = MethodChannel(
     'com.soundtitle.soundtitle/platform',
@@ -57,6 +68,8 @@ class PlatformVoiceLockSpeech implements VoiceLockSpeech {
         return '本机离线识别（Vosk 中文模型）';
       case TargetPlatform.iOS:
         return '本机录音 + Apple 语音识别';
+      case TargetPlatform.windows:
+        return '本机录音 + Port 后端语音识别（需登录 Port）';
       default:
         return '此平台暂无语音识别';
     }
@@ -79,6 +92,8 @@ class PlatformVoiceLockSpeech implements VoiceLockSpeech {
         return _captureAndroid(lang);
       case TargetPlatform.iOS:
         return _captureIos(lang);
+      case TargetPlatform.windows:
+        return _captureWindows(lang);
       default:
         return const SpokenAttempt(
           sttAvailable: false,
@@ -138,5 +153,54 @@ class PlatformVoiceLockSpeech implements VoiceLockSpeech {
     } on PlatformException catch (e) {
       return SpokenAttempt(wavBytes: rec.bytes, message: e.message ?? '语音识别失败');
     }
+  }
+
+  /// Windows: record 16 kHz mono PCM16 WAV with the native recorder, then ask
+  /// the Port backend (/api/lock/verify) for the transcript. The passphrase
+  /// comparison itself happens locally against the stored salted hashes.
+  Future<SpokenAttempt> _captureWindows(String lang) async {
+    final started = await PortNativeChannels.startWavRecording();
+    if (!started.ok) {
+      return SpokenAttempt(message: started.message);
+    }
+    await Future<void>.delayed(windowsRecordDuration);
+    final rec = await PortNativeChannels.stopWavRecording();
+    if (!rec.ok || rec.bytes.isEmpty) {
+      return SpokenAttempt(
+        message: rec.message.isEmpty ? '没有录到声音，请检查麦克风权限' : rec.message,
+      );
+    }
+    final verifier = lockVerifier ?? PortLockAudioVerifier.instance;
+    if (!await verifier.hasSession()) {
+      return SpokenAttempt(
+        wavBytes: rec.bytes,
+        sttAvailable: false,
+        message: 'Windows 需要登录 Port 才能识别口令，请在下方登录 Port',
+      );
+    }
+    final r = await verifier.verify(rec.bytes);
+    if (r == null) {
+      return SpokenAttempt(
+        wavBytes: rec.bytes,
+        sttAvailable: false,
+        message: 'Windows 需要登录 Port 才能识别口令，请在下方登录 Port',
+      );
+    }
+    if (r.httpStatus != 200) {
+      return SpokenAttempt(
+        wavBytes: rec.bytes,
+        sttAvailable: !r.unauthorized,
+        message: r.unauthorized
+            ? 'Port 登录已过期，请在下方重新登录 Port'
+            : (r.message.isEmpty ? 'Port 后端识别失败' : r.message),
+      );
+    }
+    if (!r.sttOk) {
+      return SpokenAttempt(
+        wavBytes: rec.bytes,
+        message: r.sttError.isEmpty ? '语音识别服务暂时不可用' : r.sttError,
+      );
+    }
+    return SpokenAttempt(transcript: r.transcript, wavBytes: rec.bytes);
   }
 }

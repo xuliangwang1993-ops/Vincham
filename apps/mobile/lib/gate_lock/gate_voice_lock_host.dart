@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../port/port_native_channels.dart';
+import '../port/port_session_store.dart';
+import 'port_session_login_panel.dart';
 import 'voice_lock_controller.dart';
 import 'voice_lock_platform.dart';
 
@@ -32,8 +36,29 @@ class _GateVoiceLockHostState extends State<GateVoiceLockHost>
     _c.addListener(_onLockChanged);
     if (!_c.isLoaded) {
       _c.load();
+    } else {
+      _syncPlatformLock();
+    }
+    unawaited(PortSessionStore.instance.load());
+  }
+
+  /// Windows: locked means the kiosk window (fullscreen, always on top,
+  /// cannot be minimised or closed) is on; unlocked means it is off.
+  void _syncPlatformLock() {
+    final locked = _c.isLocked;
+    if (locked && !_pinned) {
+      _pinned = true;
+      unawaited(VoiceLockPlatform.startPinning());
+      if (_isWindows) unawaited(PortNativeChannels.setKioskLock(locked: true));
+    } else if (!locked && _pinned) {
+      _pinned = false;
+      unawaited(VoiceLockPlatform.stopPinning());
+      if (_isWindows) unawaited(PortNativeChannels.setKioskLock(locked: false));
     }
   }
+
+  static bool get _isWindows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   @override
   void dispose() {
@@ -45,14 +70,7 @@ class _GateVoiceLockHostState extends State<GateVoiceLockHost>
   void _onLockChanged() {
     if (!mounted) return;
     setState(() {});
-    final locked = _c.isLocked;
-    if (locked && !_pinned) {
-      _pinned = true;
-      unawaited(VoiceLockPlatform.startPinning());
-    } else if (!locked && _pinned) {
-      _pinned = false;
-      unawaited(VoiceLockPlatform.stopPinning());
-    }
+    _syncPlatformLock();
   }
 
   @override
@@ -199,6 +217,17 @@ class _GateVoiceLockViewState extends State<GateVoiceLockView> {
                         _listening ? Icons.graphic_eq : Icons.mic_none_rounded,
                       ),
                       label: Text(_listening ? '正在听…' : '读口令开锁'),
+                    ),
+                    const SizedBox(height: 16),
+                    ListenableBuilder(
+                      listenable: PortSessionStore.instance,
+                      builder: (context, _) =>
+                          PortSessionStore.instance.isSignedIn
+                          ? const SizedBox.shrink()
+                          : const PortSessionLoginPanel(
+                              dark: true,
+                              compact: true,
+                            ),
                     ),
                     const SizedBox(height: 16),
                     Text(
