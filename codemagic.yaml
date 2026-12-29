@@ -115,12 +115,17 @@ workflows:
     max_build_duration: 45
     environment:
       flutter: stable
-      xcode: latest
+      xcode: 26.3
       vars:
         OVERLAY_SIGNING: development
       groups:
         - vincham-overlay-signing
     scripts:
+      - name: Select Xcode 26.3
+        script: |
+          ls -d /Applications/Xcode* 2>/dev/null || true
+          sudo xcode-select -s /Applications/Xcode-26.3.app/Contents/Developer
+          xcodebuild -version
       - name: Restore development signing materials
         script: |
           set -euo pipefail
