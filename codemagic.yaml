@@ -144,6 +144,7 @@ workflows:
           p.write_text(s.replace(old, "// swift-tools-version:5.9", 1))
           PYMANIFEST
           # Clone-for-build only: does not modify the GitHub package.
+          python3 tools/patch_wireguard_local.py
       - name: Restore development signing materials
         script: |
           set -euo pipefail
