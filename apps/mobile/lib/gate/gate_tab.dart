@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design/soundtitle_tokens.dart';
 import '../gate_lock/gate_voice_lock_settings.dart';
+import '../overlay/overlay_panel.dart';
+import '../port/port_native_channels.dart';
 import '../port/mic_occupancy.dart';
 import '../services/gate_hub_client.dart';
 import 'gate_hub_panel.dart';
@@ -23,6 +25,7 @@ class GateTab extends StatelessWidget {
     this.pollInterval = const Duration(seconds: 4),
     this.openUrl,
     this.listen,
+    this.overlayPanel,
   });
 
   /// Key on the 声音锁 section so Setting can scroll to it.
@@ -36,6 +39,10 @@ class GateTab extends StatelessWidget {
   final Duration pollInterval;
   final bool Function(String url)? openUrl;
   final Future<String?> Function()? listen;
+
+  /// Overlay network card shown in the Gate bridge area (tests inject a
+  /// configured fake; production builds the default panel).
+  final Widget? overlayPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +68,13 @@ class GateTab extends StatelessWidget {
             ),
           ],
           trailing: [
+            const SizedBox(height: StSpace.lg),
+            overlayPanel ??
+                OverlayPanel(
+                  // On iOS ssh:// links open via the existing deep-link
+                  // channel; elsewhere it falls back to openExternalUrl.
+                  onOpenUrl: PortNativeChannels.openReturnUrl,
+                ),
             const SizedBox(height: StSpace.lg),
             Card(
               key: const ValueKey('gate-authorization'),
