@@ -667,3 +667,40 @@ fn ip_addr_output_parser_reads_interfaces() {
         u32::from(std::net::Ipv4Addr::new(100, 122, 11, 13))
     );
 }
+
+#[test]
+fn conflicting_configure_disables_network_until_resolved() {
+    let mut network = GateNetwork::at(T0);
+    let conflict = rpc(
+        &mut network,
+        "configure_cidr",
+        json!({
+            "cidr": "100.64.0.0/10",
+            "local_addresses": [["tailscale0", "100.122.11.13"]]
+        }),
+    );
+    assert_eq!(reason(&conflict), Some("cidr_conflict"));
+    let status = network.network_status();
+    assert_eq!(status["virtual_cidr"], "100.64.0.0/10");
+    assert_eq!(status["enabled"], false);
+    let closed = rpc(&mut network, "enroll_owner", json!({ "display_name": "x" }));
+    assert_eq!(reason(&closed), Some("gate_closed"));
+
+    // Resolve the conflict with a non-overlapping plan.
+    ok_result(&rpc(
+        &mut network,
+        "configure_cidr",
+        json!({
+            "cidr": "10.88.0.0/16",
+            "local_addresses": [["tailscale0", "100.122.11.13"]]
+        }),
+    ));
+    let status = network.network_status();
+    assert_eq!(status["virtual_cidr"], "10.88.0.0/16");
+    assert_eq!(status["enabled"], true);
+    ok_result(&rpc(
+        &mut network,
+        "enroll_owner",
+        json!({ "display_name": "x" }),
+    ));
+}

@@ -904,17 +904,6 @@ impl GateNetwork {
         local_addresses: &[(String, u32)],
     ) -> Result<Value, NetworkFailure> {
         let parsed = CidrConfig::parse(cidr)?;
-        for (iface, addr) in local_addresses {
-            if parsed.contains(*addr) {
-                self.audit_and_persist(
-                    "cidr.conflict",
-                    "gate",
-                    "rejected",
-                    &json!({ "cidr": parsed.cidr_string(), "interface": iface }),
-                )?;
-                return Err(cidr_conflict());
-            }
-        }
         if self.devices.values().any(|device| {
             device
                 .virtual_ip
@@ -927,15 +916,35 @@ impl GateNetwork {
                 "existing devices are outside the new CIDR",
             ));
         }
+        // A new plan only takes effect when it does not overlap a local
+        // interface. A conflicting plan is stored but the network stays
+        // disabled until the conflict is resolved.
+        let mut conflict = false;
+        for (iface, addr) in local_addresses {
+            if parsed.contains(*addr) {
+                conflict = true;
+                self.audit_and_persist(
+                    "cidr.conflict",
+                    "gate",
+                    "rejected",
+                    &json!({ "cidr": parsed.cidr_string(), "interface": iface }),
+                )?;
+                break;
+            }
+        }
         self.cidr = parsed;
         let (first, _) = self.cidr.host_range();
         self.next_host = first;
+        self.enabled = !conflict;
         self.audit_and_persist(
             "cidr.configured",
             "gate",
-            "ok",
+            if conflict { "conflict" } else { "ok" },
             &json!({ "cidr": self.cidr.cidr_string() }),
         )?;
+        if conflict {
+            return Err(cidr_conflict());
+        }
         Ok(self.network_status())
     }
 
