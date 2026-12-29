@@ -12,6 +12,11 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - name: Select compatible Xcode
+        run: |
+          ls -1 /Applications | grep '^Xcode' || true
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          xcodebuild -version
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
