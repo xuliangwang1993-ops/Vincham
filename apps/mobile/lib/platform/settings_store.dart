@@ -6,12 +6,32 @@ import 'local_fs.dart';
 ///
 /// These settings only tune thresholds and display parameters. They never
 /// carry, mint, or modify the user's confirmation token.
+/// Where the voice lock applies (Setting 页的「锁范围」).
+enum LockScope {
+  device('device', '当前设备'),
+  desktop('desktop', '桌面'),
+  remote('remote', '远程');
+
+  const LockScope(this.id, this.label);
+  final String id;
+  final String label;
+
+  static LockScope parse(Object? raw) {
+    for (final s in LockScope.values) {
+      if (s.id == raw) return s;
+    }
+    return LockScope.device;
+  }
+}
+
 class VoiceSettings {
   const VoiceSettings({
     this.voiceThreshold = defaultVoiceThreshold,
     this.livenessThreshold = defaultLivenessThreshold,
     this.modelEndpoint = defaultModelEndpoint,
     this.hashParams = defaultHashParams,
+    this.lockScope = LockScope.device,
+    this.voiceEnabled = true,
   }) : assert(
          voiceThreshold >= minThreshold && voiceThreshold <= maxThreshold,
          'voiceThreshold must be between 0.50 and 0.95',
@@ -34,6 +54,8 @@ class VoiceSettings {
   final double livenessThreshold;
   final String modelEndpoint;
   final String hashParams;
+  final LockScope lockScope;
+  final bool voiceEnabled;
 
   bool get isValid =>
       _validThreshold(voiceThreshold) &&
@@ -46,11 +68,15 @@ class VoiceSettings {
     double? livenessThreshold,
     String? modelEndpoint,
     String? hashParams,
+    LockScope? lockScope,
+    bool? voiceEnabled,
   }) => VoiceSettings(
     voiceThreshold: voiceThreshold ?? this.voiceThreshold,
     livenessThreshold: livenessThreshold ?? this.livenessThreshold,
     modelEndpoint: modelEndpoint ?? this.modelEndpoint,
     hashParams: hashParams ?? this.hashParams,
+    lockScope: lockScope ?? this.lockScope,
+    voiceEnabled: voiceEnabled ?? this.voiceEnabled,
   );
 
   Map<String, Object?> toJson() => {
@@ -58,6 +84,8 @@ class VoiceSettings {
     'livenessThreshold': livenessThreshold,
     'modelEndpoint': modelEndpoint,
     'hashParams': hashParams,
+    'lockScope': lockScope.id,
+    'voiceEnabled': voiceEnabled,
   };
 
   static VoiceSettings? fromJson(Object? raw) {
@@ -75,11 +103,15 @@ class VoiceSettings {
         !_validThreshold(livenessThreshold)) {
       return null;
     }
+    final scope = raw['lockScope'] ?? raw['lock_scope'];
+    final voiceEnabled = raw['voiceEnabled'] ?? raw['voice_enabled'];
     return VoiceSettings(
       voiceThreshold: voiceThreshold,
       livenessThreshold: livenessThreshold,
       modelEndpoint: endpoint.trim(),
       hashParams: hash.trim(),
+      lockScope: LockScope.parse(scope),
+      voiceEnabled: voiceEnabled is bool ? voiceEnabled : true,
     );
   }
 
@@ -92,11 +124,19 @@ class VoiceSettings {
       other.voiceThreshold == voiceThreshold &&
       other.livenessThreshold == livenessThreshold &&
       other.modelEndpoint == modelEndpoint &&
-      other.hashParams == hashParams;
+      other.hashParams == hashParams &&
+      other.lockScope == lockScope &&
+      other.voiceEnabled == voiceEnabled;
 
   @override
-  int get hashCode =>
-      Object.hash(voiceThreshold, livenessThreshold, modelEndpoint, hashParams);
+  int get hashCode => Object.hash(
+    voiceThreshold,
+    livenessThreshold,
+    modelEndpoint,
+    hashParams,
+    lockScope,
+    voiceEnabled,
+  );
 }
 
 /// Pure Dart JSON persistence for [VoiceSettings].
