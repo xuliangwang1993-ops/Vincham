@@ -69,8 +69,9 @@ class LocalAgents {
     }
   }
 
-  /// Scans and auto-registers every detected local agent in the MCP hub.
-  /// Returns the agents that are now registered.
+  /// Deprecated: Gate's single authoritative service registry is now Python
+  /// hub.py on the server. Kept only for legacy compatibility.
+  @Deprecated('Gate registry is unified in Python hub.py')
   static Future<List<LocalAgent>> autoRegister() async {
     final found = await scan();
     if (found.isEmpty) return found;

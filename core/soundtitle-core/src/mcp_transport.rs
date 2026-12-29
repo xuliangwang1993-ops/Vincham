@@ -1,3 +1,6 @@
+//! NOTE (RETIRED as active Gate MCP endpoint):
+//! `/gatemcp/mcp` (`gate_mcp_http.py`) now talks directly to Python `hub.py`
+//! and no longer spawns `soundtitle_mcp_hub` or serves placeholder tools.
 //! Stdio JSON-RPC 2.0 transport for the SoundTitle MCP hub.
 //!
 //! The transport is intentionally synchronous and line-oriented: one JSON-RPC

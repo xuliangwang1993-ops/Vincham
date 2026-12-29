@@ -1,3 +1,5 @@
+import 'lock_fakes.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +10,6 @@ import 'package:soundtitle/bridge/generated/totp_vault.dart';
 import 'package:soundtitle/gate_lock/deep_link_lock_queue.dart';
 import 'package:soundtitle/gate_lock/voice_lock_controller.dart';
 import 'package:soundtitle/gate_lock/voice_lock_store.dart';
-import 'package:soundtitle/gate_lock/voice_lock_voiceprint.dart';
 import 'package:soundtitle/pages/vincham_shell.dart';
 import 'package:soundtitle/port/incoming_verification.dart';
 import 'package:soundtitle/port/mic_occupancy.dart';
@@ -81,8 +82,10 @@ GateHubClient fakeHub({int status = 200}) => GateHubClient(
 
 Future<GateVoiceLockController> unlockedController() async {
   final c = GateVoiceLockController(
+    session: mockLockSession(),
+    hubSync: TestHub(),
     store: MemoryVoiceLockStore(),
-    voiceprint: const UnavailableVoiceprint('test'),
+    voiceprint: const MatchedVoiceprint(),
   );
   await c.load();
   return c;
@@ -193,7 +196,7 @@ void main() {
     await pumpShell(tester, hub: fakeHub(status: 401));
     await openTab(tester, 'Gate');
     expect(find.byKey(const ValueKey('port-error')), findsOneWidget);
-    expect(find.textContaining('Gate Hub 未连接'), findsOneWidget);
+    expect(find.textContaining('Gate Hub 未授权'), findsOneWidget);
     expect(find.textContaining('401'), findsOneWidget);
   });
 
@@ -306,8 +309,10 @@ void main() {
 
     test('held until the stored lock state is loaded', () async {
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
-        voiceprint: const UnavailableVoiceprint('test'),
+        voiceprint: const MatchedVoiceprint(),
       );
       addTearDown(c.dispose);
       final opened = <String>[];

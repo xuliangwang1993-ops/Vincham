@@ -5,6 +5,8 @@ import 'package:soundtitle/gate_lock/voice_lock_speech.dart';
 import 'package:soundtitle/gate_lock/voice_lock_store.dart';
 import 'package:soundtitle/gate_lock/voice_lock_voiceprint.dart';
 
+import 'lock_fakes.dart';
+
 class FakeSpeech implements VoiceLockSpeech {
   FakeSpeech(this.transcripts);
   final List<String?> transcripts;
@@ -31,7 +33,7 @@ class FakeVoiceprint implements VoiceLockVoiceprint {
 
   @override
   Future<VoiceprintCheck> check(wavBytes, {String transcript = ''}) async =>
-      VoiceprintCheck(outcome, 'fake ${outcome.name}');
+      VoiceprintCheck(outcome, 'fake ${outcome.name}', unlockGrant: 'fixture');
 }
 
 void main() {
@@ -94,6 +96,8 @@ void main() {
     test('controller tolerates one inserted or dropped character', () async {
       final store = MemoryVoiceLockStore();
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: store,
         speech: FakeSpeech([null]),
       );
@@ -108,6 +112,8 @@ void main() {
 
     test('threshold of 1.0 requires an exact match', () async {
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
         speech: FakeSpeech([null]),
       );
@@ -121,6 +127,8 @@ void main() {
     test('stored record never contains the plaintext phrase', () async {
       final store = MemoryVoiceLockStore();
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: store,
         speech: FakeSpeech([null]),
       );
@@ -149,6 +157,8 @@ void main() {
         var now = DateTime(2026, 12, 29, 12);
         final speech = FakeSpeech(['完全不对的话']);
         final c = GateVoiceLockController(
+          session: mockLockSession(),
+          hubSync: TestHub(),
           store: MemoryVoiceLockStore(),
           speech: speech,
           clock: () => now,
@@ -172,9 +182,11 @@ void main() {
 
   group('unlock decisions', () {
     test(
-      'correct phrase unlocks; voiceprint unavailable degrades clearly',
+      'required voiceprint unavailable stays locked even with a grant',
       () async {
         final c = GateVoiceLockController(
+          session: mockLockSession(),
+          hubSync: TestHub(),
           store: MemoryVoiceLockStore(),
           speech: FakeSpeech(['今天天气真不错']),
           voiceprint: FakeVoiceprint(VoiceprintOutcome.unavailable),
@@ -183,15 +195,17 @@ void main() {
         await c.setPassphrase('今天天气真不错');
         expect(c.isLocked, isTrue);
         final r = await c.listenAndUnlock();
-        expect(r.unlocked, isTrue);
+        expect(r.unlocked, isFalse);
         expect(r.voiceprint!.outcome, VoiceprintOutcome.unavailable);
-        expect(r.message.contains('声纹未核对'), isTrue);
-        expect(c.isLocked, isFalse);
+        expect(r.message, contains('声纹不可用'));
+        expect(c.isLocked, isTrue);
       },
     );
 
     test('voiceprint mismatch keeps gate locked', () async {
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
         speech: FakeSpeech(['今天天气真不错']),
         voiceprint: FakeVoiceprint(VoiceprintOutcome.mismatched),
@@ -205,6 +219,8 @@ void main() {
 
     test('turning the lock off requires the current phrase', () async {
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
         speech: FakeSpeech([null]),
       );
@@ -219,6 +235,8 @@ void main() {
 
     test('lockedChanges stream reports lock state', () async {
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
         speech: FakeSpeech(['今天天气真不错']),
         voiceprint: FakeVoiceprint(VoiceprintOutcome.matched),

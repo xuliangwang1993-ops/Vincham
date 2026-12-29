@@ -16,6 +16,8 @@ import 'package:soundtitle/port/port_backend_client.dart';
 import 'package:soundtitle/port/port_lock_verify.dart';
 import 'package:soundtitle/port/port_session_store.dart';
 
+import 'lock_fakes.dart';
+
 Uint8List wav(int seed) =>
     Uint8List.fromList([82, 73, 70, 70, seed, seed + 1, 0, 1]);
 
@@ -32,6 +34,7 @@ Map<String, Object?> lockJson({
   'stt_error': '',
   'voiceprint_status': vp,
   'voiceprint_ok': vpOk,
+  if (vpOk) 'unlock_grant': 'fixture',
   'voiceprint_code': vp,
   'voiceprint_reason': 'reason $vp',
   'voiceprint_score': 88.0,
@@ -256,6 +259,8 @@ void main() {
           httpClient: backend.client,
         );
         final c = GateVoiceLockController(
+          session: mockLockSession(),
+          hubSync: TestHub(),
           store: MemoryVoiceLockStore(),
           speech: PlatformVoiceLockSpeech(
             lockVerifier: v,
@@ -284,6 +289,8 @@ void main() {
         httpClient: backend.client,
       );
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
         speech: PlatformVoiceLockSpeech(
           lockVerifier: v,
@@ -308,6 +315,8 @@ void main() {
         httpClient: backend.client,
       );
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
         speech: PlatformVoiceLockSpeech(
           lockVerifier: v,
@@ -348,8 +357,10 @@ void main() {
 
     testWidgets('kiosk on while locked, off after unlock', (tester) async {
       final c = GateVoiceLockController(
+        session: mockLockSession(),
+        hubSync: TestHub(),
         store: MemoryVoiceLockStore(),
-        voiceprint: const UnavailableVoiceprint('t'),
+        voiceprint: const MatchedVoiceprint(),
       );
       await c.load();
       await tester.pumpWidget(
