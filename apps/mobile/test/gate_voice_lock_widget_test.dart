@@ -4,7 +4,8 @@ import 'package:soundtitle/gate_lock/gate_voice_lock_host.dart';
 import 'package:soundtitle/gate_lock/voice_lock_controller.dart';
 import 'package:soundtitle/gate_lock/voice_lock_speech.dart';
 import 'package:soundtitle/gate_lock/voice_lock_store.dart';
-import 'package:soundtitle/gate_lock/voice_lock_voiceprint.dart';
+
+import 'lock_fakes.dart';
 
 class ScriptedSpeech implements VoiceLockSpeech {
   ScriptedSpeech(this.lines);
@@ -28,9 +29,11 @@ void main() {
   ) async {
     var gateActions = 0;
     final controller = GateVoiceLockController(
+      session: mockLockSession(),
+      hubSync: TestHub(),
       store: MemoryVoiceLockStore(),
       speech: ScriptedSpeech(['我不知道口令', '今天天气真不错']),
-      voiceprint: const UnavailableVoiceprint('测试：声纹不可用'),
+      voiceprint: const MatchedVoiceprint(),
     );
     await controller.load();
     addTearDown(controller.dispose);
@@ -95,7 +98,7 @@ void main() {
     expect(controller.isLocked, isTrue);
     expect(find.textContaining('口令不对'), findsOneWidget);
 
-    // Correct phrase unlocks and reveals the degradation notice.
+    // Correct phrase unlocks after server approval.
     await tester.tap(find.byKey(const ValueKey('gate-voice-lock-unlock')));
     await tester.pumpAndSettle();
     expect(controller.isLocked, isFalse);
@@ -113,9 +116,11 @@ void main() {
 
   testWidgets('app pause and resume re-lock gate', (tester) async {
     final controller = GateVoiceLockController(
+      session: mockLockSession(),
+      hubSync: TestHub(),
       store: MemoryVoiceLockStore(),
       speech: ScriptedSpeech(['今天天气真不错']),
-      voiceprint: const UnavailableVoiceprint('n/a'),
+      voiceprint: const MatchedVoiceprint(),
     );
     await controller.load();
     addTearDown(controller.dispose);
@@ -144,9 +149,11 @@ void main() {
 
   testWidgets('idle timeout re-locks gate', (tester) async {
     final controller = GateVoiceLockController(
+      session: mockLockSession(),
+      hubSync: TestHub(),
       store: MemoryVoiceLockStore(),
       speech: ScriptedSpeech(['今天天气真不错']),
-      voiceprint: const UnavailableVoiceprint('n/a'),
+      voiceprint: const MatchedVoiceprint(),
     );
     await controller.load();
     addTearDown(controller.dispose);
@@ -169,6 +176,8 @@ void main() {
 
   testWidgets('no lock view when the lock is not enabled', (tester) async {
     final controller = GateVoiceLockController(
+      session: mockLockSession(),
+      hubSync: TestHub(),
       store: MemoryVoiceLockStore(),
       speech: ScriptedSpeech([null]),
     );

@@ -126,6 +126,9 @@ class GateHubClient {
         statusCode: res.statusCode,
       );
     }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw GateHubException('Gate Hub 请求失败', statusCode: res.statusCode);
+    }
     return map;
   }
 
@@ -219,7 +222,7 @@ class GateHubLockState {
   final String message;
 
   factory GateHubLockState.fromJson(Map<String, dynamic> j) => GateHubLockState(
-    locked: j['locked'] == true,
+    locked: j['ok'] != true || j['locked'] != false,
     reason: _str(j['reason']),
     deviceId: _str(j['device_id']),
     lockedAt: _str(j['locked_at']),

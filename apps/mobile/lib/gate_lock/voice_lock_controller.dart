@@ -18,7 +18,7 @@ abstract class GateHubLockSync {
 }
 
 class DefaultGateHubLockSync implements GateHubLockSync {
-  DefaultGateHubLockSync({GateHubClient? hub}) : _hub = hub;
+  DefaultGateHubLockSync({this._hub});
   final GateHubClient? _hub;
 
   GateHubClient _client() => _hub ?? GateHubClient();
@@ -27,6 +27,7 @@ class DefaultGateHubLockSync implements GateHubLockSync {
 
   @override
   Future<void> engageLock({required String reason}) async {
+    if (!kIsWeb) await PortSessionStore.instance.load();
     if (!_canReachHub) return;
     try {
       await _client().engageLock(reason: reason);
@@ -37,6 +38,7 @@ class DefaultGateHubLockSync implements GateHubLockSync {
 
   @override
   Future<bool> releaseLock({required String unlockGrant}) async {
+    if (!kIsWeb) await PortSessionStore.instance.load();
     if (!_canReachHub || unlockGrant.isEmpty) return false;
     try {
       final st = await _client().releaseLock(unlockGrant: unlockGrant);
@@ -95,11 +97,13 @@ class GateVoiceLockController extends ChangeNotifier {
     VoiceLockSpeech? speech,
     VoiceLockVoiceprint? voiceprint,
     GateHubLockSync? hubSync,
+    PortSessionStore? session,
     this.backoff = const UnlockBackoff(),
     DateTime Function()? clock,
   }) : store = store ?? const PlatformVoiceLockStore(),
        speech = speech ?? const PlatformVoiceLockSpeech(),
        voiceprint = voiceprint ?? const PortBackendVoiceprint(),
+       _session = session ?? PortSessionStore.instance,
        hubSync = hubSync ?? DefaultGateHubLockSync(),
        _clock = clock ?? DateTime.now;
 
@@ -110,6 +114,7 @@ class GateVoiceLockController extends ChangeNotifier {
   final VoiceLockSpeech speech;
   final VoiceLockVoiceprint voiceprint;
   final GateHubLockSync hubSync;
+  final PortSessionStore _session;
   final UnlockBackoff backoff;
   final DateTime Function() _clock;
 
@@ -164,8 +169,8 @@ class GateVoiceLockController extends ChangeNotifier {
   }
 
   Future<void> _save(VoiceLockRecord next) async {
-    _record = next;
     await store.write(next);
+    _record = next;
   }
 
   // ------------------------------------------------------------ matching
@@ -261,18 +266,18 @@ class GateVoiceLockController extends ChangeNotifier {
         deletions.add(hashPassphrase(variant, salt: salt).hashB64);
       }
     }
-    await _save(
-      _record.copyWith(
-        enabled: true,
-        saltB64: main.saltB64,
-        hashB64: main.hashB64,
-        iterations: main.iterations,
-        deletionHashesB64: deletions,
-        phraseLength: chars.length,
-        failedAttempts: 0,
-        backoffUntilMs: 0,
-      ),
+    final next = _record.copyWith(
+      enabled: true,
+      saltB64: main.saltB64,
+      hashB64: main.hashB64,
+      iterations: main.iterations,
+      deletionHashesB64: deletions,
+      phraseLength: chars.length,
+      failedAttempts: 0,
+      backoffUntilMs: 0,
     );
+    final error = await _syncSettings(next);
+    if (error != null) return error;
     _setLocked(true, reason: 'passphrase_set');
     notifyListeners();
     return null;
@@ -282,16 +287,46 @@ class GateVoiceLockController extends ChangeNotifier {
   Future<String?> disable(String currentPhrase) async {
     if (!_record.hasPassphrase) return '尚未设置口令';
     if (!matchHeard(currentPhrase).matched) return '当前口令不正确';
-    await _save(
+    final error = await _syncSettings(
       const VoiceLockRecord(enabled: false).copyWith(
         fuzzyThreshold: _record.fuzzyThreshold,
         idleTimeoutSeconds: _record.idleTimeoutSeconds,
         requireVoiceprint: _record.requireVoiceprint,
       ),
     );
+    if (error != null) return error;
     _setLocked(false);
     notifyListeners();
     return null;
+  }
+
+  Future<String?> _syncSettings(VoiceLockRecord next) async {
+    if (_busy) return '正在处理，请稍后再试';
+    _busy = true;
+    notifyListeners();
+    try {
+      await _session.load();
+      if (!_session.isSignedIn) return '请先登录 Port';
+      final client = _session.client;
+      final confirmed = next.enabled
+          ? await client.syncGateVerifier(
+              salt: next.saltB64,
+              hash: next.hashB64,
+              iterations: next.iterations,
+              phraseLength: next.phraseLength,
+              threshold: next.fuzzyThreshold,
+              deletionHashes: next.deletionHashesB64,
+            )
+          : await client.clearGateVerifier();
+      if (!confirmed) return 'Port 未确认，请检查会话后重试';
+      await _save(next);
+      return null;
+    } on Object {
+      return '口令同步未确认，请重试';
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> updateOptions({
@@ -299,6 +334,7 @@ class GateVoiceLockController extends ChangeNotifier {
     int? idleTimeoutSeconds,
     bool? requireVoiceprint,
   }) async {
+    if (_busy) return;
     await _save(
       _record.copyWith(
         fuzzyThreshold: fuzzyThreshold?.clamp(0.6, 1.0),
@@ -382,34 +418,34 @@ class GateVoiceLockController extends ChangeNotifier {
       return _registerFailure('口令不对，请再试一次');
     }
 
-    VoiceprintCheck? vp;
-    if (_record.requireVoiceprint) {
-      vp = await voiceprint.check(attempt.wavBytes, transcript: heard);
-      if (vp.outcome == VoiceprintOutcome.mismatched) {
-        final failure = await _registerFailure(
-          '声纹不匹配，未开锁${vp.reason.isEmpty ? '' : '：${vp.reason}'}',
-        );
-        return UnlockResult(
-          UnlockStatus.voiceprintMismatch,
-          failure.message,
-          voiceprint: vp,
-          retryAfter: failure.retryAfter,
-        );
-      }
+    final vp = await voiceprint.check(attempt.wavBytes, transcript: heard);
+    if (vp.outcome == VoiceprintOutcome.mismatched ||
+        (_record.requireVoiceprint &&
+            vp.outcome != VoiceprintOutcome.matched)) {
+      final mismatch = vp.outcome == VoiceprintOutcome.mismatched;
+      final failure = await _registerFailure(
+        mismatch ? '声纹不匹配，未开锁' : '声纹不可用，保持锁定',
+      );
+      return UnlockResult(
+        mismatch
+            ? UnlockStatus.voiceprintMismatch
+            : UnlockStatus.speechUnavailable,
+        failure.message,
+        voiceprint: vp,
+        retryAfter: failure.retryAfter,
+      );
     }
-
+    final grant = vp.unlockGrant ?? '';
+    if (grant.isEmpty || !await hubSync.releaseLock(unlockGrant: grant)) {
+      return const UnlockResult(UnlockStatus.speechUnavailable, '服务端未确认解锁，请重试');
+    }
     await _save(_record.copyWith(failedAttempts: 0, backoffUntilMs: 0));
-    final grant = vp?.unlockGrant ?? '';
-    if (grant.isNotEmpty) {
-      unawaited(hubSync.releaseLock(unlockGrant: grant));
-    }
     _setLocked(false);
-    final degraded = vp != null && vp.outcome == VoiceprintOutcome.unavailable;
     return UnlockResult(
       UnlockStatus.unlocked,
-      degraded
-          ? '已开锁（仅核对了口令文字；声纹未核对：${vp.reason}）'
-          : (vp != null ? '已开锁（口令与声纹均通过）' : '已开锁'),
+      vp.outcome == VoiceprintOutcome.matched
+          ? '已开锁（口令与声纹均通过）'
+          : '已开锁（Port 已核对口令）',
       voiceprint: vp,
     );
   }

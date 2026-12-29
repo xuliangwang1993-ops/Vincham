@@ -328,6 +328,41 @@ class PortBackendClient {
     return PortVerifyResult.fromJson(data);
   }
 
+  Future<bool> syncGateVerifier({
+    required String salt,
+    required String hash,
+    required int iterations,
+    required int phraseLength,
+    required double threshold,
+    required List<String> deletionHashes,
+  }) => _writeVerifier({
+    'salt': salt,
+    'hash': hash,
+    'iterations': iterations,
+    'phrase_length': phraseLength,
+    'fuzzy_threshold': threshold,
+    'deletion_hashes': deletionHashes,
+  });
+
+  Future<bool> clearGateVerifier() => _writeVerifier(null);
+
+  Future<bool> _writeVerifier(Map<String, Object>? body) async {
+    if (!isAuthenticated) return false;
+    final uri = Uri.parse('$baseUrl/api/lock/passphrase');
+    final session = _sessionToken;
+    final request = body == null
+        ? _http.delete(uri, headers: _authHeaders())
+        : _http.post(
+            uri,
+            headers: {..._authHeaders(), 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          );
+    final response = await request.timeout(const Duration(seconds: 12));
+    if (session != _sessionToken || response.statusCode != 200) return false;
+    final data = _decodeJson(response.body);
+    return data['ok'] == true && data['configured'] == (body != null);
+  }
+
   Future<PortKeyStatus> getKeyStatus() async {
     final resp = await _http.get(
       Uri.parse('$baseUrl/api/key/status'),
