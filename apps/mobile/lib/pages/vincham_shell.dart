@@ -13,6 +13,7 @@ import '../design/vincham_theme.dart';
 import 'vincham_keys.dart';
 import '../platform/settings_store.dart';
 import 'gate_page.dart';
+import 'port_main_page.dart';
 import 'totp_page.dart';
 import '../util/platform_int.dart';
 
@@ -61,7 +62,8 @@ class VinChamShell extends StatefulWidget {
 }
 
 class _VinChamShellState extends State<VinChamShell> {
-  int _tab = 0;
+  // The /port-app/ deployment opens straight on the Port main page.
+  int _tab = Uri.base.path.startsWith('/port-app') ? 2 : 0;
   VinChamSkin _skin = VinChamSkin.porcelainRedwood;
 
   @override
@@ -74,7 +76,9 @@ class _VinChamShellState extends State<VinChamShell> {
         statusLoader: widget.voiceStatusLoader,
       ),
       1 => _GateTab(widget: widget),
-      2 => _PortTab(widget: widget),
+      2 => PortMainPage(
+        onOpenTotp: () => Navigator.of(context).pushNamed('/totp'),
+      ),
       _ => _SettingTab(
         settingsPath: widget.settingsPath,
         initialSettings: widget.initialSettings,
