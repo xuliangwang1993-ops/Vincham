@@ -129,11 +129,12 @@ workflows:
           base64 --decode <<<"$OVERLAY_SIGNING_BUNDLE_BASE64" > "$CM_BUILD_DIR/overlay-signing.zip"
           unzip -q "$CM_BUILD_DIR/overlay-signing.zip" -d "$CM_BUILD_DIR/overlay-signing"
           export OVERLAY_P12_PASSWORD="$(cat "$CM_BUILD_DIR/overlay-signing/p12.pass")"
-          security create-keychain -p "$CM_KEYCHAIN_PASSWORD" build.keychain 2>/dev/null || true
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain 2>/dev/null || true
           security default-keychain -s build.keychain
-          security unlock-keychain -p "$CM_KEYCHAIN_PASSWORD" build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
           security import "$CM_BUILD_DIR/overlay-signing/dev.p12" -k build.keychain -P "$OVERLAY_P12_PASSWORD" -T /usr/bin/codesign -A
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$CM_KEYCHAIN_PASSWORD" build.keychain
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" build.keychain
           cp "$CM_BUILD_DIR/overlay-signing"/*.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/"
           cd apps/mobile
           flutter pub get
