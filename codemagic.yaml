@@ -145,6 +145,45 @@ workflows:
           PYMANIFEST
           # Clone-for-build only: does not modify the GitHub package.
           python3 tools/patch_wireguard_local.py
+      - name: Prebuild WireGuardKit Go bridge for iPhone without make
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          command -v go || brew install go
+          command -v rsync || true
+          command -v patch || true
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          GOROOT_ORIG="$(go env GOROOT)"
+          BRIDGE="$CM_BUILD_DIR/wireguard-go-bridge"
+          mkdir -p "$BRIDGE" "$BRIDGE/goroot" "$CM_BUILD_DIR/ios-spm-cache"
+          rsync -a --delete --exclude=pkg/obj/go-build "$GOROOT_ORIG/" "$BRIDGE/goroot/"
+          (cd "$BRIDGE/goroot" && cat "$CM_BUILD_DIR/wireguard-apple/Sources/WireGuardKitGo/"goruntime-*.diff | patch -p1 -f -N -r-)
+          export GOROOT="$BRIDGE/goroot" CGO_ENABLED=1 GOOS=ios GOARCH=arm64
+          export CGO_CFLAGS="-isysroot $SDK -arch arm64 -miphoneos-version-min=15.0"
+          export CGO_LDFLAGS="-isysroot $SDK -arch arm64 -miphoneos-version-min=15.0"
+          cd "$CM_BUILD_DIR/wireguard-apple/Sources/WireGuardKitGo"
+          go build -ldflags=-w -trimpath -v -o "$BRIDGE/libwg-go-arm64.a" -buildmode c-archive
+          rm -f "$BRIDGE/libwg-go-arm64.h"
+          lipo -create -output "$BRIDGE/libwg-go.a" "$BRIDGE/libwg-go-arm64.a"
+          sed -E -n 's/.*golang\.zx2c4\.com\/wireguard +v[0-9.]+-[0-9]+-([0-9a-f]{8})[0-9a-f]{4}.*/#define WIREGUARD_GO_VERSION "\1"/p' go.mod > "$BRIDGE/wireguard-go-version.h"
+          mkdir -p "$CM_BUILD_DIR/wireguard-go-out"
+          lipo -create -output "$CM_BUILD_DIR/wireguard-go-out/libwg-go.a" "$BRIDGE/libwg-go-arm64.a"
+          cp "$BRIDGE/wireguard-go-version.h" "$CM_BUILD_DIR/wireguard-go-out/"
+      - name: Patch Xcode WireGuard dependency to use prebuilt archive
+        script: |
+          set -euo pipefail
+          python3 - <<'PYPATCH'
+          from pathlib import Path
+          p=Path('apps/mobile/ios/Runner.xcodeproj/project.pbxproj')
+          s=p.read_text()
+          old='\t\t\t\tA40000000000000000000034 /* PBXTargetDependency */,\n'
+          assert old in s
+          s=s.replace(old,'')
+          p.write_text(s)
+          PYPATCH
+          mkdir -p "$CM_BUILD_DIR/build/ios/Release-iphoneos"
+          cp "$CM_BUILD_DIR/wireguard-go-out/libwg-go.a" "$CM_BUILD_DIR/build/ios/Release-iphoneos/libwg-go.a"
+          cp "$CM_BUILD_DIR/wireguard-go-out/wireguard-go-version.h" "$CM_BUILD_DIR/build/ios/Release-iphoneos/wireguard-go-version.h"
       - name: Restore development signing materials
         script: |
           set -euo pipefail
