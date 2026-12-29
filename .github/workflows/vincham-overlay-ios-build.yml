@@ -1,0 +1,68 @@
+name: vincham-overlay-ios-build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Build signed development IPA
+        shell: bash
+        env:
+          P12_BASE64: ${{ secrets.IOS_DEV_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_DEV_P12_PASSWORD }}
+          MAIN_PROFILE_BASE64: ${{ secrets.IOS_MAIN_PROFILE_BASE64 }}
+          TUNNEL_PROFILE_BASE64: ${{ secrets.IOS_TUNNEL_PROFILE_BASE64 }}
+          WIDGET_PROFILE_BASE64: ${{ secrets.IOS_WIDGET_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$P12_BASE64" ] || [ -z "$P12_PASSWORD" ]; then
+            echo 'Missing development signing secrets' >&2
+            exit 1
+          fi
+          SIGN="$RUNNER_TEMP/overlay-sign"
+          mkdir -p "$SIGN" "$HOME/Library/MobileDevice/Provisioning Profiles"
+          base64 --decode <<<"$P12_BASE64" > "$SIGN/development.p12"
+          for entry in MAIN_PROFILE_BASE64:main TUNNEL_PROFILE_BASE64:tunnel WIDGET_PROFILE_BASE64:widget; do
+            var="${entry%%:*}"; name="${entry#*:}"
+            if [ -n "${!var}" ]; then
+              base64 --decode <<<"${!var}" > "$SIGN/$name.mobileprovision"
+              cp "$SIGN/$name.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$name.mobileprovision"
+            fi
+          done
+          echo "SIGN_PATH=$SIGN" >> "$GITHUB_ENV"
+          cd apps/mobile
+          flutter pub get
+          if [ -f ios/Podfile ]; then
+            command -v pod >/dev/null || (gem install cocoapods --no-document)
+            (cd ios && pod install)
+          fi
+          cd ios
+          xcodebuild -list -project Runner.xcodeproj
+          python3 - <<'PY'
+          import plistlib,os,re,glob
+          from pathlib import Path
+          sign=Path(os.environ['SIGN_PATH'])
+          for profile in sign.glob('*.mobileprovision'):
+            data=profile.read_bytes()
+            # plistlib accepts the XML payload directly, without CMS validation.
+            x=data[data.find(b'<?xml'):data.find(b'</plist>')+8]
+            pl=plistlib.loads(x)
+            print(profile.name,pl.get('Name'),pl.get('TeamIdentifier'),pl.get('Entitlements',{}).get('application-identifier'))
+          project=Path('Runner.xcodeproj/project.pbxproj').read_text()
+          print('targets:', sorted(set(re.findall(r'PBXNativeTarget "([^"\\n]+)"',project))))
+          print('profile candidates:', [p.name for p in sign.glob('*.mobileprovision')])
+          PY
+          xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release -destination 'generic/platform=iOS' -allowProvisioningUpdates CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=S9749JW7T6 -archivePath "$RUNNER_TEMP/Vincham.xcarchive" archive
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Vincham.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/ipa"
+          mkdir -p artifacts
+          cp "$RUNNER_TEMP/ipa"/*.ipa artifacts/Vincham-Overlay-unsigned-dev-ipa.zip || true

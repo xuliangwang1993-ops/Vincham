@@ -61,6 +61,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>OverlayKeychainAccessGroup</key>
+	<string>$(AppIdentifierPrefix)com.soundtitle.overlay.shared</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Vincham 使用语音识别把您读出的 Gate 口令转成文字进行核对。</string>
 	<key>NSMicrophoneUsageDescription</key>
