@@ -169,7 +169,7 @@ workflows:
           pip3 show codemagic-cli-tools >/dev/null 2>&1 || pip3 install codemagic-cli-tools
           cd "$CM_BUILD_DIR/apps/mobile"
           xcode-project use-profiles --project ios/Runner.xcodeproj --profile "$HOME/Library/MobileDevice/Provisioning Profiles/*.mobileprovision" --export-options-plist "$CM_BUILD_DIR/ExportOptions.plist"
-          flutter build ipa --release --export-method development --export-options-plist="$CM_BUILD_DIR/ExportOptions.plist" --verbose
+          flutter build ipa --release --export-options-plist="$CM_BUILD_DIR/ExportOptions.plist" --verbose
           unzip -Z1 build/ios/ipa/*.ipa | rg 'PlugIns/(OverlayTunnelExtension|SoundTitleWidgetExtension)\.appex'
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
