@@ -108,9 +108,14 @@ install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   COMPONENT Runtime)
 
 # Bundle the compiled Rust soundtitle_core.dll next to the executable if present.
-set(SOUNDTITLE_CORE_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../../../core/soundtitle-core/target/release/soundtitle_core.dll")
-if(EXISTS "${SOUNDTITLE_CORE_DLL}")
-  install(FILES "${SOUNDTITLE_CORE_DLL}"
+set(SOUNDTITLE_CORE_DLL_WORKSPACE "${CMAKE_CURRENT_SOURCE_DIR}/../../../target/release/soundtitle_core.dll")
+set(SOUNDTITLE_CORE_DLL_CRATE "${CMAKE_CURRENT_SOURCE_DIR}/../../../core/soundtitle-core/target/release/soundtitle_core.dll")
+if(EXISTS "${SOUNDTITLE_CORE_DLL_WORKSPACE}")
+  install(FILES "${SOUNDTITLE_CORE_DLL_WORKSPACE}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    COMPONENT Runtime)
+elseif(EXISTS "${SOUNDTITLE_CORE_DLL_CRATE}")
+  install(FILES "${SOUNDTITLE_CORE_DLL_CRATE}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
