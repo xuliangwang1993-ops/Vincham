@@ -109,3 +109,40 @@ workflows:
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
       - apps/mobile/coverage/lcov.info
+  vincham-overlay-ios:
+    name: Vincham Overlay iOS
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      flutter: stable
+      xcode: latest
+      vars:
+        OVERLAY_SIGNING: development
+      groups:
+        - vincham-overlay-signing
+    scripts:
+      - name: Restore development signing materials
+        script: |
+          set -euo pipefail
+          [ -n "${OVERLAY_SIGNING_BUNDLE_BASE64:-}" ] || { echo 'Missing OVERLAY_SIGNING_BUNDLE_BASE64' >&2; exit 1; }
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          base64 --decode <<<"$OVERLAY_SIGNING_BUNDLE_BASE64" > "$CM_BUILD_DIR/overlay-signing.zip"
+          unzip -q "$CM_BUILD_DIR/overlay-signing.zip" -d "$CM_BUILD_DIR/overlay-signing"
+          export OVERLAY_P12_PASSWORD="$(cat "$CM_BUILD_DIR/overlay-signing/p12.pass")"
+          security create-keychain -p "$CM_KEYCHAIN_PASSWORD" build.keychain 2>/dev/null || true
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$CM_KEYCHAIN_PASSWORD" build.keychain
+          security import "$CM_BUILD_DIR/overlay-signing/dev.p12" -k build.keychain -P "$OVERLAY_P12_PASSWORD" -T /usr/bin/codesign -A
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$CM_KEYCHAIN_PASSWORD" build.keychain
+          cp "$CM_BUILD_DIR/overlay-signing"/*.mobileprovision "$HOME/Library/MobileDevice/Provisioning Profiles/"
+          cd apps/mobile
+          flutter pub get
+          if [ -f ios/Podfile ]; then pod install --project-directory=ios; fi
+      - name: Build development signed IPA
+        script: |
+          set -euo pipefail
+          cd apps/mobile
+          flutter build ipa --release --export-method development --verbose
+          unzip -Z1 build/ios/ipa/*.ipa | rg 'PlugIns/(OverlayTunnelExtension|SoundTitleWidgetExtension)\.appex'
+    artifacts:
+      - apps/mobile/build/ios/ipa/*.ipa
