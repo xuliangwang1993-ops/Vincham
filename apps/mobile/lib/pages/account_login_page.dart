@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../components/vincham_four_state_lamp.dart';
 import '../design/soundtitle_tokens.dart';
 import '../platform/trusted_capture_channel.dart';
+import '../platform/url_opener.dart';
 import '../services/vincham_voice_api.dart';
 
 /// Account identity resolved from account.soundtitle.org after email sign-in.
@@ -55,12 +56,18 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
   Map<String, dynamic>? _voiceState;
   Map<String, dynamic>? _issuedToken;
 
+  bool get _supportsEmbeddedWebView =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
+
   @override
   void initState() {
     super.initState();
-    // webview_flutter has no browser implementation; constructing a
-    // controller on the web throws and leaves a blank page.
-    if (kIsWeb) return;
+    // webview_flutter has no web/Windows/Linux implementation; constructing a
+    // controller on those platforms throws and leaves a blank page.
+    if (!_supportsEmbeddedWebView) return;
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -366,14 +373,28 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) {
+    if (!_supportsEmbeddedWebView) {
       return Scaffold(
         appBar: AppBar(title: const Text('SoundTitle 账号', style: StType.title)),
-        body: const Padding(
-          padding: EdgeInsets.all(StSpace.md),
-          child: Text(
-            '网页版暂不支持账号登录：登录页依赖应用内 WebView，浏览器中不可用。请在 Android / iOS 应用中登录。',
-            style: StType.body,
+        body: Padding(
+          padding: const EdgeInsets.all(StSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                kIsWeb
+                    ? '网页版暂不支持账号登录：登录页依赖应用内 WebView，浏览器中不可用。请在 Android / iOS 应用中登录。'
+                    : 'Windows 桌面版暂不支持应用内 WebView 登录，请点击下方按钮在系统浏览器中完成 SoundTitle 账号登录；Port 验证码核验可直接在「Port 核验」页使用会话口令登录。',
+                style: StType.body,
+              ),
+              if (!kIsWeb) ...[
+                const SizedBox(height: StSpace.md),
+                FilledButton(
+                  onPressed: () => openExternalUrl(_registerUrl),
+                  child: const Text('在系统浏览器中打开登录页'),
+                ),
+              ],
+            ],
           ),
         ),
       );
