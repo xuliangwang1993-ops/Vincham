@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fs::{self, DirBuilder, File};
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -322,6 +323,7 @@ impl SqliteUploadQueue {
         }
 
         verify_private_file(&db_path)?;
+        #[cfg(unix)]
         fs::set_permissions(&db_path, fs::Permissions::from_mode(0o600))
             .map_err(|_| storage_failure("upload queue permissions failed"))?;
 
@@ -1061,9 +1063,11 @@ fn prepare_root_directory(root: &Path) -> Result<(), SoundTitleError> {
             }
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
+            let mut builder = DirBuilder::new();
+            builder.recursive(true);
+            #[cfg(unix)]
+            builder.mode(0o700);
+            builder
                 .create(root)
                 .map_err(|_| queue_failure("upload queue root creation failed"))?;
             let metadata = fs::symlink_metadata(root)
@@ -1074,6 +1078,7 @@ fn prepare_root_directory(root: &Path) -> Result<(), SoundTitleError> {
         }
         Err(_) => return Err(queue_failure("upload queue root unavailable")),
     }
+    #[cfg(unix)]
     fs::set_permissions(root, fs::Permissions::from_mode(0o700))
         .map_err(|_| queue_failure("upload queue permissions failed"))?;
     Ok(())
@@ -1087,11 +1092,11 @@ fn prepare_database_file(db_path: &Path) -> Result<(), SoundTitleError> {
             ));
         }
     } else {
-        let _file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let _file = options
             .open(db_path)
             .map_err(|_| queue_failure("upload queue database creation failed"))?;
     }

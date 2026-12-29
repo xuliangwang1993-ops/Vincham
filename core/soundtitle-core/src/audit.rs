@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -141,7 +142,9 @@ impl SqliteAuditChain {
             Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let mut builder = fs::DirBuilder::new();
-                builder.recursive(true).mode(0o700);
+                builder.recursive(true);
+                #[cfg(unix)]
+                builder.mode(0o700);
                 builder.create(root).map_err(|_| audit_storage_failure())?;
             }
             Err(_) => return Err(audit_storage_failure()),
@@ -150,6 +153,7 @@ impl SqliteAuditChain {
         if root_meta.file_type().is_symlink() || !root_meta.is_dir() {
             return Err(invalid_input());
         }
+        #[cfg(unix)]
         fs::set_permissions(root, fs::Permissions::from_mode(0o700))
             .map_err(|_| audit_storage_failure())?;
         let db_path = root.join(AUDIT_DB_FILE);
@@ -160,7 +164,9 @@ impl SqliteAuditChain {
             Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let mut options = fs::OpenOptions::new();
-                options.write(true).create_new(true).mode(0o600);
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                options.mode(0o600);
                 options
                     .open(&db_path)
                     .map_err(|_| audit_storage_failure())?;
@@ -183,6 +189,7 @@ impl SqliteAuditChain {
         connection
             .execute_batch(AUDIT_SCHEMA)
             .map_err(|_| audit_storage_failure())?;
+        #[cfg(unix)]
         fs::set_permissions(&db_path, fs::Permissions::from_mode(0o600))
             .map_err(|_| audit_storage_failure())?;
         let chain = Self {

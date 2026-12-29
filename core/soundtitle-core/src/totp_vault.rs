@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
@@ -150,6 +151,7 @@ impl TotpVault {
         connection
             .execute_batch(SCHEMA)
             .map_err(|_| storage_failure())?;
+        #[cfg(unix)]
         fs::set_permissions(&db_path, fs::Permissions::from_mode(0o600))
             .map_err(|_| storage_failure())?;
         let mut vault = Self {
@@ -526,11 +528,14 @@ fn prepare_db_path(root: &Path) -> Result<PathBuf, SoundTitleError> {
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let mut builder = fs::DirBuilder::new();
-            builder.recursive(true).mode(0o700);
+            builder.recursive(true);
+            #[cfg(unix)]
+            builder.mode(0o700);
             builder.create(root).map_err(|_| storage_failure())?;
         }
         Err(_) => return Err(storage_failure()),
     }
+    #[cfg(unix)]
     fs::set_permissions(root, fs::Permissions::from_mode(0o700)).map_err(|_| storage_failure())?;
     let db_path = root.join(TOTP_DB_FILE);
     match fs::symlink_metadata(&db_path) {
@@ -540,11 +545,14 @@ fn prepare_db_path(root: &Path) -> Result<PathBuf, SoundTitleError> {
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let mut options = fs::OpenOptions::new();
-            options.write(true).create_new(true).mode(0o600);
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            options.mode(0o600);
             options.open(&db_path).map_err(|_| storage_failure())?;
         }
         Err(_) => return Err(storage_failure()),
     }
+    #[cfg(unix)]
     fs::set_permissions(&db_path, fs::Permissions::from_mode(0o600))
         .map_err(|_| storage_failure())?;
     Ok(db_path)
