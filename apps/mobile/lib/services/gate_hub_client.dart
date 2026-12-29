@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+
+import '../port/port_session_store.dart';
 
 /// Client for the Gate Hub mic-arbitration registry.
 ///
@@ -9,14 +12,23 @@ import 'package:http/http.dart' as http;
 /// injects the token server-side. Native builds may pass [bearerToken]
 /// explicitly; it is never logged.
 class GateHubClient {
-  GateHubClient({this._client, Uri? baseUri, this.bearerToken})
-    : baseUri = baseUri ?? defaultBaseUri();
+  GateHubClient({
+    this._client,
+    Uri? baseUri,
+    this.bearerToken,
+    this.tokenProvider,
+  }) : baseUri = baseUri ?? defaultBaseUri();
 
   final http.Client? _client;
   final Uri baseUri;
   final String? bearerToken;
 
-  /// Same-origin proxy path on web; the public deployment URL elsewhere.
+  /// Optional dynamic bearer token provider (defaults to [PortSessionStore] on
+  /// native platforms so requests to /gatehub/ carry the signed Port session).
+  final String? Function()? tokenProvider;
+
+  /// Same-origin Basic-auth proxy on web (/port-app/hub/); direct /gatehub/
+  /// with Port session Bearer auth on native platforms (PC / Android / iOS).
   static Uri defaultBaseUri() {
     const override = String.fromEnvironment('PORT_HUB_BASE');
     if (override.isNotEmpty) return Uri.parse(override);
@@ -24,15 +36,28 @@ class GateHubClient {
     if (base.scheme == 'http' || base.scheme == 'https') {
       return base.resolve('hub/');
     }
-    return Uri.parse('https://omb.x-connect.ai/port-app/hub/');
+    return Uri.parse('https://omb.x-connect.ai/gatehub/');
   }
 
-  Map<String, String> _headers({bool json = false}) => {
-    'Accept': 'application/json',
-    if (json) 'Content-Type': 'application/json',
-    if (bearerToken != null && bearerToken!.isNotEmpty)
-      'Authorization': 'Bearer $bearerToken',
-  };
+  String? _effectiveToken() {
+    if (bearerToken != null && bearerToken!.isNotEmpty) return bearerToken;
+    final dynamicTok = tokenProvider?.call();
+    if (dynamicTok != null && dynamicTok.isNotEmpty) return dynamicTok;
+    if (!kIsWeb) {
+      final sessionTok = PortSessionStore.instance.token;
+      if (sessionTok.isNotEmpty) return sessionTok;
+    }
+    return null;
+  }
+
+  Map<String, String> _headers({bool json = false}) {
+    final tok = _effectiveToken();
+    return {
+      'Accept': 'application/json',
+      if (json) 'Content-Type': 'application/json',
+      if (tok != null && tok.isNotEmpty) 'Authorization': 'Bearer $tok',
+    };
+  }
 
   Future<Map<String, dynamic>> _get(
     String path, [
@@ -71,7 +96,11 @@ class GateHubClient {
 
   Map<String, dynamic> _decode(http.Response res) {
     if (res.statusCode == 401 || res.statusCode == 403) {
-      throw const GateHubException('未授权：请先通过 Port 页面的访问登录');
+      throw GateHubException(
+        'Gate Hub 未授权（HTTP ${res.statusCode}）：'
+        '请先登录 Port 会话后再访问 Gate Hub 服务列表与麦克风状态。',
+        statusCode: res.statusCode,
+      );
     }
     Object? decoded;
     try {
@@ -83,8 +112,22 @@ class GateHubClient {
       throw GateHubException('Gate Hub 返回格式异常（HTTP ${res.statusCode}）');
     }
     final map = Map<String, dynamic>.from(decoded);
+    if (res.statusCode == 423) {
+      final msg = _str(map['message']);
+      throw GateHubException(
+        msg.isEmpty ? 'Gate 声音锁已锁定，请先念口令解锁' : msg,
+        statusCode: 423,
+        locked: true,
+      );
+    }
     if (res.statusCode >= 500) {
-      throw GateHubException('Gate Hub 出错（HTTP ${res.statusCode}）');
+      throw GateHubException(
+        'Gate Hub 出错（HTTP ${res.statusCode}）',
+        statusCode: res.statusCode,
+      );
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw GateHubException('Gate Hub 请求失败', statusCode: res.statusCode);
     }
     return map;
   }
@@ -131,11 +174,73 @@ class GateHubClient {
   /// Registers/probes a catalog service or custom URL in the Gate Hub registry.
   Future<HubActionResult> connect(Map<String, dynamic> body) async =>
       HubActionResult.fromJson(await _post('api/connect', body));
+
+  /// Reads the server-side Gate voice lock state.
+  Future<GateHubLockState> fetchLockState() async =>
+      GateHubLockState.fromJson(await _get('api/lock'));
+
+  /// Engages the server-side Gate voice lock (blocks bridge/voice/mic assign).
+  Future<GateHubLockState> engageLock({
+    String reason = 'manual',
+    String deviceId = '',
+  }) async => GateHubLockState.fromJson(
+    await _post('api/lock', {
+      'reason': reason,
+      if (deviceId.isNotEmpty) 'device_id': deviceId,
+    }),
+  );
+
+  /// Releases the server-side Gate voice lock using a Port-signed unlock grant.
+  Future<GateHubLockState> releaseLock({
+    required String unlockGrant,
+    String deviceId = '',
+  }) async => GateHubLockState.fromJson(
+    await _post('api/unlock', {
+      'unlock_grant': unlockGrant,
+      if (deviceId.isNotEmpty) 'device_id': deviceId,
+    }),
+  );
+}
+
+class GateHubLockState {
+  const GateHubLockState({
+    required this.locked,
+    this.reason = '',
+    this.deviceId = '',
+    this.lockedAt = '',
+    this.unlockedAt = '',
+    this.unlockVpStatus = '',
+    this.message = '',
+  });
+
+  final bool locked;
+  final String reason;
+  final String deviceId;
+  final String lockedAt;
+  final String unlockedAt;
+  final String unlockVpStatus;
+  final String message;
+
+  factory GateHubLockState.fromJson(Map<String, dynamic> j) => GateHubLockState(
+    locked: j['ok'] != true || j['locked'] != false,
+    reason: _str(j['reason']),
+    deviceId: _str(j['device_id']),
+    lockedAt: _str(j['locked_at']),
+    unlockedAt: _str(j['unlocked_at']),
+    unlockVpStatus: _str(j['unlock_vp_status']),
+    message: _str(j['message']),
+  );
 }
 
 class GateHubException implements Exception {
-  const GateHubException(this.message);
+  const GateHubException(
+    this.message, {
+    this.statusCode = 0,
+    this.locked = false,
+  });
   final String message;
+  final int statusCode;
+  final bool locked;
   @override
   String toString() => message;
 }

@@ -5,7 +5,6 @@ import '../platform/support_dir.dart';
 import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
 import '../bridge/generated/totp_vault.dart';
-import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
 import '../components/vincham_four_state_lamp.dart';
 import '../services/vincham_voice_api.dart';
@@ -13,10 +12,11 @@ import '../design/vincham_theme.dart';
 import 'vincham_keys.dart';
 import '../platform/settings_store.dart';
 import 'gate_page.dart';
-import 'port_main_page.dart';
-import 'totp_page.dart';
-import '../util/platform_int.dart';
-import '../gate_lock/gate_voice_lock_settings.dart';
+import '../gate/gate_tab.dart';
+import '../port/port_page.dart';
+import '../port/mic_occupancy.dart';
+import '../services/gate_hub_client.dart';
+import '../gate_lock/voice_lock_controller.dart';
 
 /// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
 class VinChamShell extends StatefulWidget {
@@ -33,6 +33,10 @@ class VinChamShell extends StatefulWidget {
     this.initialSettings,
     this.settingsSaver,
     this.voiceStatusLoader,
+    this.gateHub,
+    this.gateMicProvider,
+    this.gatePollInterval = const Duration(seconds: 4),
+    this.voiceLockController,
   });
 
   final rust.KeyState? keyState;
@@ -58,13 +62,51 @@ class VinChamShell extends StatefulWidget {
   /// Optional voice status loader; defaults to the aug backend `/api/state`.
   final Future<Map<String, dynamic>?> Function()? voiceStatusLoader;
 
+  /// Optional Gate Hub client for the Gate tab (tests).
+  final GateHubClient? gateHub;
+
+  /// Optional mic occupancy provider for the Gate tab (tests).
+  final MicOccupancyProvider? gateMicProvider;
+
+  /// Gate Hub polling interval; [Duration.zero] disables polling (tests).
+  final Duration gatePollInterval;
+
+  /// Optional voice lock controller, used by the Setting tile to show state.
+  final GateVoiceLockController? voiceLockController;
+
   @override
   State<VinChamShell> createState() => _VinChamShellState();
 }
 
 class _VinChamShellState extends State<VinChamShell> {
-  // The /port-app/ deployment opens straight on the Port main page.
-  int _tab = Uri.base.path.startsWith('/port-app') ? 2 : 0;
+  static const int _gateTabIndex = 1;
+
+  // The /port-app/ deployment opens straight on the Gate tab, which now holds
+  // the mic strip and MCP connections that used to be on the Port main page.
+  int _tab = Uri.base.path.startsWith('/port-app') ? _gateTabIndex : 0;
+  final GlobalKey _lockSectionKey = GlobalKey();
+  bool _scrollToLockPending = false;
+
+  /// Switches to the Gate tab and scrolls to its 声音锁 section.
+  void _openGateLockSection() {
+    setState(() {
+      _tab = _gateTabIndex;
+      _scrollToLockPending = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollToLockPending) return;
+      _scrollToLockPending = false;
+      final ctx = _lockSectionKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 250),
+          alignment: 0.05,
+        );
+      }
+    });
+  }
+
   VinChamSkin _skin = VinChamSkin.porcelainRedwood;
 
   @override
@@ -76,14 +118,23 @@ class _VinChamShellState extends State<VinChamShell> {
         palette: palette,
         statusLoader: widget.voiceStatusLoader,
       ),
-      1 => _GateTab(widget: widget),
-      2 => PortMainPage(
-        onOpenTotp: () => Navigator.of(context).pushNamed('/totp'),
+      1 => GateTab(
+        lockSectionKey: _lockSectionKey,
+        hub: widget.gateHub,
+        micProvider: widget.gateMicProvider,
+        pollInterval: widget.gatePollInterval,
+        authorizationText: widget.keyState == rust.KeyState.greenActive
+            ? '绿钥匙可申请一次性 Challenge；验证仍需要可信声纹、语义密码和匹配的音频会话。'
+            : '红钥匙仅允许低风险 denoise；其他操作需要升级为绿钥匙。',
+        readinessLoaded: widget.gateReadiness != null,
       ),
+      2 => PortPage(totpAccountsLoader: widget.totpAccountsLoader),
       _ => _SettingTab(
         settingsPath: widget.settingsPath,
         initialSettings: widget.initialSettings,
         settingsSaver: widget.settingsSaver,
+        onOpenGateLock: _openGateLockSection,
+        voiceLockController: widget.voiceLockController,
       ),
     };
     return Theme(
@@ -402,287 +453,17 @@ class _StatChip extends StatelessWidget {
   );
 }
 
-class _GateTab extends StatelessWidget {
-  const _GateTab({required this.widget});
-  final VinChamShell widget;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(StSpace.md),
-    children: [
-      Text('Gate', style: StType.display),
-      const SizedBox(height: StSpace.sm),
-      Text('MCP server hub · Agent 注册 / 授权 / 断线', style: StType.caption),
-      const SizedBox(height: StSpace.md),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(StSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('MCP 桥接 Agent', style: StType.title),
-              const SizedBox(height: StSpace.sm),
-              if (widget.agents.isEmpty)
-                Text('暂无 Agent。', style: StType.body)
-              else
-                for (final agent in widget.agents)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      agent.online
-                          ? Icons.link_rounded
-                          : Icons.link_off_rounded,
-                    ),
-                    title: Text(agent.label),
-                    subtitle: Text(
-                      '${agent.transport} · ${agent.online ? '在线' : '离线'}${agent.micHandoff ? ' · 可交麦' : ''}',
-                    ),
-                  ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: StSpace.md),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(StSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('操作授权', style: StType.title),
-              const SizedBox(height: StSpace.sm),
-              Text(
-                widget.keyState == rust.KeyState.greenActive
-                    ? '绿钥匙可申请一次性 Challenge；验证仍需要可信声纹、语义密码和匹配的音频会话。'
-                    : '红钥匙仅允许低风险 denoise；其他操作需要升级为绿钥匙。',
-                style: StType.body,
-              ),
-              const SizedBox(height: StSpace.sm),
-              Text(
-                widget.gateReadiness == null
-                    ? 'readiness 未接入'
-                    : 'readiness 已读取',
-                style: StType.caption,
-              ),
-              const SizedBox(height: StSpace.sm),
-              OutlinedButton(
-                onPressed: () =>
-                    Navigator.of(context).pushNamed('/gate-readiness'),
-                child: const Text('查看只读 readiness'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _PortTab extends StatefulWidget {
-  const _PortTab({required this.widget});
-  final VinChamShell widget;
-
-  @override
-  State<_PortTab> createState() => _PortTabState();
-}
-
-class _PortTabState extends State<_PortTab> {
-  late Future<List<TotpAccountSummary>> _accounts;
-
-  @override
-  void initState() {
-    super.initState();
-    _accounts = _loadAccounts();
-  }
-
-  Future<List<TotpAccountSummary>> _loadAccounts() async {
-    final loader =
-        widget.widget.totpAccountsLoader ?? StBridge.totpListAccounts;
-    try {
-      return await loader();
-    } on Object {
-      return const <TotpAccountSummary>[];
-    }
-  }
-
-  void _reload() {
-    setState(() {
-      _accounts = _loadAccounts();
-    });
-  }
-
-  Future<void> _openTotpManager() async {
-    await Navigator.of(context).pushNamed('/totp');
-    if (mounted) _reload();
-  }
-
-  Future<void> _openAccount() async {
-    await Navigator.of(context).pushNamed('/account');
-  }
-
-  Future<void> _openReadPage(TotpAccountSummary account) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => TotpReadPage(account: account)),
-    );
-    if (mounted) _reload();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(StSpace.md),
-    children: [
-      Text('Port', style: StType.display),
-      const SizedBox(height: StSpace.sm),
-      Text('TOTP 验证码读码 + 账号登录', style: StType.caption),
-      const SizedBox(height: StSpace.md),
-      FutureBuilder<List<TotpAccountSummary>>(
-        future: _accounts,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Card(
-              child: Padding(
-                padding: EdgeInsets.all(StSpace.md),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            );
-          }
-          final accounts = snapshot.hasError
-              ? const <TotpAccountSummary>[]
-              : snapshot.data ?? const <TotpAccountSummary>[];
-          if (accounts.isEmpty) {
-            return Card(
-              child: Padding(
-                padding: const EdgeInsets.all(StSpace.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('验证码仓库尚未打开', style: StType.title),
-                    const SizedBox(height: StSpace.sm),
-                    Text(
-                      '可先粘贴网站提供的 otpauth:// 链接，打开或添加验证码账号。',
-                      style: StType.body,
-                    ),
-                    const SizedBox(height: StSpace.md),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _openTotpManager,
-                        icon: const Icon(Icons.link_rounded),
-                        label: const Text('粘贴 otpauth:// 链接'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(StSpace.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('TOTP 账号', style: StType.title),
-                  const SizedBox(height: StSpace.sm),
-                  for (final account in accounts)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(
-                        Icons.pin_outlined,
-                        color: StColors.accent,
-                      ),
-                      title: Text(
-                        account.issuer.isEmpty
-                            ? account.label
-                            : '${account.issuer} · ${account.label}',
-                      ),
-                      subtitle: Text(
-                        '${account.algorithm} · ${account.digits} 位 · ${platformInt64ToInt(account.periodMs) ~/ 1000} 秒',
-                      ),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => _openReadPage(account),
-                    ),
-                  const SizedBox(height: StSpace.sm),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _openTotpManager,
-                      icon: const Icon(Icons.link_rounded),
-                      label: const Text('粘贴 otpauth:// 链接'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-      const SizedBox(height: StSpace.md),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.login_rounded, color: StColors.accent),
-          title: const Text('登录 / 二次认证'),
-          subtitle: const Text('打开 SoundTitle 账号登录与二次认证'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: _openAccount,
-        ),
-      ),
-      const SizedBox(height: StSpace.md),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(StSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('2FA 统一核验与导入', style: StType.title),
-              const SizedBox(height: StSpace.xs),
-              Text(
-                '支持短信快捷指令拉起、Google 验证器批量导入、截图/相机 OCR、邮件码与一次性链接。',
-                style: StType.caption,
-              ),
-              const SizedBox(height: StSpace.sm),
-              Wrap(
-                spacing: StSpace.sm,
-                runSpacing: StSpace.sm,
-                children: [
-                  FilledButton.icon(
-                    onPressed: () =>
-                        Navigator.of(context).pushNamed('/port/verify'),
-                    icon: const Icon(Icons.verified_user_outlined),
-                    label: const Text('统一 2FA 核验'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      await Navigator.of(context).pushNamed('/port/import');
-                      if (mounted) _reload();
-                    },
-                    icon: const Icon(Icons.qr_code_scanner_rounded),
-                    label: const Text('扫码 / 截图导入 & OCR'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: StSpace.md),
-      const Card(
-        child: ListTile(
-          leading: Icon(Icons.key_outlined),
-          title: Text('Key Safe'),
-          subtitle: Text('密钥保险库 · 尚未配置'),
-        ),
-      ),
-    ],
-  );
-}
-
 class _SettingTab extends StatefulWidget {
   const _SettingTab({
     this.settingsPath,
     this.initialSettings,
     this.settingsSaver,
+    this.onOpenGateLock,
+    this.voiceLockController,
   });
+
+  final VoidCallback? onOpenGateLock;
+  final GateVoiceLockController? voiceLockController;
 
   final String? settingsPath;
   final VoiceSettings? initialSettings;
@@ -831,7 +612,10 @@ class _SettingTabState extends State<_SettingTab> {
           Text(_status!, style: StType.caption),
         ],
         const SizedBox(height: StSpace.md),
-        const GateVoiceLockSettingsCard(),
+        _GateVoiceLockLink(
+          onTap: widget.onOpenGateLock,
+          controller: widget.voiceLockController,
+        ),
       ],
     );
   }
@@ -922,6 +706,62 @@ class _ReadOnlySetting extends StatelessWidget {
           const SizedBox(height: StSpace.xs),
           const Text('暂不支持修改', style: StType.caption),
         ],
+      ),
+    );
+  }
+}
+
+/// Setting entry for the Gate voice lock. It only links to the Gate tab's
+/// 声音锁 section; no passphrase UI or Port login lives in Setting.
+class _GateVoiceLockLink extends StatefulWidget {
+  const _GateVoiceLockLink({this.onTap, this.controller});
+
+  final VoidCallback? onTap;
+  final GateVoiceLockController? controller;
+
+  @override
+  State<_GateVoiceLockLink> createState() => _GateVoiceLockLinkState();
+}
+
+class _GateVoiceLockLinkState extends State<_GateVoiceLockLink> {
+  late final GateVoiceLockController _c =
+      widget.controller ?? GateVoiceLockController.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_refresh);
+    if (!_c.isLoaded) _c.load();
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_refresh);
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = !_c.isLoaded
+        ? '前往 Gate 页的「声音锁」设置'
+        : _c.isEnabled
+        ? '已开启 · 前往 Gate 页的「声音锁」修改'
+        : '未开启 · 前往 Gate 页的「声音锁」设置';
+    return Card(
+      key: const ValueKey('setting-gate-voice-lock-link'),
+      child: ListTile(
+        leading: const Icon(Icons.lock_outline_rounded),
+        title: const Text('Gate 声音锁'),
+        subtitle: Text(
+          state,
+          key: const ValueKey('setting-gate-voice-lock-state'),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: widget.onTap,
       ),
     );
   }

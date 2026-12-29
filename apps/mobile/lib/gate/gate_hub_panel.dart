@@ -8,18 +8,22 @@ import '../platform/url_opener.dart';
 import '../port/mic_occupancy.dart';
 import '../services/gate_hub_client.dart';
 
-/// Vincham Port main page: mic strip (top), connected services (middle),
-/// searchable collapsible provider catalog + custom connection (bottom).
-class PortMainPage extends StatefulWidget {
-  const PortMainPage({
+/// Gate hub panel: mic strip (top), connected services with heartbeat (middle),
+/// searchable collapsible provider catalog + custom MCP connection (bottom).
+///
+/// Moved here from the Port page: Gate owns the mic and MCP connections.
+class GateHubPanel extends StatefulWidget {
+  const GateHubPanel({
     super.key,
     this.hub,
     this.micProvider,
     this.pollInterval = const Duration(seconds: 4),
     this.openUrl,
     this.listen,
-    this.onOpenTotp,
     this.clock,
+    this.embedded = false,
+    this.leading = const <Widget>[],
+    this.trailing = const <Widget>[],
   });
 
   final GateHubClient? hub;
@@ -27,14 +31,24 @@ class PortMainPage extends StatefulWidget {
   final Duration pollInterval;
   final bool Function(String url)? openUrl;
   final Future<String?> Function()? listen;
-  final VoidCallback? onOpenTotp;
   final DateTime Function()? clock;
 
+  /// When true the panel renders its sections as a plain [Column] without its
+  /// own scroll view, header or pull-to-refresh, so the Gate tab can host it
+  /// inside one scroll view together with the voice lock and authorisation.
+  final bool embedded;
+
+  /// Extra widgets shown above the mic strip when [embedded].
+  final List<Widget> leading;
+
+  /// Extra widgets shown below the custom connection when [embedded].
+  final List<Widget> trailing;
+
   @override
-  State<PortMainPage> createState() => _PortMainPageState();
+  State<GateHubPanel> createState() => _GateHubPanelState();
 }
 
-class _PortMainPageState extends State<PortMainPage> {
+class _GateHubPanelState extends State<GateHubPanel> {
   late final GateHubClient _hub = widget.hub ?? GateHubClient();
   late final MicOccupancyProvider _mic =
       widget.micProvider ?? createMicOccupancyProvider(_hub);
@@ -276,6 +290,65 @@ class _PortMainPageState extends State<PortMainPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final banners = <Widget>[
+      if (_error != null) ...[
+        const SizedBox(height: StSpace.sm),
+        _Banner(
+          key: const ValueKey('port-error'),
+          text: _error!,
+          color: scheme.error,
+          icon: Icons.error_outline,
+        ),
+      ],
+      if (_notice != null) ...[
+        const SizedBox(height: StSpace.sm),
+        _Banner(
+          key: const ValueKey('port-notice'),
+          text: _notice!,
+          color: scheme.primary,
+          icon: Icons.info_outline,
+          onClose: () => setState(() => _notice = null),
+        ),
+      ],
+    ];
+    final sections = <Widget>[
+      const SizedBox(height: StSpace.md),
+      _micStrip(scheme),
+      const SizedBox(height: StSpace.lg),
+      _services(scheme),
+      const SizedBox(height: StSpace.lg),
+      _providers(scheme),
+      const SizedBox(height: StSpace.sm),
+      _custom(scheme),
+    ];
+    if (widget.embedded) {
+      return Column(
+        key: const ValueKey('gate-hub-panel'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...widget.leading,
+          Align(
+            alignment: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_refreshedAt != null)
+                  Text('更新 ${_fmtClock(_refreshedAt!)}', style: StType.caption),
+                IconButton(
+                  key: const ValueKey('port-refresh'),
+                  tooltip: '刷新',
+                  onPressed: () => _refresh(),
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+              ],
+            ),
+          ),
+          ...banners,
+          ...sections,
+          ...widget.trailing,
+        ],
+      );
+    }
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -289,7 +362,7 @@ class _PortMainPageState extends State<PortMainPage> {
         children: [
           Row(
             children: [
-              Text('Port', style: StType.display),
+              Text('Gate', style: StType.display),
               const Spacer(),
               if (_refreshedAt != null)
                 Text('更新 ${_fmtClock(_refreshedAt!)}', style: StType.caption),
@@ -299,43 +372,11 @@ class _PortMainPageState extends State<PortMainPage> {
                 onPressed: () => _refresh(),
                 icon: const Icon(Icons.refresh_rounded),
               ),
-              if (widget.onOpenTotp != null)
-                IconButton(
-                  key: const ValueKey('port-open-totp'),
-                  tooltip: 'TOTP 验证码仓库',
-                  onPressed: widget.onOpenTotp,
-                  icon: const Icon(Icons.pin_outlined),
-                ),
               const SizedBox(width: 40),
             ],
           ),
-          if (_error != null) ...[
-            const SizedBox(height: StSpace.sm),
-            _Banner(
-              key: const ValueKey('port-error'),
-              text: _error!,
-              color: scheme.error,
-              icon: Icons.error_outline,
-            ),
-          ],
-          if (_notice != null) ...[
-            const SizedBox(height: StSpace.sm),
-            _Banner(
-              key: const ValueKey('port-notice'),
-              text: _notice!,
-              color: scheme.primary,
-              icon: Icons.info_outline,
-              onClose: () => setState(() => _notice = null),
-            ),
-          ],
-          const SizedBox(height: StSpace.md),
-          _micStrip(scheme),
-          const SizedBox(height: StSpace.lg),
-          _services(scheme),
-          const SizedBox(height: StSpace.lg),
-          _providers(scheme),
-          const SizedBox(height: StSpace.sm),
-          _custom(scheme),
+          ...banners,
+          ...sections,
         ],
       ),
     );
@@ -714,7 +755,7 @@ class _ServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final problem = _PortMainPageState._hasProblem(app);
+    final problem = _GateHubPanelState._hasProblem(app);
     final statusText = problem
         ? (app.status == 'failed' ? '连接失败' : (app.online ? '有异常' : '离线'))
         : '在线';

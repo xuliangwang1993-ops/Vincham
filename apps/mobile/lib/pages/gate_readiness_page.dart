@@ -3,10 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/generated/gate.dart';
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
+import 'gate_page.dart';
 
 /// Read-only Gate readiness snapshot. It never authorizes an operation.
 class GateReadinessPage extends StatefulWidget {
-  const GateReadinessPage({super.key, this.readiness, this.loadReadiness});
+  const GateReadinessPage({
+    super.key,
+    this.readiness,
+    this.loadReadiness,
+    this.agents = const <GateAgentInfo>[],
+  });
+
+  /// Rust-core MCP agent registry (local IPC / MCP bridge). Shown here as
+  /// readiness information; the Gate tab lists only Gate Hub services.
+  final List<GateAgentInfo> agents;
 
   final GateReadiness? readiness;
   final Future<GateReadiness> Function()? loadReadiness;
@@ -184,6 +194,42 @@ class _GateReadinessPageState extends State<GateReadinessPage> {
               title: const Text('生产授权入口关闭'),
               subtitle: Text(
                 unreadyReason ?? 'readiness 为 false 或未接入时，不能申请 Challenge。',
+              ),
+            ),
+          ),
+          const SizedBox(height: StSpace.md),
+          Card(
+            key: const ValueKey('gate-readiness-rust-agents'),
+            child: Padding(
+              padding: const EdgeInsets.all(StSpace.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Rust 核心 MCP 桥接 Agent', style: StType.title),
+                  const SizedBox(height: StSpace.xs),
+                  const Text(
+                    '本机 Rust 核心登记的 MCP / IPC Agent，只读。已连接的服务以 Gate 页的 Gate Hub 列表为准。',
+                    style: StType.caption,
+                  ),
+                  const SizedBox(height: StSpace.sm),
+                  if (widget.agents.isEmpty)
+                    const Text('暂无 Agent。', style: StType.body)
+                  else
+                    for (final agent in widget.agents)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          agent.online
+                              ? Icons.link_rounded
+                              : Icons.link_off_rounded,
+                        ),
+                        title: Text(agent.label),
+                        subtitle: Text(
+                          '${agent.transport} · ${agent.online ? '在线' : '离线'}'
+                          '${agent.micHandoff ? ' · 可交麦' : ''}',
+                        ),
+                      ),
+                ],
               ),
             ),
           ),

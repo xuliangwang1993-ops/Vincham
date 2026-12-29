@@ -2,10 +2,15 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'passphrase_crypto.dart';
-import 'port_session_login_panel.dart';
 import 'voice_lock_controller.dart';
+import 'voice_lock_voiceprint.dart';
 
-/// Settings card for the gate spoken-passphrase lock.
+/// Gate "声音锁" section: spoken passphrase set / change / disable, fuzzy
+/// threshold, idle re-lock timeout and the voiceprint toggle.
+///
+/// Lives on the Gate page (Gate owns the lock). It deliberately has no Port
+/// login: the Port session login lives on the Port page. The lock only depends
+/// on the stored Port session as a service (STT on Windows, voiceprint).
 class GateVoiceLockSettingsCard extends StatefulWidget {
   const GateVoiceLockSettingsCard({super.key, this.controller});
 
@@ -75,70 +80,39 @@ class _GateVoiceLockSettingsCardState extends State<GateVoiceLockSettingsCard> {
       }
     }
     if (!mounted) return;
-    final entered = await _askNewPhrase();
-    if (entered == null) return;
-    final error = await _c.setPassphrase(entered, currentPhrase: current);
-    if (!mounted) return;
-    setState(() => _status = error ?? '口令已保存，声音锁已开启');
-  }
-
-  Future<String?> _askNewPhrase() async {
-    final controller = TextEditingController();
-    String? heard;
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialog) => AlertDialog(
-          title: const Text('设置口令（一句话，不是数字）'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('输入或读出一句口令，例如“芝麻开门今天天气好”。只保存加盐哈希，不保存原文。'),
-              const SizedBox(height: 8),
-              TextField(
-                key: const ValueKey('voice-lock-new-phrase'),
-                controller: controller,
-                autofocus: true,
-                decoration: const InputDecoration(hintText: '口令短语'),
-              ),
-              if (heard != null) Text('听到：$heard'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              key: const ValueKey('voice-lock-speak-phrase'),
-              onPressed: () async {
-                final attempt = await _c.speech.capture();
-                heard = attempt.transcript;
-                if (heard != null && heard!.trim().isNotEmpty) {
-                  controller.text = heard!.trim();
-                }
-                setDialog(() {});
-              },
-              child: const Text('用说话输入'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              key: const ValueKey('voice-lock-save-phrase'),
-              onPressed: () => Navigator.of(ctx).pop(controller.text),
-              child: const Text('保存'),
-            ),
-          ],
-        ),
-      ),
-    );
-    controller.dispose();
-    if (result == null) return null;
-    final problem = passphraseProblem(result);
-    if (problem != null) {
-      setState(() => _status = problem);
-      return null;
+    setState(() {
+      _busy = true;
+      _status = '请朗读新口令，至少四个字';
+    });
+    try {
+      final attempt = await _c.speech.capture();
+      if (!mounted) return;
+      final audio = attempt.wavBytes;
+      final entered = attempt.transcript?.trim() ?? '';
+      if (!attempt.sttAvailable || audio == null || audio.isEmpty) {
+        _status = '没有可验证的录音，未保存';
+        return;
+      }
+      final problem = passphraseProblem(entered);
+      if (problem != null) {
+        _status = problem;
+        return;
+      }
+      final check = await _c.voiceprint.check(audio, transcript: entered);
+      if (!mounted) return;
+      if (check.outcome == VoiceprintOutcome.mismatched ||
+          (_c.record.requireVoiceprint &&
+              check.outcome != VoiceprintOutcome.matched)) {
+        _status = '声纹未通过，未保存口令';
+        return;
+      }
+      final error = await _c.setPassphrase(entered, currentPhrase: current);
+      _status = error ?? '口令已保存，声音锁已开启';
+    } on Object {
+      _status = '设置未确认，请重试';
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-    return result;
   }
 
   Future<void> _disable() async {
@@ -187,8 +161,14 @@ class _GateVoiceLockSettingsCardState extends State<GateVoiceLockSettingsCard> {
               children: [
                 FilledButton(
                   key: const ValueKey('voice-lock-set'),
-                  onPressed: _busy ? null : _setOrChange,
-                  child: Text(has ? '修改口令' : '设置口令'),
+                  onPressed: _busy || kIsWeb ? null : _setOrChange,
+                  child: Text(
+                    kIsWeb
+                        ? '请在 App 设置口令'
+                        : has
+                        ? '修改口令'
+                        : '设置口令',
+                  ),
                 ),
                 if (_c.isEnabled)
                   OutlinedButton(
@@ -225,7 +205,7 @@ class _GateVoiceLockSettingsCardState extends State<GateVoiceLockSettingsCard> {
                 key: const ValueKey('voice-lock-voiceprint'),
                 contentPadding: EdgeInsets.zero,
                 title: const Text('开锁时同时核对声纹'),
-                subtitle: const Text('声纹不可用时会明确提示，只按口令文字开锁。'),
+                subtitle: const Text('开启后声纹不可用时保持锁定。解锁需要 Port 确认。'),
                 value: record.requireVoiceprint,
                 onChanged: (v) => _c.updateOptions(requireVoiceprint: v),
               ),
@@ -236,7 +216,6 @@ class _GateVoiceLockSettingsCardState extends State<GateVoiceLockSettingsCard> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
-            const PortSessionLoginPanel(),
             if (isIos)
               Text(
                 'iOS 不允许应用阻止切换到其他应用；如需锁定屏幕，请在系统设置中开启“引导式访问”。',

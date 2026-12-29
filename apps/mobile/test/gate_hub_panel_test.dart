@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:soundtitle/pages/port_main_page.dart';
+import 'package:soundtitle/gate/gate_hub_panel.dart';
 import 'package:soundtitle/port/mic_occupancy.dart';
 import 'package:soundtitle/port/windows_mic_registry_io.dart';
 import 'package:soundtitle/services/gate_hub_client.dart';
@@ -173,7 +173,7 @@ Future<void> pumpPort(
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: PortMainPage(
+        body: GateHubPanel(
           hub: hub,
           micProvider: HubMicOccupancyProvider(hub),
           pollInterval: Duration.zero,

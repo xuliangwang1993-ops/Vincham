@@ -1,3 +1,8 @@
+//! NOTE (RETIRED as active Gate registry):
+//! The single authoritative Gate service/MCP/agent registry is now Python
+//! `/opt/gate-hub/hub.py` (accessed via `/gatehub/` and `/gatemcp/mcp`).
+//! This module is retained only for local FFI compatibility and unit tests;
+//! TOTP vault, audit chain, and key state remain active in `soundtitle-core`.
 //! SoundTitle MCP hub.
 //!
 //! The voice lock acts as an MCP server (a hub): multiple Gate agents connect
