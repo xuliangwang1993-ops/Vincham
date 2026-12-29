@@ -32,9 +32,31 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>soundtitle</string>
+				<string>vincham</string>
 			</array>
 		</dict>
 	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>x-web-search</string>
+		<string>googlechrome</string>
+		<string>googlegmail</string>
+		<string>message</string>
+		<string>ms-outlook</string>
+		<string>whatsapp</string>
+		<string>tg</string>
+		<string>slack</string>
+		<string>commbank</string>
+		<string>nab</string>
+		<string>westpac</string>
+		<string>anz</string>
+		<string>github</string>
+		<string>twitter</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Vincham Port 使用相机扫描二次认证二维码和识别图片验证码。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Vincham Port 使用相册读取您选择的截图中的二维码或图片验证码。</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>

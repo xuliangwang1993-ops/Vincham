@@ -53,7 +53,9 @@ import WidgetKit
       self?.emitEvent(payload)
     }
     if let url = launchOptions?[.url] as? URL {
-      _ = handleIncomingURL(url)
+      if !PortNativePlugin.shared.handleIncomingUrl(url) {
+        _ = handleIncomingURL(url)
+      }
     }
     if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
       handleShortcutItem(shortcutItem)
@@ -72,6 +74,9 @@ import WidgetKit
     open url: URL,
     options: [UIApplication.OpenURLOptionsKey: Any] = [:]
   ) -> Bool {
+    if PortNativePlugin.shared.handleIncomingUrl(url) {
+      return true
+    }
     if handleIncomingURL(url) {
       return true
     }
@@ -96,6 +101,7 @@ import WidgetKit
     }
     channelsConfigured = true
     let messenger = registrar.messenger()
+    PortNativePlugin.shared.register(with: messenger)
 
     let methodChannel = FlutterMethodChannel(
       name: Self.methodChannelName,
@@ -398,40 +404,3 @@ import WidgetKit
     if #available(iOS 14.0, *) {
       WidgetCenter.shared.reloadAllTimelines()
     }
-    if #available(iOS 18.0, *) {
-      ControlCenter.shared.reloadAllControls()
-    }
-    #endif
-  }
-
-  private func emitFeedback(action: String, ok: Bool, message: String) {
-    emitEvent([
-      "event": "action_feedback",
-      "action": action,
-      "ok": ok,
-      "message": message,
-      "timestampMs": Int64(Date().timeIntervalSince1970 * 1000),
-    ])
-  }
-
-  private func emitEvent(_ payload: [String: Any]) {
-    DispatchQueue.main.async { [weak self] in
-      self?.eventSink?(payload)
-    }
-  }
-}
-
-extension AppDelegate: FlutterStreamHandler {
-  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-    eventSink = events
-    if let pending = pendingActionEvent {
-      events(pending)
-    }
-    return nil
-  }
-
-  func onCancel(withArguments arguments: Any?) -> FlutterError? {
-    eventSink = nil
-    return nil
-  }
-}
