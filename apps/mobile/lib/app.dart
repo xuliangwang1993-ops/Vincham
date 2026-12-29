@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -24,7 +25,11 @@ import 'pages/post_process_page.dart';
 import 'pages/recordings_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/totp_page.dart';
+import 'pages/port_import_page.dart';
+import 'pages/port_verify_page.dart';
 import 'pages/totp_policy_page.dart';
+import 'port/incoming_verification.dart';
+import 'port/port_native_channels.dart';
 import 'platform/secure_key_channel.dart';
 import 'platform/trusted_capture_channel.dart';
 
@@ -45,6 +50,41 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   bool _lifecycleBusy = false;
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  StreamSubscription<IncomingVerification>? _deepLinkSub;
+  String _deviceId = 'vincham-mobile-device';
+
+  @override
+  void initState() {
+    super.initState();
+    _initPortDeepLinks();
+  }
+
+  @override
+  void dispose() {
+    _deepLinkSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _initPortDeepLinks() async {
+    _deepLinkSub = PortNativeChannels.incomingStream.listen(
+      _openIncomingVerify,
+    );
+    final initial = await PortNativeChannels.initializeDeepLinks();
+    if (initial != null && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openIncomingVerify(initial);
+      });
+    }
+  }
+
+  void _openIncomingVerify(IncomingVerification incoming) {
+    _navigatorKey.currentState?.push(
+      MaterialPageRoute<void>(
+        builder: (_) => PortVerifyPage(incoming: incoming, deviceId: _deviceId),
+      ),
+    );
+  }
 
   Future<void> _runLifecycle(Future<rust.KeyStatus> Function() action) async {
     if (_lifecycleBusy) return;
@@ -83,6 +123,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     final path = await _prepareCoreStorage();
     accountStoragePath = path;
     final id = await _stableInstallId(path);
+    _deviceId = id;
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
     _gateReadiness = await StBridge.getGateReadiness();
@@ -136,6 +177,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: _navigatorKey,
     scaffoldMessengerKey: _messengerKey,
     title: 'SoundTitle',
     debugShowCheckedModeBanner: false,
@@ -192,6 +234,15 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       ),
       '/totp': (_) => const TotpPage(),
       '/totp-policy': (_) => const TotpPolicyPage(),
+      '/port/import': (_) => const PortImportPage(),
+      '/port/verify': (_) => PortVerifyPage(
+        incoming: IncomingVerification(
+          id: 'manual_${DateTime.now().microsecondsSinceEpoch}',
+          source: IncomingVerificationSource.voiceReadout,
+          receivedAt: DateTime.now(),
+        ),
+        deviceId: _deviceId,
+      ),
     },
     home: FutureBuilder<(rust.KeyStatus, bool)>(
       future: startup,

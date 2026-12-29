@@ -623,6 +623,44 @@ class _PortTabState extends State<_PortTab> {
         ),
       ),
       const SizedBox(height: StSpace.md),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(StSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('2FA 统一核验与导入', style: StType.title),
+              const SizedBox(height: StSpace.xs),
+              Text(
+                '支持短信快捷指令拉起、Google 验证器批量导入、截图/相机 OCR、邮件码与一次性链接。',
+                style: StType.caption,
+              ),
+              const SizedBox(height: StSpace.sm),
+              Wrap(
+                spacing: StSpace.sm,
+                runSpacing: StSpace.sm,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed('/port/verify'),
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: const Text('统一 2FA 核验'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Navigator.of(context).pushNamed('/port/import');
+                      if (mounted) _reload();
+                    },
+                    icon: const Icon(Icons.qr_code_scanner_rounded),
+                    label: const Text('扫码 / 截图导入 & OCR'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: StSpace.md),
       const Card(
         child: ListTile(
           leading: Icon(Icons.key_outlined),
