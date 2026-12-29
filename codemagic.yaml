@@ -218,9 +218,13 @@ workflows:
           cd "$CM_BUILD_DIR/apps/mobile"
           BUILT_DIR=$(xcodebuild -project ios/Runner.xcodeproj -scheme Runner -configuration Release -showBuildSettings 2>/dev/null | awk -F" = " '($1 ~ /BUILT_PRODUCTS_DIR/) {print $2; exit}')
           if [ -z "$BUILT_DIR" ]; then echo "BUILT_PRODUCTS_DIR unresolved" >&2; exit 1; fi
-          mkdir -p "$BUILT_DIR"
-          cp "$CM_BUILD_DIR/wireguard-go-out/libwg-go.a" "$BUILT_DIR/libwg-go.a"
-          cp "$CM_BUILD_DIR/wireguard-go-out/wireguard-go-version.h" "$BUILT_DIR/wireguard-go-version.h"
+          ARCHIVE_PRODUCTS_DIR="${BUILT_DIR/\/Build\/Products\/Release-iphoneos/\/Build\/Intermediates.noindex\/ArchiveIntermediates\/Runner\/BuildProductsPath\/Release-iphoneos}"
+          for out_dir in "$BUILT_DIR" "$ARCHIVE_PRODUCTS_DIR"; do
+            mkdir -p "$out_dir"
+            cp "$CM_BUILD_DIR/wireguard-go-out/libwg-go.a" "$out_dir/libwg-go.a"
+            cp "$CM_BUILD_DIR/wireguard-go-out/wireguard-go-version.h" "$out_dir/wireguard-go-version.h"
+          done
+          echo "Seed static library into $ARCHIVE_PRODUCTS_DIR"
           xcode-project use-profiles --project ios/Runner.xcodeproj --profile "$HOME/Library/MobileDevice/Provisioning Profiles/*.mobileprovision" --export-options-plist "$CM_BUILD_DIR/ExportOptions.plist"
           flutter build ipa --release --export-options-plist="$CM_BUILD_DIR/ExportOptions.plist" --verbose
           unzip -Z1 build/ios/ipa/*.ipa | rg 'PlugIns/(OverlayTunnelExtension|SoundTitleWidgetExtension)\.appex'
