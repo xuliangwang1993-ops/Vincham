@@ -1,24 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../platform/support_dir.dart';
-
+import '../account/account_identity.dart';
 import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
 import '../bridge/generated/totp_vault.dart';
+import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
-import '../components/vincham_four_state_lamp.dart';
-import '../services/vincham_voice_api.dart';
 import '../design/vincham_theme.dart';
-import 'vincham_keys.dart';
-import '../platform/settings_store.dart';
-import 'gate_page.dart';
 import '../gate/gate_tab.dart';
-import '../port/port_page.dart';
+import '../gate/mcp_bridge.dart';
+import '../gate_lock/voice_lock_speech.dart';
+import '../overlay/link_status.dart';
+import '../overlay/overlay_channel.dart';
+import '../overlay/overlay_channel_client.dart';
+import '../overlay/overlay_profile_store.dart';
+import '../platform/settings_store.dart';
 import '../port/mic_occupancy.dart';
+import '../port/port_page.dart';
 import '../services/gate_hub_client.dart';
-import '../gate_lock/voice_lock_controller.dart';
+import '../services/vincham_voice_api.dart';
+import '../voiceprint/voiceprint_sample_library.dart';
+import 'gate_page.dart';
+import 'vincham_keys.dart';
 
-/// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
+/// Four-tab Vin-Cham shell: Control / Gate / Port / Setting.
 class VinChamShell extends StatefulWidget {
   const VinChamShell({
     super.key,
@@ -37,6 +42,16 @@ class VinChamShell extends StatefulWidget {
     this.gateMicProvider,
     this.gatePollInterval = const Duration(seconds: 4),
     this.voiceLockController,
+    this.accountLoader,
+    this.speech,
+    this.overlayChannel,
+    this.profileStore,
+    this.semanticPasswordSaver,
+    this.voiceprintLibrary,
+    this.listen,
+    this.portTargetsLoader,
+    this.portAuthFetcher,
+    this.portOnOpenUrl,
   });
 
   final rust.KeyState? keyState;
@@ -71,8 +86,32 @@ class VinChamShell extends StatefulWidget {
   /// Gate Hub polling interval; [Duration.zero] disables polling (tests).
   final Duration gatePollInterval;
 
-  /// Optional voice lock controller, used by the Setting tile to show state.
-  final GateVoiceLockController? voiceLockController;
+  /// Optional voice lock controller (kept for compatibility with callers).
+  final Object? voiceLockController;
+
+  /// SoundTitle account identity loader (login status on Control).
+  final Future<AccountIdentity?> Function()? accountLoader;
+
+  /// Speech capture used by Setting (语义密码 / 麦克风语义录入 / 听音测试).
+  final VoiceLockSpeech? speech;
+
+  /// Overlay transport channel + profile store (link status / device list).
+  final OverlayChannel? overlayChannel;
+  final OverlayProfileStore? profileStore;
+
+  /// Saves the semantic password; defaults to [StBridge.updateSemanticPassword].
+  final Future<void> Function(String password)? semanticPasswordSaver;
+
+  /// Voiceprint sample library writer; defaults to the shared Port backend one.
+  final VoiceprintSampleLibrary? voiceprintLibrary;
+
+  /// Speech-to-text for voice commands (tests).
+  final Future<String?> Function()? listen;
+
+  /// Port authorization targets / browser authenticator fetch / jump opener.
+  final Future<List<PortAuthTarget>> Function()? portTargetsLoader;
+  final PortAuthFetcher? portAuthFetcher;
+  final Future<bool> Function(String url)? portOnOpenUrl;
 
   @override
   State<VinChamShell> createState() => _VinChamShellState();
@@ -81,33 +120,40 @@ class VinChamShell extends StatefulWidget {
 class _VinChamShellState extends State<VinChamShell> {
   static const int _gateTabIndex = 1;
 
-  // The /port-app/ deployment opens straight on the Gate tab, which now holds
-  // the mic strip and MCP connections that used to be on the Port main page.
   int _tab = Uri.base.path.startsWith('/port-app') ? _gateTabIndex : 0;
-  final GlobalKey _lockSectionKey = GlobalKey();
-  bool _scrollToLockPending = false;
+  VinChamSkin _skin = VinChamSkin.porcelainRedwood;
+  AccountIdentity? _account;
+  bool _accountLoaded = false;
 
-  /// Switches to the Gate tab and scrolls to its 声音锁 section.
-  void _openGateLockSection() {
-    setState(() {
-      _tab = _gateTabIndex;
-      _scrollToLockPending = true;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollToLockPending) return;
-      _scrollToLockPending = false;
-      final ctx = _lockSectionKey.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          duration: const Duration(milliseconds: 250),
-          alignment: 0.05,
-        );
+  @override
+  void initState() {
+    super.initState();
+    _loadAccount();
+  }
+
+  Future<void> _loadAccount() async {
+    final loader = widget.accountLoader;
+    AccountIdentity? identity;
+    if (loader != null) {
+      try {
+        identity = await loader();
+      } on Object {
+        identity = null;
       }
+    }
+    if (!mounted) return;
+    setState(() {
+      _account = identity;
+      _accountLoaded = true;
     });
   }
 
-  VinChamSkin _skin = VinChamSkin.porcelainRedwood;
+  bool get _loggedIn => _account != null;
+
+  Future<void> _openLogin() async {
+    await Navigator.of(context).pushNamed('/account');
+    await _loadAccount();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -117,24 +163,39 @@ class _VinChamShellState extends State<VinChamShell> {
         widget: widget,
         palette: palette,
         statusLoader: widget.voiceStatusLoader,
+        account: _account,
+        accountLoaded: _accountLoaded,
+        loggedIn: _loggedIn,
+        onOpenLogin: _openLogin,
       ),
       1 => GateTab(
-        lockSectionKey: _lockSectionKey,
         hub: widget.gateHub,
         micProvider: widget.gateMicProvider,
         pollInterval: widget.gatePollInterval,
-        authorizationText: widget.keyState == rust.KeyState.greenActive
-            ? '绿钥匙可申请一次性 Challenge；验证仍需要可信声纹、语义密码和匹配的音频会话。'
-            : '红钥匙仅允许低风险 denoise；其他操作需要升级为绿钥匙。',
-        readinessLoaded: widget.gateReadiness != null,
+        listen: widget.listen,
+        speech: widget.speech,
+        voiceprintLibrary: widget.voiceprintLibrary,
+        enabled: _loggedIn,
+        overlayChannel: widget.overlayChannel,
+        profileStore: widget.profileStore,
       ),
-      2 => PortPage(totpAccountsLoader: widget.totpAccountsLoader),
+      2 => PortPage(
+        totpAccountsLoader: widget.totpAccountsLoader,
+        targetsLoader: widget.portTargetsLoader,
+        authFetcher: widget.portAuthFetcher,
+        speech: widget.speech,
+        onOpenUrl: widget.portOnOpenUrl,
+      ),
       _ => _SettingTab(
         settingsPath: widget.settingsPath,
         initialSettings: widget.initialSettings,
         settingsSaver: widget.settingsSaver,
-        onOpenGateLock: _openGateLockSection,
-        voiceLockController: widget.voiceLockController,
+        loggedIn: _loggedIn,
+        speech: widget.speech,
+        overlayChannel: widget.overlayChannel,
+        profileStore: widget.profileStore,
+        semanticPasswordSaver: widget.semanticPasswordSaver,
+        voiceprintLibrary: widget.voiceprintLibrary,
       ),
     };
     return Theme(
@@ -200,10 +261,18 @@ class _ControlTab extends StatefulWidget {
     required this.widget,
     required this.palette,
     this.statusLoader,
+    required this.account,
+    required this.accountLoaded,
+    required this.loggedIn,
+    required this.onOpenLogin,
   });
   final VinChamShell widget;
   final VinChamPalette palette;
   final Future<Map<String, dynamic>?> Function()? statusLoader;
+  final AccountIdentity? account;
+  final bool accountLoaded;
+  final bool loggedIn;
+  final VoidCallback onOpenLogin;
 
   @override
   State<_ControlTab> createState() => _ControlTabState();
@@ -232,26 +301,25 @@ class _ControlTabState extends State<_ControlTab> {
     });
   }
 
+  String get _loginText {
+    if (!widget.accountLoaded) return '查询中…';
+    final a = widget.account;
+    if (a == null) return '未登录';
+    return a.email == null ? '已登录 · ${a.subject}' : '已登录 · ${a.email}';
+  }
+
+  String get _voiceprintText {
+    final vs = _voiceState;
+    if (vs == null) return _loaded ? '未接通' : '查询中…';
+    if (vs['identity_registered'] == true) return '已登记';
+    return '未登记';
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final state = widget.widget.keyState;
     final green = state == rust.KeyState.greenActive;
-    final round = state == null ? 0 : 4;
-    final vs = _voiceState;
-    final thresholds = vs?['thresholds'];
-    final minSamples = thresholds is Map
-        ? (thresholds['min_samples'] as num?)?.toInt() ?? 5
-        : 5;
-    final sampleCount = (vs?['sample_count'] as num?)?.toInt() ?? 0;
-    final voicedSeconds = (vs?['voiced_seconds'] as num?)?.toDouble() ?? 0;
-    final consistency = (vs?['consistency'] as num?)?.toDouble();
-    final score = (vs?['score'] as num?)?.toDouble();
-    final qualityValue = consistency != null
-        ? consistency.toStringAsFixed(2)
-        : score != null
-        ? score.toStringAsFixed(1)
-        : '未接通';
     return ListView(
       padding: const EdgeInsets.all(StSpace.sm),
       children: [
@@ -266,68 +334,66 @@ class _ControlTabState extends State<_ControlTab> {
                   style: StType.label.copyWith(color: palette.primary),
                 ),
                 const SizedBox(height: StSpace.sm),
-                Text('身份中枢', style: StType.display),
+                const Text('身份中枢', style: StType.display),
               ],
             ),
-            TourbillonRing(round: green ? 5 : round),
+            TourbillonRing(round: green ? 5 : 0),
           ],
         ),
         const SizedBox(height: StSpace.sm),
-        _KeyPanel(green: green, round: round, palette: palette, state: state),
-        const SizedBox(height: StSpace.sm),
-        VinChamFourStateLamp(state: vs, onRefresh: _refresh),
-        Row(
-          children: [
-            Expanded(
-              child: _StatChip(
-                label: '声纹状态',
-                value: vs == null
-                    ? (_loaded ? '未登录/未接通' : '查询中…')
-                    : (vs['identity_registered'] == true ? '已登记' : '未通过，未接通'),
-              ),
+        Card(
+          key: const ValueKey('control-login-card'),
+          child: ListTile(
+            key: const ValueKey('control-login-entry'),
+            leading: const Icon(Icons.account_circle_outlined),
+            title: const Text('SoundTitle 登录'),
+            subtitle: Text(
+              _loginText,
+              key: const ValueKey('control-login-state'),
             ),
-            const SizedBox(width: StSpace.sm),
-            Expanded(
-              child: _StatChip(label: '活体得分', value: qualityValue),
-            ),
-          ],
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: widget.onOpenLogin,
+          ),
         ),
         const SizedBox(height: StSpace.sm),
-        Row(
-          children: [
-            Expanded(
-              child: _StatChip(
-                label: '采样条数',
-                value: vs == null
-                    ? '未接通'
-                    : '$sampleCount / $minSamples（${voicedSeconds.toStringAsFixed(1)}s）',
-              ),
+        Card(
+          key: const ValueKey('control-voiceprint-card'),
+          child: ListTile(
+            leading: const Icon(Icons.graphic_eq_rounded),
+            title: const Text('声纹状态'),
+            subtitle: Text(
+              _voiceprintText,
+              key: const ValueKey('control-voiceprint-state'),
             ),
-            const SizedBox(width: StSpace.sm),
-            const Expanded(
-              child: _StatChip(label: '刷脸入口', value: '系统锁屏'),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: StSpace.sm),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: widget.widget.onSuspendKey,
-                child: const Text('暂停钥匙'),
-              ),
+        Card(
+          key: const ValueKey('control-mcp-bridge'),
+          child: Padding(
+            padding: const EdgeInsets.all(StSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Gate MCP 桥接', style: StType.title),
+                const SizedBox(height: StSpace.sm),
+                McpBridgeControls(
+                  hub: widget.widget.gateHub,
+                  micProvider: widget.widget.gateMicProvider,
+                  listen: widget.widget.listen,
+                  speech: widget.widget.speech,
+                  voiceprintLibrary: widget.widget.voiceprintLibrary,
+                  enabled: widget.loggedIn,
+                ),
+              ],
             ),
-            const SizedBox(width: StSpace.sm),
-            Expanded(
-              child: FilledButton(
-                onPressed: widget.widget.onRevokeKey,
-                child: const Text('吊销钥匙'),
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: StSpace.sm),
+        LinkStatusCard(
+          channel: widget.widget.overlayChannel,
+          profileStore: widget.widget.profileStore,
+        ),
         if (!widget.widget.auditValid)
           const Padding(
             padding: EdgeInsets.only(top: StSpace.sm),
@@ -338,148 +404,57 @@ class _ControlTabState extends State<_ControlTab> {
   }
 }
 
-class _KeyPanel extends StatelessWidget {
-  const _KeyPanel({
-    required this.green,
-    required this.round,
-    required this.palette,
-    required this.state,
-  });
-
-  final rust.KeyState? state;
-
-  final bool green;
-  final int round;
-  final VinChamPalette palette;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = green
-        ? palette.jadeForeground
-        : palette.lanternForeground;
-    return Container(
-      key: ValueKey(green ? 'green-key-jade' : 'red-key-lantern'),
-      padding: const EdgeInsets.all(StSpace.md),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: green ? palette.jadeGradient : palette.lanternGradient,
-        ),
-        borderRadius: BorderRadius.all(Radius.circular(StRadius.lg)),
-        border: Border.all(
-          color: green ? palette.jadeBorder : palette.lanternBorder,
-          width: green ? 2 : 1.5,
-        ),
-        boxShadow: green ? palette.jadeShadows : palette.lanternShadows,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                green
-                    ? Icons.verified_user_outlined
-                    : Icons.wb_incandescent_outlined,
-                color: foreground,
-                size: 22,
-              ),
-              const SizedBox(width: StSpace.sm),
-              Expanded(
-                child: Text(
-                  green
-                      ? '绿钥匙 · 已上弦'
-                      : state == rust.KeyState.suspended
-                      ? '钥匙 · 已暂停'
-                      : state == rust.KeyState.revoked
-                      ? '钥匙 · 已吊销'
-                      : '红钥匙 · 未验证',
-                  style: StType.title.copyWith(color: foreground),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: StSpace.sm),
-          Text(
-            green
-                ? '已通过声纹与审计核验；Gate / Port 可消费本人确认令牌。'
-                : state == rust.KeyState.suspended
-                ? '核心返回：钥匙已暂停，授权入口关闭。'
-                : state == rust.KeyState.revoked
-                ? '核心返回：钥匙已吊销，授权入口关闭。'
-                : '红钥匙悬顶。身份未确认，授权入口关闭。',
-            style: StType.body.copyWith(color: foreground),
-          ),
-          const SizedBox(height: StSpace.md),
-          ClipRRect(
-            borderRadius: BorderRadius.all(Radius.circular(StRadius.pill)),
-            child: LinearProgressIndicator(
-              value: (round / 5).clamp(0, 1),
-              minHeight: 10,
-              color: green ? palette.jadeProgress : palette.lanternProgress,
-              backgroundColor: green ? palette.jadeTrack : palette.lanternTrack,
-            ),
-          ),
-          const SizedBox(height: StSpace.xs),
-          Text(
-            '采样 $round / 5 轮',
-            style: StType.caption.copyWith(color: foreground),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatChip extends StatelessWidget {
-  const _StatChip({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(StSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: StType.caption),
-          const SizedBox(height: StSpace.xs),
-          Text(value, style: StType.title),
-        ],
-      ),
-    ),
-  );
-}
-
 class _SettingTab extends StatefulWidget {
   const _SettingTab({
     this.settingsPath,
     this.initialSettings,
     this.settingsSaver,
-    this.onOpenGateLock,
-    this.voiceLockController,
+    this.loggedIn = false,
+    this.speech,
+    this.overlayChannel,
+    this.profileStore,
+    this.semanticPasswordSaver,
+    this.voiceprintLibrary,
   });
-
-  final VoidCallback? onOpenGateLock;
-  final GateVoiceLockController? voiceLockController;
 
   final String? settingsPath;
   final VoiceSettings? initialSettings;
   final Future<void> Function(String path, VoiceSettings settings)?
   settingsSaver;
+  final bool loggedIn;
+  final VoiceLockSpeech? speech;
+  final OverlayChannel? overlayChannel;
+  final OverlayProfileStore? profileStore;
+  final Future<void> Function(String password)? semanticPasswordSaver;
+  final VoiceprintSampleLibrary? voiceprintLibrary;
 
   @override
   State<_SettingTab> createState() => _SettingTabState();
 }
 
 class _SettingTabState extends State<_SettingTab> {
+  late final VoiceLockSpeech _speech =
+      widget.speech ?? const PlatformVoiceLockSpeech();
+  late final VoiceprintSampleLibrary _library =
+      widget.voiceprintLibrary ?? voiceprintSampleLibrary;
+
   VoiceSettings _settings = VoiceSettings.defaults;
   String? _settingsPath;
   bool _loading = true;
   bool _saving = false;
   String? _status;
+
+  final _semanticController = TextEditingController();
+  String? _semanticStatus;
+  bool _semanticBusy = false;
+  String? _enrolledPhrase;
+  String? _micSemanticStatus;
+  String? _listenTestStatus;
+  bool _voiceBusy = false;
+
+  List<OverlayDeviceSummary>? _devices;
+  String? _devicesError;
+  bool _devicesLoaded = false;
 
   @override
   void initState() {
@@ -489,20 +464,57 @@ class _SettingTabState extends State<_SettingTab> {
       _settings = seed;
       _settingsPath = widget.settingsPath;
       _loading = false;
-      return;
+    } else {
+      _load();
     }
-    _load();
+    _loadDevices();
+  }
+
+  @override
+  void dispose() {
+    _semanticController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDevices() async {
+    final store = widget.profileStore ?? const FileOverlayProfileStore();
+    final channel = widget.overlayChannel ?? MethodChannelOverlay();
+    try {
+      final profile = await store.read();
+      if (!mounted) return;
+      if (profile == null) {
+        setState(() {
+          _devicesError = '未配置传输服务 profile（${store.description}）';
+          _devicesLoaded = true;
+        });
+        return;
+      }
+      final result = await channel.overlayProfiles(profile.profileId);
+      if (!mounted) return;
+      setState(() {
+        _devices = result.devices;
+        _devicesLoaded = true;
+        _devicesError = result.devices == null
+            ? (result.message.isNotEmpty
+                  ? result.message
+                  : (result.channelAvailable
+                        ? '设备列表未上报（${result.code}）'
+                        : '传输服务通道不可用：${result.message}'))
+            : null;
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _devicesLoaded = true;
+        _devicesError = '设备列表读取失败：$e';
+      });
+    }
   }
 
   Future<String?> _resolveSettingsPath() async {
     final override = widget.settingsPath;
     if (override != null) return override;
-    try {
-      final support = await applicationSupportPath();
-      return '$support/soundtitle/voice-settings.json';
-    } on Object {
-      return null;
-    }
+    return null;
   }
 
   Future<void> _load() async {
@@ -548,52 +560,372 @@ class _SettingTabState extends State<_SettingTab> {
     }
   }
 
-  void _updateSettings(VoiceSettings next) {
+  /// Captures one spoken input. Returns the transcript (or null).
+  Future<SpokenAttempt?> _capture() async {
+    if (_voiceBusy) return null;
+    setState(() => _voiceBusy = true);
+    SpokenAttempt attempt;
+    try {
+      attempt = await _speech.capture();
+    } on Object catch (e) {
+      attempt = SpokenAttempt(sttAvailable: false, message: '语音识别失败：$e');
+    }
+    if (!mounted) return null;
+    setState(() => _voiceBusy = false);
+    return attempt;
+  }
+
+  /// After a successful voice input, store the utterance in the voiceprint
+  /// library. Only called on success; failures are never stored.
+  Future<String> _storeSample(
+    SpokenAttempt attempt,
+    String transcript,
+    VoiceprintSampleSource source,
+  ) async {
+    final result = await _library.store(
+      wavBytes: attempt.wavBytes,
+      transcript: transcript,
+      source: source,
+    );
+    return result.message;
+  }
+
+  Future<void> _saveSemanticPassword() async {
+    final value = _semanticController.text.trim();
+    if (value.isEmpty) {
+      setState(() => _semanticStatus = '请输入语义密码');
+      return;
+    }
+    if (_semanticBusy) return;
     setState(() {
-      _settings = next;
-      _status = null;
+      _semanticBusy = true;
+      _semanticStatus = '正在保存语义密码…';
     });
+    try {
+      final saver = widget.semanticPasswordSaver ?? StBridge.updateSemanticPassword;
+      await saver(value);
+      if (!mounted) return;
+      setState(() {
+        _semanticBusy = false;
+        _enrolledPhrase = value;
+        _semanticStatus = '语义密码已保存';
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _semanticBusy = false;
+        _semanticStatus = '语义密码保存失败：$e';
+      });
+    }
+  }
+
+  /// 语义密码录入：语音输入 → 保存语义密码；成功后写入声纹库。
+  Future<void> _voiceSemanticPassword() async {
+    final attempt = await _capture();
+    if (attempt == null || !mounted) return;
+    if (!attempt.sttAvailable) {
+      setState(
+        () => _semanticStatus = attempt.message.isEmpty
+            ? '此平台无法识别语音'
+            : attempt.message,
+      );
+      return;
+    }
+    final text = attempt.transcript?.trim() ?? '';
+    if (text.isEmpty) {
+      setState(() => _semanticStatus = '没有听清，请重试');
+      return;
+    }
+    _semanticController.text = text;
+    setState(() => _semanticStatus = '已识别：「$text」，正在保存…');
+    try {
+      final saver = widget.semanticPasswordSaver ?? StBridge.updateSemanticPassword;
+      await saver(text);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _semanticStatus = '语义密码保存失败：$e');
+      return;
+    }
+    final sampleMsg = await _storeSample(
+      attempt,
+      text,
+      VoiceprintSampleSource.semanticPassword,
+    );
+    if (!mounted) return;
+    setState(() {
+      _enrolledPhrase = text;
+      _semanticStatus = '语义密码已保存；$sampleMsg';
+    });
+  }
+
+  /// 麦克风语义录入：语音录入一句语义密码；成功后写入声纹库。
+  Future<void> _voiceMicSemantic() async {
+    final attempt = await _capture();
+    if (attempt == null || !mounted) return;
+    if (!attempt.sttAvailable) {
+      setState(
+        () => _micSemanticStatus = attempt.message.isEmpty
+            ? '此平台无法识别语音'
+            : attempt.message,
+      );
+      return;
+    }
+    final text = attempt.transcript?.trim() ?? '';
+    if (text.isEmpty) {
+      setState(() => _micSemanticStatus = '没有听清，请重试');
+      return;
+    }
+    final sampleMsg = await _storeSample(
+      attempt,
+      text,
+      VoiceprintSampleSource.micSemantic,
+    );
+    if (!mounted) return;
+    setState(() {
+      _enrolledPhrase = text;
+      _micSemanticStatus = '已录入：「$text」；$sampleMsg';
+    });
+  }
+
+  /// 听音测试：读出已录入的语义密码；比对通过后写入声纹库。
+  Future<void> _listeningTest() async {
+    final expected = _enrolledPhrase;
+    if (expected == null || expected.isEmpty) {
+      setState(() => _listenTestStatus = '尚未录入语义密码，无法听音测试');
+      return;
+    }
+    final attempt = await _capture();
+    if (attempt == null || !mounted) return;
+    if (!attempt.sttAvailable) {
+      setState(
+        () => _listenTestStatus = attempt.message.isEmpty
+            ? '此平台无法识别语音'
+            : attempt.message,
+      );
+      return;
+    }
+    final heard = attempt.transcript?.trim() ?? '';
+    if (heard.isEmpty) {
+      setState(() => _listenTestStatus = '没有听清，请重试');
+      return;
+    }
+    if (heard != expected) {
+      setState(() => _listenTestStatus = '听音测试未通过：听到「$heard」与录入不一致');
+      return;
+    }
+    final sampleMsg = await _storeSample(
+      attempt,
+      heard,
+      VoiceprintSampleSource.listeningTest,
+    );
+    if (!mounted) return;
+    setState(() => _listenTestStatus = '听音测试通过；$sampleMsg');
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final devices = _devices;
     return ListView(
       padding: const EdgeInsets.all(StSpace.md),
       children: [
         const Text('Setting', style: StType.display),
         const SizedBox(height: StSpace.sm),
-        const Text('只调参数，不触碰本人确认令牌。', style: StType.caption),
+        const Text('语义密码 · 麦克风语义 · 锁范围 · 设备列表', style: StType.caption),
         const SizedBox(height: StSpace.md),
         Card(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _ThresholdSlider(
-                label: '声纹阈值',
-                sliderKey: const ValueKey('voice-threshold-slider'),
-                value: _settings.voiceThreshold,
-                onChanged: _loading
-                    ? null
-                    : (value) => _updateSettings(
-                        _settings.copyWith(voiceThreshold: value),
+          key: const ValueKey('setting-semantic-password'),
+          child: Padding(
+            padding: const EdgeInsets.all(StSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('语义密码录入', style: StType.title),
+                const SizedBox(height: StSpace.sm),
+                TextField(
+                  key: const ValueKey('semantic-password-field'),
+                  controller: _semanticController,
+                  enabled: widget.loggedIn && !_semanticBusy,
+                  decoration: const InputDecoration(
+                    labelText: '语义密码',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: StSpace.sm),
+                Wrap(
+                  spacing: StSpace.sm,
+                  runSpacing: StSpace.xs,
+                  children: [
+                    FilledButton(
+                      key: const ValueKey('semantic-password-save'),
+                      onPressed: widget.loggedIn && !_semanticBusy
+                          ? _saveSemanticPassword
+                          : null,
+                      child: Text(_semanticBusy ? '保存中…' : '保存语义密码'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('semantic-password-voice'),
+                      onPressed: widget.loggedIn && !_semanticBusy && !_voiceBusy
+                          ? _voiceSemanticPassword
+                          : null,
+                      icon: const Icon(Icons.mic_none_rounded, size: 18),
+                      label: const Text('语音输入'),
+                    ),
+                  ],
+                ),
+                if (!widget.loggedIn)
+                  Padding(
+                    padding: const EdgeInsets.only(top: StSpace.xs),
+                    child: const Text('未登录：只读，录入已禁用。', style: StType.caption),
+                  ),
+                if (_semanticStatus != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: StSpace.xs),
+                    child: Text(
+                      _semanticStatus!,
+                      key: const ValueKey('semantic-password-status'),
+                      style: StType.caption,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: StSpace.md),
+        Card(
+          key: const ValueKey('setting-mic-semantic'),
+          child: Padding(
+            padding: const EdgeInsets.all(StSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('麦克风语义录入', style: StType.title),
+                const SizedBox(height: StSpace.sm),
+                Wrap(
+                  spacing: StSpace.sm,
+                  runSpacing: StSpace.xs,
+                  children: [
+                    FilledButton.icon(
+                      key: const ValueKey('mic-semantic-voice'),
+                      onPressed: widget.loggedIn && !_voiceBusy
+                          ? _voiceMicSemantic
+                          : null,
+                      icon: const Icon(Icons.mic_rounded, size: 18),
+                      label: const Text('语音录入'),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('listening-test-button'),
+                      onPressed: widget.loggedIn && !_voiceBusy
+                          ? _listeningTest
+                          : null,
+                      icon: const Icon(Icons.hearing_rounded, size: 18),
+                      label: const Text('听音测试'),
+                    ),
+                  ],
+                ),
+                if (_enrolledPhrase != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: StSpace.xs),
+                    child: Text(
+                      '已录入语义：「$_enrolledPhrase」',
+                      key: const ValueKey('enrolled-phrase'),
+                      style: StType.caption,
+                    ),
+                  ),
+                if (_micSemanticStatus != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: StSpace.xs),
+                    child: Text(
+                      _micSemanticStatus!,
+                      key: const ValueKey('mic-semantic-status'),
+                      style: StType.caption,
+                    ),
+                  ),
+                if (_listenTestStatus != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: StSpace.xs),
+                    child: Text(
+                      _listenTestStatus!,
+                      key: const ValueKey('listening-test-status'),
+                      style: StType.caption,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: StSpace.md),
+        Card(
+          key: const ValueKey('setting-lock-scope'),
+          child: Padding(
+            padding: const EdgeInsets.all(StSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('锁范围', style: StType.title),
+                const SizedBox(height: StSpace.sm),
+                SegmentedButton<LockScope>(
+                  key: const ValueKey('lock-scope-segment'),
+                  segments: [
+                    for (final s in LockScope.values)
+                      ButtonSegment<LockScope>(
+                        value: s,
+                        label: Text(s.label),
                       ),
-              ),
-              const Divider(height: 1),
-              _ThresholdSlider(
-                label: '活体阈值',
-                sliderKey: const ValueKey('liveness-threshold-slider'),
-                value: _settings.livenessThreshold,
-                onChanged: _loading
-                    ? null
-                    : (value) => _updateSettings(
-                        _settings.copyWith(livenessThreshold: value),
+                  ],
+                  selected: {_settings.lockScope},
+                  onSelectionChanged: _loading || !widget.loggedIn
+                      ? null
+                      : (v) => setState(() {
+                          _settings = _settings.copyWith(lockScope: v.first);
+                          _status = null;
+                        }),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: StSpace.md),
+        Card(
+          key: const ValueKey('setting-device-list'),
+          child: Padding(
+            padding: const EdgeInsets.all(StSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('客户已有设备列表（只读）', style: StType.title),
+                const SizedBox(height: StSpace.xs),
+                if (!_devicesLoaded)
+                  const Text('加载中…', style: StType.caption)
+                else if (_devicesError != null)
+                  Text(
+                    _devicesError!,
+                    key: const ValueKey('setting-devices-error'),
+                    style: StType.caption.copyWith(color: scheme.error),
+                  )
+                else if (devices == null || devices.isEmpty)
+                  const Text(
+                    '暂无可显示的设备',
+                    key: ValueKey('setting-devices-empty'),
+                    style: StType.caption,
+                  )
+                else
+                  for (final d in devices)
+                    ListTile(
+                      key: ValueKey('setting-device-${d.deviceId}'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: const Icon(Icons.devices_rounded, size: 20),
+                      title: Text(d.label, style: StType.body),
+                      subtitle: Text(
+                        'IP ${d.ipText}${d.online == null ? '' : (d.online! ? ' · 在线' : ' · 离线')}'
+                        '${d.revoked ? ' · 已撤销' : ''}',
+                        style: StType.caption,
                       ),
-              ),
-              const Divider(height: 1),
-              _ReadOnlySetting(label: '模型端点', value: _settings.modelEndpoint),
-              const Divider(height: 1),
-              _ReadOnlySetting(label: '哈希参数', value: _settings.hashParams),
-            ],
+                    ),
+              ],
+            ),
           ),
         ),
         const SizedBox(height: StSpace.md),
@@ -611,158 +943,7 @@ class _SettingTabState extends State<_SettingTab> {
           const SizedBox(height: StSpace.sm),
           Text(_status!, style: StType.caption),
         ],
-        const SizedBox(height: StSpace.md),
-        _GateVoiceLockLink(
-          onTap: widget.onOpenGateLock,
-          controller: widget.voiceLockController,
-        ),
       ],
-    );
-  }
-}
-
-class _ThresholdSlider extends StatelessWidget {
-  const _ThresholdSlider({
-    required this.label,
-    required this.sliderKey,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String label;
-  final Key sliderKey;
-  final double value;
-  final ValueChanged<double>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final clamped = value
-        .clamp(VoiceSettings.minThreshold, VoiceSettings.maxThreshold)
-        .toDouble();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        StSpace.md,
-        StSpace.sm,
-        StSpace.md,
-        StSpace.xs,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(label)),
-              const SizedBox(width: StSpace.sm),
-              Text(value.toStringAsFixed(2), style: StType.label),
-            ],
-          ),
-          Slider(
-            key: sliderKey,
-            value: clamped,
-            min: VoiceSettings.minThreshold,
-            max: VoiceSettings.maxThreshold,
-            divisions: 45,
-            label: value.toStringAsFixed(2),
-            onChanged: onChanged == null
-                ? null
-                : (raw) => onChanged!((raw * 100).round() / 100),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReadOnlySetting extends StatelessWidget {
-  const _ReadOnlySetting({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: StSpace.md,
-        vertical: StSpace.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: Text(label)),
-              const SizedBox(width: StSpace.sm),
-              Flexible(
-                child: Text(
-                  value,
-                  textAlign: TextAlign.end,
-                  style: StType.label,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: StSpace.xs),
-          const Text('暂不支持修改', style: StType.caption),
-        ],
-      ),
-    );
-  }
-}
-
-/// Setting entry for the Gate voice lock. It only links to the Gate tab's
-/// 声音锁 section; no passphrase UI or Port login lives in Setting.
-class _GateVoiceLockLink extends StatefulWidget {
-  const _GateVoiceLockLink({this.onTap, this.controller});
-
-  final VoidCallback? onTap;
-  final GateVoiceLockController? controller;
-
-  @override
-  State<_GateVoiceLockLink> createState() => _GateVoiceLockLinkState();
-}
-
-class _GateVoiceLockLinkState extends State<_GateVoiceLockLink> {
-  late final GateVoiceLockController _c =
-      widget.controller ?? GateVoiceLockController.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(_refresh);
-    if (!_c.isLoaded) _c.load();
-  }
-
-  @override
-  void dispose() {
-    _c.removeListener(_refresh);
-    super.dispose();
-  }
-
-  void _refresh() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = !_c.isLoaded
-        ? '前往 Gate 页的「声音锁」设置'
-        : _c.isEnabled
-        ? '已开启 · 前往 Gate 页的「声音锁」修改'
-        : '未开启 · 前往 Gate 页的「声音锁」设置';
-    return Card(
-      key: const ValueKey('setting-gate-voice-lock-link'),
-      child: ListTile(
-        leading: const Icon(Icons.lock_outline_rounded),
-        title: const Text('Gate 声音锁'),
-        subtitle: Text(
-          state,
-          key: const ValueKey('setting-gate-voice-lock-state'),
-        ),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: widget.onTap,
-      ),
     );
   }
 }

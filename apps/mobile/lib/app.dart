@@ -290,6 +290,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
               ),
           ],
           auditValid: verified,
+          accountLoader: () => AccountIdentityStore.read(accountStoragePath),
           onSuspendKey: () => _runLifecycle(StBridge.suspendKey),
           onRevokeKey: () => _runLifecycle(StBridge.revokeKey),
         );

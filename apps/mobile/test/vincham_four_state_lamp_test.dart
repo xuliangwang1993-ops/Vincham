@@ -38,10 +38,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('亮绿：已通过，已接通'), findsOneWidget);
-    expect(find.text('7 / 5（15.0s）'), findsOneWidget);
-    expect(find.text('0.91'), findsOneWidget);
-    expect(find.text('系统锁屏'), findsOneWidget);
-    expect(find.text('4 / 5'), findsNothing);
+    expect(find.text('已登记'), findsOneWidget);
+    expect(find.byKey(const ValueKey('control-voiceprint-state')), findsOneWidget);
+    expect(find.text('采样条数'), findsNothing);
+    expect(find.text('活体得分'), findsNothing);
   });
 }

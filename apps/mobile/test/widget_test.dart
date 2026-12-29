@@ -15,6 +15,8 @@ import 'package:soundtitle/pages/gate_page.dart';
 import 'package:soundtitle/pages/gate_readiness_page.dart';
 import 'package:soundtitle/pages/vincham_shell.dart';
 import 'package:soundtitle/platform/settings_store.dart';
+import 'package:soundtitle/account/account_identity.dart';
+import 'package:soundtitle/voiceprint/voiceprint_sample_library.dart';
 import 'package:soundtitle/bridge/generated/audit.dart';
 import 'package:soundtitle/bridge/generated/error.dart';
 import 'package:soundtitle/bridge/generated/gate.dart';
@@ -80,22 +82,19 @@ void main() {
       await tester.pumpWidget(const SoundTitleApp());
       expect(find.text('VIN·CHAM'), findsOneWidget);
       expect(find.text('身份中枢'), findsOneWidget);
-      expect(find.text('红钥匙 · 未验证'), findsOneWidget);
       expect(find.text('Gate'), findsOneWidget);
       expect(find.text('Port'), findsOneWidget);
       expect(find.text('Setting'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('暂停钥匙'),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      expect(find.text('暂停钥匙'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('吊销钥匙'),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      expect(find.text('吊销钥匙'), findsOneWidget);
+      expect(find.byKey(const ValueKey('control-login-entry')), findsOneWidget);
+      expect(find.byKey(const ValueKey('control-voiceprint-card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('control-mcp-bridge')), findsOneWidget);
+      expect(find.byKey(const ValueKey('link-status-card')), findsOneWidget);
+      // No stacked buttons on Control.
+      expect(find.text('暂停钥匙'), findsNothing);
+      expect(find.text('吊销钥匙'), findsNothing);
+      expect(find.text('采样条数'), findsNothing);
+      expect(find.text('活体得分'), findsNothing);
+      expect(find.text('刷脸入口'), findsNothing);
     },
   );
 
@@ -137,12 +136,11 @@ void main() {
       find.byKey(const ValueKey('vincham-shell-porcelainRedwood')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('red-key-lantern')), findsOneWidget);
     expect(
       Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
       const Color(0xFFF7F5EF),
     );
-    expect(find.byType(LinearProgressIndicator), findsWidgets);
+    expect(find.byKey(const ValueKey('control-login-entry')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
@@ -157,7 +155,7 @@ void main() {
 
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('gate-voice-lock-settings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gate-tab')), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       1,
@@ -189,12 +187,12 @@ void main() {
         ),
       ),
     );
-    expect(find.byKey(const ValueKey('green-key-jade')), findsOneWidget);
-    expect(find.text('绿钥匙 · 已上弦'), findsOneWidget);
+    expect(find.byKey(const ValueKey('control-login-entry')), findsOneWidget);
+    expect(find.byKey(const ValueKey('control-voiceprint-card')), findsOneWidget);
 
     await tester.tap(find.text('Setting'));
     await tester.pumpAndSettle();
-    expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
+    expect(find.text('语义密码录入'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -231,7 +229,7 @@ void main() {
     expect(find.text('审计链校验未通过：授权保持关闭。'), findsOneWidget);
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('gate-voice-lock-settings')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gate-tab')), findsOneWidget);
   });
 
   testWidgets(
@@ -244,8 +242,8 @@ void main() {
       await tester.pumpWidget(const SoundTitleApp());
       await tester.tap(find.text('Setting'));
       await tester.pumpAndSettle();
-      expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
-      expect(find.text('声纹阈值'), findsOneWidget);
+      expect(find.text('语义密码录入'), findsOneWidget);
+      expect(find.text('锁范围'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1471,18 +1469,12 @@ void main() {
   );
 
   testWidgets(
-    'Setting tab adjusts thresholds and persists them without touching a token',
+    'Setting tab saves the semantic password and lock scope without touching a token',
     (tester) async {
       final dir = Directory.systemTemp.createTempSync('st-setting-widget-');
       addTearDown(() => dir.deleteSync(recursive: true));
       final settingsPath = '${dir.path}/soundtitle/voice-settings.json';
-      await tester.runAsync(
-        () => SettingsStore.save(
-          settingsPath,
-          const VoiceSettings(voiceThreshold: 0.80, livenessThreshold: 0.90),
-        ),
-      );
-
+      final saved = <String>[];
       await tester.pumpWidget(
         MaterialApp(
           home: VinChamShell(
@@ -1491,19 +1483,21 @@ void main() {
             agents: const [],
             auditValid: true,
             settingsPath: settingsPath,
-            initialSettings: const VoiceSettings(
-              voiceThreshold: 0.80,
-              livenessThreshold: 0.90,
-            ),
+            initialSettings: const VoiceSettings(),
+            accountLoader: () async =>
+                const AccountIdentity(subject: 'subj-1', email: 'a@example.com'),
+            semanticPasswordSaver: (p) async => saved.add(p),
+            voiceprintLibrary: const UnavailableVoiceprintSampleLibrary('未接入'),
             settingsSaver: (path, settings) async {
-              // Synchronous write: fake async cannot complete real async IO.
               final f = File(path);
               f.parent.createSync(recursive: true);
               f.writeAsStringSync(
                 '{"voiceThreshold":${settings.voiceThreshold},'
                 '"livenessThreshold":${settings.livenessThreshold},'
                 '"modelEndpoint":"${settings.modelEndpoint}",'
-                '"hashParams":"${settings.hashParams}"}',
+                '"hashParams":"${settings.hashParams}",'
+                '"lockScope":"${settings.lockScope.id}",'
+                '"voiceEnabled":${settings.voiceEnabled}}',
               );
             },
           ),
@@ -1512,30 +1506,42 @@ void main() {
       await tester.tap(find.text('Setting'));
       await tester.pumpAndSettle();
 
-      expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
-      expect(find.textContaining('本人确认令牌'), findsOneWidget);
-      expect(find.text('0.80'), findsOneWidget);
-      expect(find.text('0.90'), findsOneWidget);
-      expect(find.text('模型端点'), findsOneWidget);
-      expect(find.text('本地优先'), findsOneWidget);
-      expect(find.text('哈希参数'), findsOneWidget);
-      expect(find.text('SHA-256 · v1'), findsOneWidget);
-      expect(find.text('暂不支持修改'), findsNWidgets(2));
-      expect(find.byType(Slider), findsNWidgets(2));
-      expect(find.textContaining('授权'), findsNothing);
+      expect(find.text('语义密码录入'), findsOneWidget);
+      expect(find.text('麦克风语义录入'), findsOneWidget);
 
-      final voiceSlider = find.byKey(const ValueKey('voice-threshold-slider'));
-      tester.widget<Slider>(voiceSlider).onChanged!(0.72);
-      await tester.pump();
-      expect(find.text('0.72'), findsOneWidget);
-
-      final livenessSlider = find.byKey(
-        const ValueKey('liveness-threshold-slider'),
+      await tester.enterText(
+        find.byKey(const ValueKey('semantic-password-field')),
+        '芝麻开门',
       );
-      tester.widget<Slider>(livenessSlider).onChanged!(0.93);
-      await tester.pump();
-      expect(find.text('0.93'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('semantic-password-save')));
+      await tester.pumpAndSettle();
+      expect(saved, ['芝麻开门']);
+      expect(find.text('语义密码已保存'), findsOneWidget);
 
+      await tester.scrollUntilVisible(
+        find.text('锁范围'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('锁范围'), findsOneWidget);
+      expect(find.text('当前设备'), findsOneWidget);
+      expect(find.text('桌面'), findsOneWidget);
+      expect(find.text('远程'), findsOneWidget);
+      await tester.ensureVisible(find.text('远程'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('远程'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('客户已有设备列表（只读）'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('客户已有设备列表（只读）'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('save-settings-button')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byKey(const ValueKey('save-settings-button')));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
@@ -1543,31 +1549,21 @@ void main() {
       await tester.pump();
       expect(find.text('已保存到本地'), findsOneWidget);
 
-      final saved = (await tester.runAsync(
+      final loaded = (await tester.runAsync(
         () => SettingsStore.load(settingsPath),
       ))!;
-      expect(saved.voiceThreshold, 0.72);
-      expect(saved.livenessThreshold, 0.93);
-      expect(saved.modelEndpoint, '本地优先');
-      expect(saved.hashParams, 'SHA-256 · v1');
+      expect(loaded.lockScope, LockScope.remote);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('Setting tab ignores a corrupt file and fits narrow width', (
+  testWidgets('Setting tab fits narrow width and disables input when logged out', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-
-    final dir = Directory.systemTemp.createTempSync('st-setting-corrupt-');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final settingsPath = '${dir.path}/voice-settings.json';
-    final file = File(settingsPath);
-    file.parent.createSync(recursive: true);
-    file.writeAsStringSync('{broken');
 
     await tester.pumpWidget(
       MaterialApp(
@@ -1576,7 +1572,6 @@ void main() {
           gateReadiness: null,
           agents: const [],
           auditValid: true,
-          settingsPath: settingsPath,
           initialSettings: VoiceSettings.defaults,
         ),
       ),
@@ -1584,13 +1579,24 @@ void main() {
     await tester.tap(find.text('Setting'));
     await tester.pumpAndSettle();
 
-    expect(find.text('0.86'), findsOneWidget);
-    expect(find.text('0.90'), findsOneWidget);
-    expect(find.text('本地优先'), findsOneWidget);
-    expect(find.text('SHA-256 · v1'), findsOneWidget);
-    expect(find.text('暂不支持修改'), findsNWidgets(2));
-    expect(find.textContaining('只调参数，不触碰本人确认令牌'), findsOneWidget);
-    expect(find.byType(Slider), findsNWidgets(2));
+    expect(find.text('语义密码录入'), findsOneWidget);
+    expect(find.text('未登录：只读，录入已禁用。'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey('semantic-password-save')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const ValueKey('semantic-password-voice')),
+          )
+          .onPressed,
+      isNull,
+    );
     expect(tester.takeException(), isNull);
   });
 }
