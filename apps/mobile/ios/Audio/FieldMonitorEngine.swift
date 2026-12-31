@@ -118,8 +118,6 @@ final class FieldMonitorEngine {
             mode: .default,
             options: [.defaultToSpeaker, .allowBluetoothHFP]
           )
-          step = "session.overrideOutputAudioPort"
-          try session.overrideOutputAudioPort(.speaker)
         } else {
           // Measurement mode disables OS AGC / speech gate: best sensitivity for quiet sounds.
           try session.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothHFP])
@@ -127,6 +125,26 @@ final class FieldMonitorEngine {
 
         step = "session.setActive"
         try session.setActive(true)
+
+        // Route-aware output: with headphones connected, listen through them (no speaker→mic
+        // feedback loop); without headphones, force the built-in speaker (headphone-free mode).
+        // Either way, prefer the phone's built-in mic for pickup (not the headset mic).
+        step = "session.route"
+        let hasHeadphones = session.currentRoute.outputs.contains { out in
+          switch out.portType {
+          case .headphones, .bluetoothHFP, .bluetoothA2DP, .bluetoothLE, .usbAudio:
+            return true
+          default:
+            return false
+          }
+        }
+        if let builtIn = session.availableInputs?.first(where: { $0.portType == .builtInMic }) {
+          try? session.setPreferredInput(builtIn)
+        }
+        if chosenMode == .monitor && !hasHeadphones {
+          step = "session.overrideOutputAudioPort"
+          try session.overrideOutputAudioPort(.speaker)
+        }
 
         step = "engine.setup"
         let engine = AVAudioEngine()

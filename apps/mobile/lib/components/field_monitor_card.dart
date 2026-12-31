@@ -439,7 +439,7 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
               Padding(
                 padding: const EdgeInsets.only(bottom: StSpace.xs),
                 child: Text(
-                  '提示：扬声器外放时请与麦克风保持距离；手机贴身或放包里请切到「纯录音」避免啸叫。',
+                  '提示：外放时请让手机远离出声处；插上耳机可避免啸叫与回响（自动改用耳机听、仍用手机内置麦克风拾音）。',
                   style: StType.caption.copyWith(color: StColors.warning),
                 ),
               ),
