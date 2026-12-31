@@ -49,6 +49,24 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             NotificationCenter.default.post(name: .engineStateChanged, object: nil)
         }
         Prefs.applyToEngine()
+        // Bring the remote-control endpoint up with the app: the whole point is
+        // that a model elsewhere can drive the recorder without anyone tapping
+        // the iPhone first.
+        // Bring the endpoint up slightly after launch: activating the audio
+        // session during didFinishLaunching races with the system's own session
+        // setup and can fail, which would leave the listener dead.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            if Prefs.mcpAutoStart {
+                _ = MCPServer.shared.start { err in
+                    if let err = err { NSLog("Vincham MCP start failed: %@", err) }
+                }
+            }
+            if Prefs.keepAlive {
+                if let err = BackgroundKeeper.shared.start() {
+                    NSLog("Vincham keepalive failed: %@", err)
+                }
+            }
+        }
         return true
     }
 

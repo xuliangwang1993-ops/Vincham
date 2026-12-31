@@ -124,6 +124,12 @@ final class HomeViewController: UIViewController {
         specWrap.addSubview(spectrum)
         NSLayoutConstraint.activate([
             specWrap.heightAnchor.constraint(equalToConstant: 46),
+            // SpectrumView draws with Core Graphics and has no intrinsic content
+            // size, so without a width the wrapper collapses and nothing is
+            // drawn. Pin it to the scroll view's content guide rather than to
+            // the parent stack: referencing the stack we are being added to
+            // creates a circular constraint and NSISEngine throws.
+            specWrap.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -36),
             spectrum.leadingAnchor.constraint(equalTo: specWrap.leadingAnchor, constant: 24),
             spectrum.trailingAnchor.constraint(equalTo: specWrap.trailingAnchor, constant: -24),
             spectrum.topAnchor.constraint(equalTo: specWrap.topAnchor),

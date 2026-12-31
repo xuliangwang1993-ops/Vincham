@@ -1,0 +1,103 @@
+import AVFoundation
+
+/// Keeps the process alive in the background so the MCP server stays reachable.
+///
+/// iOS suspends an app shortly after it leaves the foreground, which tears down
+/// `NWListener` and makes remote control impossible. Declaring the `audio`
+/// background mode is not enough on its own: the system only keeps the process
+/// running while audio is actually flowing. So this class holds an audio session
+/// open and plays silence through it.
+///
+/// Why silence and not the microphone: recording in the background would light
+/// up the orange privacy indicator permanently and drain the battery harder. A
+/// silent playback stream is enough to hold the audio background mode.
+///
+/// The output must be genuinely silent but not a zeroed buffer: a run of exactly
+/// zero samples can be optimised away by the audio stack. Instead it plays a
+/// stream of alternating ±1 LSB samples, which is inaudible (-90 dBFS) yet keeps
+/// the render callback active.
+final class BackgroundKeeper {
+
+    static let shared = BackgroundKeeper()
+
+    private var player: AVAudioPlayer?
+    private var silenceURL: URL?
+    private(set) var isActive = false
+
+    private init() {}
+
+    /// Starts holding the process open. Safe to call repeatedly.
+    @discardableResult
+    func start() -> String? {
+        if isActive { return nil }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            // .playback keeps working when the ringer switch is silent, which is
+            // what a background keep-alive needs. mixWithOthers means we never
+            // interrupt whatever the user is listening to.
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+
+            let url = try makeSilenceFile()
+            let p = try AVAudioPlayer(contentsOf: url)
+            p.numberOfLoops = -1          // loop forever
+            p.volume = 0.0                // belt and braces: no audible output
+            p.prepareToPlay()
+            guard p.play() else {
+                return L10n.t("无法进入待命模式")
+            }
+            player = p
+            silenceURL = url
+            isActive = true
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        isActive = false
+        if let u = silenceURL {
+            try? FileManager.default.removeItem(at: u)
+            silenceURL = nil
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+
+    /// Writes a short loopable WAV of ±1 LSB dither into the caches directory.
+    private func makeSilenceFile() throws -> URL {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let url = dir.appendingPathComponent("vincham-keepalive.wav")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+
+        let sampleRate = 44100.0
+        let seconds = 1.0
+        let frames = AVAudioFrameCount(sampleRate * seconds)
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false,
+        ]
+        let file = try AVAudioFile(forWriting: url, settings: settings,
+                                   commonFormat: .pcmFormatInt16, interleaved: false)
+        guard let buf = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                         frameCapacity: frames) else {
+            throw NSError(domain: "vincham.keepalive", code: -1)
+        }
+        buf.frameLength = frames
+        if let ch = buf.int16ChannelData {
+            let data = ch[0]
+            for i in 0..<Int(frames) {
+                data[i] = (i % 2 == 0) ? 1 : -1
+            }
+        }
+        try file.write(from: buf)
+        return url
+    }
+}

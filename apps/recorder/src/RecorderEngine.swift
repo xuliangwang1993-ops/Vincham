@@ -91,6 +91,13 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
     private(set) var playingURL: URL?
     private(set) var currentMarks: [Double] = []
     private(set) var recordedDuration: Double = 0
+    /// When the current (or last) recording started; used by the MCP layer.
+    private(set) var startedAt: Date?
+    /// Latest peak in dBFS and normalised level, refreshed by the meter tick.
+    private(set) var lastPeakDb: Double = -120
+    private(set) var lastLevel: CGFloat = 0
+    /// Latest 16 spectrum bands, low to high frequency.
+    private var lastBands: [CGFloat] = Array(repeating: 0, count: SpectrumView.bandCount)
 
     private let engineLock = NSLock()
     private var engine: AVAudioEngine?
@@ -285,6 +292,7 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             self.preRoll = []
             self.isRecording = true
             self.startDate = Date()
+            self.startedAt = self.startDate
             engineLock.unlock()
 
             step = "input.installTap"
@@ -519,6 +527,9 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             let peakDb = peak > 1e-6 ? 20.0 * log10(Double(peak)) : -120.0
             let level = CGFloat(max(0.0, min(1.0, (peakDb + 60.0) / 60.0)))
             let elapsed = Date().timeIntervalSince(started)
+            lastPeakDb = peakDb
+            lastLevel = level
+            lastBands = bands
             DispatchQueue.main.async { [weak self] in
                 self?.onMeter?(level, elapsed, peakDb)
                 self?.onBands?(bands)
@@ -573,6 +584,9 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
     }
 
     // MARK: - Library
+
+    /// Snapshot of the current spectrum bands for the MCP layer.
+    func currentBands() -> [CGFloat] { lastBands }
 
     func listRecordings() -> [RecordingItem] {
         let urls = (try? FileManager.default.contentsOfDirectory(

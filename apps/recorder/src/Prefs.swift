@@ -43,6 +43,16 @@ enum Prefs {
         get { d.object(forKey: "playSpeed") as? Double ?? 1.0 }
         set { d.set(newValue, forKey: "playSpeed") }
     }
+    /// Start the MCP server as soon as the app launches.
+    static var mcpAutoStart: Bool {
+        get { d.object(forKey: "mcpAutoStart") as? Bool ?? true }
+        set { d.set(newValue, forKey: "mcpAutoStart") }
+    }
+    /// Hold the process open in the background so remote control keeps working.
+    static var keepAlive: Bool {
+        get { d.object(forKey: "keepAlive") as? Bool ?? true }
+        set { d.set(newValue, forKey: "keepAlive") }
+    }
     static var autoExternalMic: Bool {
         get { d.object(forKey: "autoExternalMic") as? Bool ?? true }
         set { d.set(newValue, forKey: "autoExternalMic") }

@@ -246,6 +246,44 @@ final class SettingsViewController: UIViewController {
         ts.addArrangedSubview(tsBtn)
         content.addArrangedSubview(tc)
 
+        // Remote control (MCP)
+        let rc = vCard()
+        let rcInner = vStack(.vertical, spacing: 8)
+        rcInner.addArrangedSubview(vLabel(L10n.t("远程控制（MCP）"), .systemFont(ofSize: 15, weight: .semibold), Theme.text))
+        rcInner.addArrangedSubview(vLabel(L10n.t("把录音机开放给电脑上的大模型或脚本控制：开始/停止录音、读电平、取文字稿。"), .systemFont(ofSize: 12), Theme.sub))
+        let rcBtn = vButton(L10n.t("打开远程控制 →"), font: .systemFont(ofSize: 14, weight: .bold), color: .black, bg: Theme.jade)
+        rcBtn.contentEdgeInsets = UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
+        rcBtn.layer.cornerRadius = 10
+        vOn(rcBtn) { [weak self] _ in
+            // The tab bar is not inside a navigation stack, so wrap the panel
+            // in its own one to get a title bar and a way back.
+            let panel = MCPViewController()
+            let nav = UINavigationController(rootViewController: panel)
+            nav.modalPresentationStyle = .fullScreen
+            let ap = UINavigationBarAppearance()
+            ap.configureWithOpaqueBackground()
+            ap.backgroundColor = Theme.bg
+            ap.titleTextAttributes = [.foregroundColor: UIColor.white]
+            nav.navigationBar.standardAppearance = ap
+            nav.navigationBar.scrollEdgeAppearance = ap
+            nav.navigationBar.tintColor = .white
+            panel.navigationItem.leftBarButtonItem = UIBarButtonItem(
+                title: L10n.t("返回"),
+                style: .plain,
+                target: self,
+                action: #selector(self?.dismissPanel))
+            self?.present(nav, animated: true)
+        }
+        rcInner.addArrangedSubview(rcBtn)
+        rc.addSubview(rcInner)
+        NSLayoutConstraint.activate([
+            rcInner.topAnchor.constraint(equalTo: rc.topAnchor, constant: 14),
+            rcInner.leadingAnchor.constraint(equalTo: rc.leadingAnchor, constant: 16),
+            rcInner.trailingAnchor.constraint(equalTo: rc.trailingAnchor, constant: -16),
+            rcInner.bottomAnchor.constraint(equalTo: rc.bottomAnchor, constant: -14),
+        ])
+        content.addArrangedSubview(rc)
+
         content.addArrangedSubview(vLabel(L10n.t("Vincham v1.0 · 全场处理在本机完成，不上传录音。"), .systemFont(ofSize: 12), Theme.faint))
     }
 
@@ -294,5 +332,9 @@ final class SettingsViewController: UIViewController {
         speedButton.setTitle(speedName(Prefs.playSpeed), for: .normal)
         autoEnhSwitch.isOn = Prefs.autoEnhance
         syncPresetFromValues()
+    }
+
+    @objc func dismissPanel() {
+        dismiss(animated: true)
     }
 }

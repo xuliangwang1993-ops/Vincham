@@ -50,6 +50,12 @@
 	<true/>
 	<key>MinimumOSVersion</key>
 	<string>17.0</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_vincham._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Vincham 通过局域网把录音控制开放给电脑上的模型或脚本（MCP）。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Vincham 使用麦克风进行现场监听、高增益录音与降噪处理。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
