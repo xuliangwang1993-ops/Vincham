@@ -1,13 +1,14 @@
 import AVFoundation
-import AudioToolbox
 import Foundation
 
 /// Headphone-free field monitor and high-gain recorder for Vincham Setting.
-/// Graph: inputNode -> AVAudioUnitEQ (high-pass 110Hz + presence peaking)
-///        -> AVAudioUnitEffect (Apple DynamicsProcessor: noise gate expansion + peak compression + makeup gain)
-///        -> passNode (recording tap reads full-level processed audio here)
-///        -> mainMixerNode (outputVolume mutes speaker in record-only mode)
-///        -> outputNode (speaker via defaultToSpeaker, no headphones required).
+///
+/// Uses the simplest, most compatible AVAudioEngine topology (no AU effect nodes):
+///   inputNode tap (hardware format) -> software DSP (rumble HPF + noise gate + AGC + soft limiter)
+///     -> mono PCM16 WAV on disk
+///     -> AVAudioPlayerNode (stereo scheduleBuffer -> mainMixerNode -> speaker, via defaultToSpeaker)
+///
+/// Works without headphones and avoids AU graph format-negotiation errors (-10868).
 enum FieldMonitorError: Error {
   case startFailed(String)
   case enhanceFailed(String)
@@ -23,9 +24,8 @@ final class FieldMonitorEngine {
 
   private let lock = NSLock()
   private var engine: AVAudioEngine?
-  private var eq: AVAudioUnitEQ?
-  private var dyn: AVAudioUnitEffect?
-  private var passNode: AVAudioUnitEQ?
+  private var player: AVAudioPlayerNode?
+  private var stereoFormat: AVAudioFormat?
   private var audioFile: AVAudioFile?
   private var recordURL: URL?
   private var activeMode: Mode = .monitor
@@ -39,6 +39,12 @@ final class FieldMonitorEngine {
   private var startedAt: Date?
   private var lastMeterEmit = CFAbsoluteTimeGetCurrent()
   private var interruptionObserver: NSObjectProtocol?
+
+  // DSP state — touched only inside the tap callback thread.
+  private var hpPrevInput: Float = 0
+  private var hpPrevOutput: Float = 0
+  private var agcGain: Float = 1.0
+  private var hpAlpha: Float = 0.9845
 
   var onMeterEvent: (([String: Any]) -> Void)?
 
@@ -70,41 +76,9 @@ final class FieldMonitorEngine {
     defer { lock.unlock() }
     if let gainDb = gainDb { gainDB = min(max(gainDb, 0.0), 42.0) }
     if let noiseGateDb = noiseGateDb { noiseGateDB = min(max(noiseGateDb, -80.0), -20.0) }
-    if let monitorGain = monitorGain { monitorVolume = Float(min(max(monitorGain, 0.0), 2.0)) }
-    applyDspParametersLocked()
-  }
-
-  private func applyDspParametersLocked() {
-    guard let eq = eq, let dyn = dyn else { return }
-    let preGain = Float(min(gainDB * 0.6, 24.0))
-    let makeupGain = Float(max(gainDB * 0.4, 0.0))
-    for band in eq.bands {
-      if band.filterType == .parametric {
-        band.gain = preGain
-        band.bypass = false
-      }
-    }
-    let gateDb = Float(noiseGateDB)
-    let params = dyn.auAudioUnit.parameterTree?.allParameters ?? []
-    for p in params {
-      switch p.address {
-      case AUParameterAddress(kDynamicsProcessorParam_OverallGain):
-        p.value = makeupGain
-      case AUParameterAddress(kDynamicsProcessorParam_Threshold):
-        p.value = -24.0
-      case AUParameterAddress(kDynamicsProcessorParam_HeadRoom):
-        p.value = 5.0
-      case AUParameterAddress(kDynamicsProcessorParam_ExpansionThreshold):
-        p.value = gateDb
-      case AUParameterAddress(kDynamicsProcessorParam_ExpansionRatio):
-        p.value = 3.0
-      case AUParameterAddress(kDynamicsProcessorParam_AttackTime):
-        p.value = 0.01
-      case AUParameterAddress(kDynamicsProcessorParam_ReleaseTime):
-        p.value = 0.12
-      default:
-        break
-      }
+    if let monitorGain = monitorGain {
+      monitorVolume = Float(min(max(monitorGain, 0.0), 2.0))
+      engine?.mainMixerNode.outputVolume = activeMode == .monitor ? monitorVolume : 0.0
     }
   }
 
@@ -117,10 +91,10 @@ final class FieldMonitorEngine {
   ) {
     lock.lock()
     if engine != nil {
-      updateSettings(gainDb: gainDb, noiseGateDb: noiseGateDb, monitorGain: monitorGain)
-      let snap = snapshotLocked()
+      // Already running: just update settings.
       lock.unlock()
-      completion(.success(snap))
+      updateSettings(gainDb: gainDb, noiseGateDb: noiseGateDb, monitorGain: monitorGain)
+      completion(.success(currentStatus()))
       return
     }
     lock.unlock()
@@ -135,68 +109,48 @@ final class FieldMonitorEngine {
         }
         return
       }
+
+      var step = "session.setCategory"
       do {
         if chosenMode == .monitor {
-          // voiceChat mode provides system acoustic echo cancellation to suppress speaker feedback.
           try session.setCategory(
             .playAndRecord,
-            mode: .voiceChat,
+            mode: .default,
             options: [.defaultToSpeaker, .allowBluetoothHFP]
           )
+          step = "session.overrideOutputAudioPort"
           try session.overrideOutputAudioPort(.speaker)
         } else {
-          // Measurement mode disables OS AGC/voice gate so software DSP gets the raw quiet signal.
+          // Measurement mode disables OS AGC / speech gate: best sensitivity for quiet sounds.
           try session.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothHFP])
         }
-        try session.setPreferredIOBufferDuration(0.01)
+
+        step = "session.setActive"
         try session.setActive(true)
 
-        if session.isInputGainSettable {
-          let target = min(max(session.inputGain + Float(gainDb / 50.0), 0.0), 1.0)
-          try? session.setInputGain(target)
-        }
-
+        step = "engine.setup"
         let engine = AVAudioEngine()
         let input = engine.inputNode
-        // Use outputFormat(forBus: 0) on inputNode: inputFormat(forBus: 0) on iOS inputNode
-        // can report hardware input topology (or 0 Hz before graph start), causing -10868.
         var hwFormat = input.outputFormat(forBus: 0)
         if hwFormat.sampleRate <= 0 || hwFormat.channelCount == 0 {
           let rate = session.sampleRate > 0 ? session.sampleRate : 48000.0
-          hwFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
+          guard let fallback = AVAudioFormat(
+            standardFormatWithSampleRate: rate,
+            channels: 1
+          ) else {
+            throw NSError(domain: "FieldMonitor", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法建立输入音频格式"])
+          }
+          hwFormat = fallback
         }
-        // Let AVAudioEngine negotiate native sample-rate/channel conversion on internal links (format: nil).
-        let tapSampleRate = session.sampleRate > 0 ? session.sampleRate : hwFormat.sampleRate
+        let sr = hwFormat.sampleRate
 
-        let eq = AVAudioUnitEQ(numberOfBands: 2)
-        eq.bands[0].filterType = .highPass
-        eq.bands[0].frequency = 110.0
-        eq.bands[0].bypass = false
+        // Player node for live speaker monitoring (monitor mode only).
+        let player = AVAudioPlayerNode()
+        let stereo = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2)!
+        engine.attach(player)
+        engine.connect(player, to: engine.mainMixerNode, format: stereo)
 
-        eq.bands[1].filterType = .parametric
-        eq.bands[1].frequency = 1800.0
-        eq.bands[1].bandwidth = 1.2
-        eq.bands[1].bypass = false
-
-        let dynDesc = AudioComponentDescription(
-          componentType: kAudioUnitType_Effect,
-          componentSubType: kAudioUnitSubType_DynamicsProcessor,
-          componentManufacturer: kAudioUnitManufacturer_Apple,
-          componentFlags: 0,
-          componentFlagsMask: 0
-        )
-        let dyn = AVAudioUnitEffect(audioComponentDescription: dynDesc)
-        let pass = AVAudioUnitEQ(numberOfBands: 0)
-
-        engine.attach(eq)
-        engine.attach(dyn)
-        engine.attach(pass)
-        // format: nil = engine negotiates mono/stereo & sample-rate automatically per node.
-        engine.connect(input, to: eq, format: nil)
-        engine.connect(eq, to: dyn, format: nil)
-        engine.connect(dyn, to: pass, format: nil)
-        engine.connect(pass, to: engine.mainMixerNode, format: nil)
-
+        step = "audioFile.create"
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
           .appendingPathComponent("field-recordings", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -205,7 +159,7 @@ final class FieldMonitorEngine {
         let url = dir.appendingPathComponent("monitor_\(stamp).wav")
         let wavSettings: [String: Any] = [
           AVFormatIDKey: kAudioFormatLinearPCM,
-          AVSampleRateKey: tapSampleRate,
+          AVSampleRateKey: sr,
           AVNumberOfChannelsKey: 1,
           AVLinearPCMBitDepthKey: 16,
           AVLinearPCMIsBigEndianKey: false,
@@ -219,14 +173,18 @@ final class FieldMonitorEngine {
           interleaved: false
         )
 
+        // DSP coefficients for this sample rate (~120 Hz one-pole high-pass).
+        let rc = 1.0 / (2.0 * Double.pi * 120.0)
+        let dt = 1.0 / sr
+        let alpha = Float(rc / (rc + dt))
+
         lock.lock()
         activeMode = chosenMode
         self.gainDB = min(max(gainDb, 0.0), 42.0)
         self.noiseGateDB = min(max(noiseGateDb, -80.0), -20.0)
         self.monitorVolume = Float(min(max(monitorGain, 0.0), 2.0))
-        self.eq = eq
-        self.dyn = dyn
-        self.passNode = pass
+        self.stereoFormat = stereo
+        self.player = player
         self.audioFile = file
         self.recordURL = url
         self.engine = engine
@@ -234,92 +192,140 @@ final class FieldMonitorEngine {
         self.rmsLevelDB = -120.0
         self.appliedGainDB = 0.0
         self.startedAt = Date()
-        self.lastMeterEmit = CFAbsoluteTimeGetCurrent()
-        applyDspParametersLocked()
+        self.hpAlpha = alpha
+        self.hpPrevInput = 0
+        self.hpPrevOutput = 0
+        self.agcGain = powf(10.0, Float(self.gainDB / 20.0))
         lock.unlock()
 
-        let monoWriteFormat = AVAudioFormat(
-          commonFormat: .pcmFormatFloat32,
-          sampleRate: tapSampleRate,
-          channels: 1,
-          interleaved: false
-        )!
-        // format: nil for tap uses the node's native connection format (mono or stereo handled in writeTap).
-        pass.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
-          self?.writeTap(buffer, monoFormat: monoWriteFormat, file: file)
+        step = "input.installTap"
+        input.installTap(onBus: 0, bufferSize: 1024, format: hwFormat) { [weak self] buffer, _ in
+          self?.processTap(buffer)
         }
 
-        engine.mainMixerNode.outputVolume = chosenMode == .monitor ? self.monitorVolume : 0.0
-        try engine.start()
-        installObservers()
+        // Keep speaker silent until the graph is fully running.
+        engine.mainMixerNode.outputVolume = chosenMode == .monitor ? Float(min(max(monitorGain, 0.0), 2.0)) : 0.0
 
-        let snap = currentStatus()
+        step = "engine.start"
+        try engine.start()
+
+        if chosenMode == .monitor {
+          player.play()
+        }
+
+        self.installInterruptionObserver()
+
+        let snap = self.currentStatus()
         DispatchQueue.main.async { completion(.success(snap)) }
       } catch {
-        self.cleanupGraphLocked()
+        self.cleanupAfterFailedStart()
+        let ns = error as NSError
         DispatchQueue.main.async {
-          completion(.failure(.startFailed("无法启动监听：\(error.localizedDescription)")))
+          completion(.failure(.startFailed("无法启动监听（\(step)）：\(error.localizedDescription) [\(ns.domain) \(ns.code)]")))
         }
       }
     }
   }
 
-  private func cleanupGraphLocked() {
+  private func cleanupAfterFailedStart() {
     lock.lock()
     let oldEngine = engine
-    let oldPass = passNode
     engine = nil
-    eq = nil
-    dyn = nil
-    passNode = nil
+    player = nil
     audioFile = nil
     startedAt = nil
     lock.unlock()
-
-    if let oldPass = oldPass {
-      oldPass.removeTap(onBus: 0)
-    }
+    oldEngine?.inputNode.removeTap(onBus: 0)
     oldEngine?.stop()
+    try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    removeInterruptionObserver()
   }
 
-  private func writeTap(_ buffer: AVAudioPCMBuffer, monoFormat: AVAudioFormat, file: AVAudioFile) {
+  /// Runs on the realtime tap thread.
+  private func processTap(_ buffer: AVAudioPCMBuffer) {
     guard let channelData = buffer.floatChannelData else { return }
     let frameCount = Int(buffer.frameLength)
-    guard frameCount > 0,
-      let mono = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: AVAudioFrameCount(frameCount))
-    else { return }
-    mono.frameLength = AVAudioFrameCount(frameCount)
+    guard frameCount > 0 else { return }
+
+    lock.lock()
+    let targetGainLinear = powf(10.0, Float(gainDB / 20.0))
+    let gateLinear = powf(10.0, Float(noiseGateDB / 20.0))
+    let mode = activeMode
+    let stereo = stereoFormat
+    let player = self.player
+    let file = self.audioFile
+    let alpha = hpAlpha
+    lock.unlock()
+
+    var hpIn = hpPrevInput
+    var hpOut = hpPrevOutput
+    var smoothed = agcGain
 
     let channels = Int(buffer.format.channelCount)
     let src0 = channelData[0]
     let src1 = channels > 1 ? channelData[1] : channelData[0]
+
+    guard let mono = AVAudioPCMBuffer(pcmFormat: AVAudioFormat(
+      commonFormat: .pcmFormatFloat32,
+      sampleRate: buffer.format.sampleRate,
+      channels: 1,
+      interleaved: false
+    )!, frameCapacity: AVAudioFrameCount(frameCount)) else { return }
+    mono.frameLength = AVAudioFrameCount(frameCount)
     let outPtr = mono.floatChannelData![0]
-    var sumSq: Double = 0.0
-    var peak: Float = 0.0
+
+    var peak: Float = 0
+    var sumSq: Double = 0
 
     for i in 0..<frameCount {
-      let v = channels > 1 ? (src0[i] + src1[i]) * 0.5 : src0[i]
-      outPtr[i] = v
-      let a = abs(v)
+      let raw: Float = channels > 1 ? (src0[i] + src1[i]) * 0.5 : src0[i]
+      // One-pole high-pass (removes rumble / handling noise below ~120 Hz).
+      hpOut = alpha * (hpOut + raw - hpIn)
+      hpIn = raw
+      let hp = hpOut
+
+      let a = abs(hp)
       if a > peak { peak = a }
-      sumSq += Double(v * v)
+
+      // Noise gate + upward AGC toward ~-18 dBFS, bounded by the user gain setting.
+      let gateFactor: Float = a > gateLinear ? 1.0 : 0.12
+      let targetLevel: Float = 0.125
+      let rawGain = a > 1e-6 ? (targetLevel / a) : targetGainLinear
+      let desired = min(max(rawGain, targetGainLinear * 0.35), targetGainLinear * 3.0) * gateFactor
+      let coeff: Float = desired < smoothed ? 0.35 : 0.002
+      smoothed += (desired - smoothed) * coeff
+
+      var s = hp * smoothed
+      let asAbs = abs(s)
+      if asAbs > 0.75 {
+        let ex = asAbs - 0.75
+        s = (s > 0 ? 1 : -1) * (0.75 + ex / (1.0 + ex * 6.0))
+      }
+      s = max(min(s, 0.98), -0.98)
+      outPtr[i] = s
+      sumSq += Double(s * s)
     }
 
+    hpPrevInput = hpIn
+    hpPrevOutput = hpOut
+    agcGain = smoothed
+
     let rms = sqrt(sumSq / Double(frameCount))
-    let rmsDb = rms > 1e-6 ? 20.0 * log10(rms) : -120.0
     let peakDb = peak > 1e-6 ? 20.0 * log10(Double(peak)) : -120.0
+    let rmsDb = rms > 1e-6 ? 20.0 * log10(rms) : -120.0
+    let appliedDb = Double(20.0 * log10(max(smoothed, 1e-6)))
 
     lock.lock()
     peakLevelDB = peakDb
     rmsLevelDB = rmsDb
-    appliedGainDB = gainDB
+    appliedGainDB = appliedDb
     let shouldEmit = CFAbsoluteTimeGetCurrent() - lastMeterEmit >= 0.25
     if shouldEmit { lastMeterEmit = CFAbsoluteTimeGetCurrent() }
     let snapshot = shouldEmit ? snapshotLocked() : nil
-    let isRunning = engine != nil
     lock.unlock()
 
-    if isRunning,
+    // Write processed mono PCM16 to WAV.
+    if let file = file,
       let pcm16 = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(frameCount)) {
       pcm16.frameLength = AVAudioFrameCount(frameCount)
       let dst = pcm16.int16ChannelData![0]
@@ -327,6 +333,19 @@ final class FieldMonitorEngine {
         dst[i] = Int16(max(-1.0, min(1.0, outPtr[i])) * 32767.0)
       }
       try? file.write(from: pcm16)
+    }
+
+    // Live monitoring: schedule the processed buffer to the speaker (monitor mode only).
+    if mode == .monitor, let player = player, let stereo = stereo,
+      let stereoBuf = AVAudioPCMBuffer(pcmFormat: stereo, frameCapacity: AVAudioFrameCount(frameCount)) {
+      stereoBuf.frameLength = AVAudioFrameCount(frameCount)
+      let l = stereoBuf.floatChannelData![0]
+      let r = stereoBuf.floatChannelData![1]
+      for i in 0..<frameCount {
+        l[i] = outPtr[i]
+        r[i] = outPtr[i]
+      }
+      player.scheduleBuffer(stereoBuf, completionHandler: nil)
     }
 
     if let snapshot = snapshot {
@@ -337,24 +356,21 @@ final class FieldMonitorEngine {
   func stop(reason: String = "用户停止") -> [String: Any] {
     lock.lock()
     let oldEngine = engine
-    let oldPass = passNode
+    let oldPlayer = player
     engine = nil
-    eq = nil
-    dyn = nil
-    passNode = nil
+    player = nil
     let url = recordURL
     audioFile = nil
     startedAt = nil
     lock.unlock()
 
-    if let oldPass = oldPass {
-      oldPass.removeTap(onBus: 0)
+    oldPlayer?.stop()
+    if let oldEngine = oldEngine {
+      oldEngine.inputNode.removeTap(onBus: 0)
+      oldEngine.stop()
     }
-    oldEngine?.stop()
-
-    let session = AVAudioSession.sharedInstance()
-    try? session.setActive(false, options: [.notifyOthersOnDeactivation])
-    removeObservers()
+    try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    removeInterruptionObserver()
 
     var result = currentStatus()
     result["running"] = false
@@ -364,8 +380,8 @@ final class FieldMonitorEngine {
     return result
   }
 
-  private func installObservers() {
-    removeObservers()
+  private func installInterruptionObserver() {
+    removeInterruptionObserver()
     interruptionObserver = NotificationCenter.default.addObserver(
       forName: AVAudioSession.interruptionNotification,
       object: AVAudioSession.sharedInstance(),
@@ -381,7 +397,7 @@ final class FieldMonitorEngine {
     }
   }
 
-  private func removeObservers() {
+  private func removeInterruptionObserver() {
     if let observer = interruptionObserver {
       NotificationCenter.default.removeObserver(observer)
       interruptionObserver = nil
