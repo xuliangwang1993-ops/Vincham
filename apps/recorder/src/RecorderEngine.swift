@@ -80,6 +80,8 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
     var liveTranscribe: Bool = false
 
     var onMeter: ((CGFloat, Double, Double) -> Void)?
+    /// 16 log-spaced spectrum bands, 0...1. Delivered on the main queue.
+    var onBands: (([CGFloat]) -> Void)?
     var onStateChange: (() -> Void)?
 
     private(set) var isRecording = false
@@ -106,6 +108,7 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
     private var hpFilter = Biquad()
     private var presenceFilter = Biquad()
     private var noiseFloorRms: Float = 0.0005
+    private let spectrum = SpectrumView()
     private var vadHold: Double = 0
     private var vadWriting: Bool = false
     private var preRoll: [[Float]] = []
@@ -276,6 +279,7 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             self.hpFilter = hpBQ
             self.presenceFilter = presBQ
             self.noiseFloorRms = 0.0005
+            self.spectrum.reset()
             self.vadHold = 0
             self.vadWriting = false
             self.preRoll = []
@@ -510,12 +514,14 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
         let now = CFAbsoluteTimeGetCurrent()
         if now - lastMeterTime > 0.08 {
             lastMeterTime = now
+            let bands = spectrum.computeBands(from: UnsafePointer(out), count: n, sampleRate: Float(buffer.format.sampleRate))
             let rms = sqrt(sumSq / Double(n))
             let peakDb = peak > 1e-6 ? 20.0 * log10(Double(peak)) : -120.0
             let level = CGFloat(max(0.0, min(1.0, (peakDb + 60.0) / 60.0)))
             let elapsed = Date().timeIntervalSince(started)
             DispatchQueue.main.async { [weak self] in
                 self?.onMeter?(level, elapsed, peakDb)
+                self?.onBands?(bands)
             }
         }
     }

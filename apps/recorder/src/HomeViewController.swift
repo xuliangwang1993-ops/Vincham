@@ -4,8 +4,8 @@ import UIKit
 /// (step bar → title → big circular record control → my recordings card → 3 action tiles).
 final class HomeViewController: UIViewController {
     private let engine = RecorderEngine.shared
-    private let stepBar = StepBarView()
     private let orb = RecordOrbView()
+    private let spectrum = SpectrumView()
     private let modeControl = UISegmentedControl(items: [L10n.t("监听外放"), L10n.t("纯录音")])
     private let listCard = vCard()
     private let listStack = vStack(.vertical, spacing: 0)
@@ -25,12 +25,14 @@ final class HomeViewController: UIViewController {
         setupLayout()
         Prefs.applyToEngine()
 
+        engine.onBands = { [weak self] bands in
+            self?.spectrum.feed(bands)
+        }
         engine.onMeter = { [weak self] level, elapsed, peakDb in
             guard let self = self else { return }
             self.orb.setLevel(level)
             if self.engine.isRecording {
                 self.orb.setHint(String(format: L10n.t("正在录音 %@ · %.0f dB"), Formatters.duration(elapsed), peakDb))
-                self.stepBar.current = 0
             }
         }
         NotificationCenter.default.addObserver(self, selector: #selector(onEngineState), name: .engineStateChanged, object: nil)
@@ -90,17 +92,7 @@ final class HomeViewController: UIViewController {
         bRow.spacing = 8
         content.addArrangedSubview(centerWrap(bRow))
 
-        // 1. step bar
-        content.addArrangedSubview(centerWrap(stepBar))
-
-        // 2. header
-        content.addArrangedSubview(ScreenHeader(
-            title: L10n.t("监听录音"),
-            onBack: { [weak self] in self?.tabBarController?.selectedIndex = 1 },
-            onHelp: { [weak self] in self?.showGuide() }
-        ))
-
-        // 3. title + guide button
+        // 1. title + guide button
         let titleL = vLabel(L10n.t("现场录音"), .systemFont(ofSize: 27, weight: .bold), Theme.text)
         let subL = vLabel(L10n.t("监听外放 · 高增益抓弱声 · 后台可录"), .systemFont(ofSize: 12), Theme.sub)
         let tv = vStack(.vertical, spacing: 3)
@@ -122,6 +114,19 @@ final class HomeViewController: UIViewController {
         // 4. orb
         orb.onTap = { [weak self] in self?.toggleRecord() }
         content.addArrangedSubview(centerWrap(orb))
+
+        // 4b. live spectrum under the orb
+        let specWrap = UIView()
+        specWrap.translatesAutoresizingMaskIntoConstraints = false
+        specWrap.addSubview(spectrum)
+        NSLayoutConstraint.activate([
+            specWrap.heightAnchor.constraint(equalToConstant: 46),
+            spectrum.leadingAnchor.constraint(equalTo: specWrap.leadingAnchor, constant: 24),
+            spectrum.trailingAnchor.constraint(equalTo: specWrap.trailingAnchor, constant: -24),
+            spectrum.topAnchor.constraint(equalTo: specWrap.topAnchor),
+            spectrum.bottomAnchor.constraint(equalTo: specWrap.bottomAnchor),
+        ])
+        content.addArrangedSubview(specWrap)
 
         // 5. mode toggle
         modeControl.backgroundColor = Theme.card
@@ -212,7 +217,6 @@ final class HomeViewController: UIViewController {
     private func toggleRecord() {
         if engine.isRecording {
             let url = engine.stop()
-            stepBar.current = 0
             refresh()
             if let url = url, Prefs.autoEnhance {
                 let sz = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -227,7 +231,6 @@ final class HomeViewController: UIViewController {
                 } else {
                     self.orb.setRecording(true)
                     self.markCount = 0
-                    self.stepBar.current = 0
                 }
             }
         }
@@ -253,12 +256,10 @@ final class HomeViewController: UIViewController {
     }
 
     private func runEnhance(url: URL) {
-        stepBar.current = 1
         orb.setHint(L10n.t("正在做 FFT 降噪与提电平…"))
         engine.enhance(url: url, noiseReductionDb: Prefs.nrDb, targetLevelDb: Prefs.targetDb) { [weak self] out in
             guard let self = self else { return }
             self.orb.setHint(L10n.t("点击按钮开始录制"))
-            self.stepBar.current = 2
             if out == nil {
                 self.showAlert(L10n.t("降噪提电平失败"), L10n.t("未能生成增强版，原声已保存。"))
             }
@@ -275,7 +276,6 @@ final class HomeViewController: UIViewController {
         if let err = engine.play(url: item.url) {
             showAlert(L10n.t("播放失败"), err)
         } else {
-            stepBar.current = 2
         }
         refresh()
     }
@@ -310,6 +310,9 @@ final class HomeViewController: UIViewController {
         modeControl.selectedSegmentIndex = Prefs.mode == .monitor ? 0 : 1
         if !engine.isRecording && engine.playingURL == nil {
             orb.setRecording(false)
+        }
+        if engine.isRecording != spectrum.active {
+            if engine.isRecording { spectrum.startAnimating() } else { spectrum.stopAnimating() }
         }
 
         let recording = engine.isRecording
