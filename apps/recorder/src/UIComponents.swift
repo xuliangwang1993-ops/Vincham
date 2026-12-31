@@ -1,68 +1,5 @@
 import UIKit
 
-/// 4-step progress indicator at the top of the Home screen (like the mockup).
-final class StepBarView: UIView {
-    private let steps = [L10n.t("录音"), L10n.t("增强"), L10n.t("试听"), L10n.t("导出")]
-    private var circles: [UILabel] = []
-    var current: Int = 0 {
-        didSet { update() }
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        translatesAutoresizingMaskIntoConstraints = false
-        let stack = UIStackView()
-        stack.axis = .horizontal
-        stack.alignment = .center
-        stack.spacing = 6
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
-            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 2),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -2),
-        ])
-        for (i, _) in steps.enumerated() {
-            let c = UILabel()
-            c.text = "\(i + 1)"
-            c.font = .systemFont(ofSize: 13, weight: .semibold)
-            c.textAlignment = .center
-            c.layer.cornerRadius = 15
-            c.layer.borderWidth = 1
-            c.translatesAutoresizingMaskIntoConstraints = false
-            c.widthAnchor.constraint(equalToConstant: 30).isActive = true
-            c.heightAnchor.constraint(equalToConstant: 30).isActive = true
-            circles.append(c)
-            stack.addArrangedSubview(c)
-            if i < steps.count - 1 {
-                let line = UIView()
-                line.backgroundColor = Theme.line
-                line.translatesAutoresizingMaskIntoConstraints = false
-                line.widthAnchor.constraint(equalToConstant: 32).isActive = true
-                line.heightAnchor.constraint(equalToConstant: 1).isActive = true
-                stack.addArrangedSubview(line)
-            }
-        }
-        update()
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    private func update() {
-        for (i, c) in circles.enumerated() {
-            if i == current {
-                c.backgroundColor = .white
-                c.textColor = .black
-                c.layer.borderColor = UIColor.white.cgColor
-            } else {
-                c.backgroundColor = .clear
-                c.textColor = Theme.sub
-                c.layer.borderColor = Theme.line.cgColor
-            }
-        }
-    }
-}
-
 /// Square tile button like “＋ 添加声纹 / 录制新的声纹” in the mockup.
 final class TileButton: UIControl {
     init(icon: String, title: String, subtitle: String) {
@@ -253,43 +190,6 @@ final class RecordingRowView: UIView {
             sep.heightAnchor.constraint(equalToConstant: 0.7),
         ])
         self.heightAnchor.constraint(greaterThanOrEqualToConstant: 58).isActive = true
-    }
-    required init?(coder: NSCoder) { fatalError() }
-}
-
-/// Screen header: centered title + leading back chevron + trailing help button.
-final class ScreenHeader: UIView {
-    init(title: String, onBack: (() -> Void)?, onHelp: (() -> Void)?) {
-        super.init(frame: .zero)
-        translatesAutoresizingMaskIntoConstraints = false
-        let back = UIButton(type: .system)
-        back.setImage(UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)), for: .normal)
-        back.tintColor = Theme.text
-        back.translatesAutoresizingMaskIntoConstraints = false
-        vOn(back) { _ in onBack?() }
-
-        let t = vLabel(title, .systemFont(ofSize: 17, weight: .semibold), Theme.text)
-        t.textAlignment = .center
-        t.translatesAutoresizingMaskIntoConstraints = false
-
-        let help = UIButton(type: .system)
-        help.setImage(UIImage(systemName: "questionmark.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)), for: .normal)
-        help.tintColor = Theme.text
-        help.translatesAutoresizingMaskIntoConstraints = false
-        vOn(help) { _ in onHelp?() }
-
-        addSubview(back); addSubview(t); addSubview(help)
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 44),
-            back.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
-            back.centerYAnchor.constraint(equalTo: centerYAnchor),
-            back.widthAnchor.constraint(equalToConstant: 40),
-            help.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
-            help.centerYAnchor.constraint(equalTo: centerYAnchor),
-            help.widthAnchor.constraint(equalToConstant: 40),
-            t.centerXAnchor.constraint(equalTo: centerXAnchor),
-            t.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
     }
     required init?(coder: NSCoder) { fatalError() }
 }
