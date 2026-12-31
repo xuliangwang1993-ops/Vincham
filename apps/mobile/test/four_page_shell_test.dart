@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:soundtitle/bridge/generated/gate.dart';
 import 'package:soundtitle/bridge/generated/key_state.dart' as rust;
+import 'package:soundtitle/components/field_monitor_card.dart';
 import 'package:soundtitle/gate/gate_agent_info.dart';
 import 'package:soundtitle/pages/vincham_shell.dart';
 
@@ -166,6 +167,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('身份中枢'), findsOneWidget);
       expect(find.text('审计链校验未通过：授权保持关闭。'), findsOneWidget);
+    });
+  });
+
+  group('Settings field monitor entry', () {
+    testWidgets('Settings tab shows FieldMonitorEntryTile', (tester) async {
+      await tester.pumpWidget(
+        _wrapShell(
+          keyState: rust.KeyState.redDayOne,
+          ssoAuthenticated: true,
+          initialTab: 3,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byType(FieldMonitorEntryTile),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.byType(FieldMonitorEntryTile), findsOneWidget);
     });
   });
 }

@@ -6,7 +6,9 @@ import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
 import '../bridge/generated/totp_vault.dart';
 import '../design/soundtitle_tokens.dart';
+import '../components/field_monitor_card.dart';
 import '../components/vincham_four_state_lamp.dart';
+import '../services/field_monitor_service.dart';
 import '../services/vincham_voice_api.dart';
 import '../design/vincham_theme.dart';
 import 'vincham_keys.dart';
@@ -39,6 +41,7 @@ class VinChamShell extends StatefulWidget {
     this.gateMicProvider,
     this.gatePollInterval = const Duration(seconds: 4),
     this.voiceLockController,
+    this.fieldMonitorService,
   });
 
   final int initialTab;
@@ -78,6 +81,9 @@ class VinChamShell extends StatefulWidget {
 
   /// Optional voice lock controller, used by the Setting tile to show state.
   final GateVoiceLockController? voiceLockController;
+
+  /// Optional field monitor service injection for tests.
+  final FieldMonitorService? fieldMonitorService;
 
   @override
   State<VinChamShell> createState() => _VinChamShellState();
@@ -141,6 +147,7 @@ class _VinChamShellState extends State<VinChamShell> {
         settingsSaver: widget.settingsSaver,
         onOpenGateLock: _openGateLockSection,
         voiceLockController: widget.voiceLockController,
+        fieldMonitorService: widget.fieldMonitorService,
       ),
     };
     return Theme(
@@ -474,10 +481,12 @@ class _SettingTab extends StatefulWidget {
     this.settingsSaver,
     this.onOpenGateLock,
     this.voiceLockController,
+    this.fieldMonitorService,
   });
 
   final VoidCallback? onOpenGateLock;
   final GateVoiceLockController? voiceLockController;
+  final FieldMonitorService? fieldMonitorService;
 
   final String? settingsPath;
   final VoiceSettings? initialSettings;
@@ -630,6 +639,8 @@ class _SettingTabState extends State<_SettingTab> {
           onTap: widget.onOpenGateLock,
           controller: widget.voiceLockController,
         ),
+        const SizedBox(height: StSpace.md),
+        FieldMonitorEntryTile(service: widget.fieldMonitorService),
       ],
     );
   }

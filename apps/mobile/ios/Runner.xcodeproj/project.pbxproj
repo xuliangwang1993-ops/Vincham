@@ -12,6 +12,9 @@
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		A10000000000000000000001 /* AudioSessionAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* AudioSessionAdapter.swift */; };
+		F10000000000000000000003 /* FieldMonitorEnhancer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000013 /* FieldMonitorEnhancer.swift */; };
+		F10000000000000000000001 /* FieldMonitorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* FieldMonitorEngine.swift */; };
+		F10000000000000000000002 /* FieldMonitorPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000012 /* FieldMonitorPlugin.swift */; };
 		A30000000000000000000001 /* PortNativePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* PortNativePlugin.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -73,6 +76,9 @@
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A10000000000000000000002 /* AudioSessionAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Audio/AudioSessionAdapter.swift; sourceTree = "<group>"; };
+		F10000000000000000000013 /* FieldMonitorEnhancer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Audio/FieldMonitorEnhancer.swift; sourceTree = "<group>"; };
+		F10000000000000000000011 /* FieldMonitorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Audio/FieldMonitorEngine.swift; sourceTree = "<group>"; };
+		F10000000000000000000012 /* FieldMonitorPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Audio/FieldMonitorPlugin.swift; sourceTree = "<group>"; };
 		A30000000000000000000002 /* PortNativePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortNativePlugin.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
@@ -164,6 +170,9 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				A10000000000000000000002 /* AudioSessionAdapter.swift */,
+				F10000000000000000000011 /* FieldMonitorEngine.swift */,
+				F10000000000000000000012 /* FieldMonitorPlugin.swift */,
+				F10000000000000000000013 /* FieldMonitorEnhancer.swift */,
 				A30000000000000000000002 /* PortNativePlugin.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -385,6 +394,9 @@
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				A10000000000000000000001 /* AudioSessionAdapter.swift in Sources */,
+				F10000000000000000000001 /* FieldMonitorEngine.swift in Sources */,
+				F10000000000000000000002 /* FieldMonitorPlugin.swift in Sources */,
+				F10000000000000000000003 /* FieldMonitorEnhancer.swift in Sources */,
 				A30000000000000000000001 /* PortNativePlugin.swift in Sources */,
 				A20000000000000000000002 /* ControlWidget.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
