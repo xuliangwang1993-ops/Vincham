@@ -1,9 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../components/field_monitor_card.dart';
 import '../design/soundtitle_tokens.dart';
+import '../services/field_monitor_service.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, this.fieldMonitorService});
+
+  final FieldMonitorService? fieldMonitorService;
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('设置', style: StType.title)),
@@ -96,6 +101,8 @@ class SettingsPage extends StatelessWidget {
             subtitle: Text('跨平台 Rust Core · Flutter · FRB 2.11.1'),
           ),
         ),
+        const SizedBox(height: StSpace.xl),
+        FieldMonitorEntryTile(service: fieldMonitorService),
         const SizedBox(height: StSpace.xl),
         Text('隐私', style: StType.title),
         const SizedBox(height: StSpace.sm),

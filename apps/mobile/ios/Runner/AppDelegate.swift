@@ -104,6 +104,7 @@ import WidgetKit
     let messenger = registrar.messenger()
     PortNativePlugin.shared.register(with: messenger)
     OverlayChannel.shared.register(with: messenger)
+    FieldMonitorPlugin.shared.register(with: messenger)
 
     let methodChannel = FlutterMethodChannel(
       name: Self.methodChannelName,

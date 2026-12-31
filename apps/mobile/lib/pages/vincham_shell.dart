@@ -5,7 +5,9 @@ import '../bridge/generated/key_state.dart' as rust;
 import '../bridge/generated/gate.dart';
 import '../bridge/generated/totp_vault.dart';
 import '../bridge/st_bridge.dart';
+import '../components/field_monitor_card.dart';
 import '../design/soundtitle_tokens.dart';
+import '../services/field_monitor_service.dart';
 import '../design/vincham_theme.dart';
 import '../gate/gate_tab.dart';
 import '../gate/mcp_bridge.dart';
@@ -48,6 +50,7 @@ class VinChamShell extends StatefulWidget {
     this.profileStore,
     this.semanticPasswordSaver,
     this.voiceprintLibrary,
+    this.fieldMonitorService,
     this.listen,
     this.portTargetsLoader,
     this.portAuthFetcher,
@@ -104,6 +107,9 @@ class VinChamShell extends StatefulWidget {
 
   /// Voiceprint sample library writer; defaults to the shared Port backend one.
   final VoiceprintSampleLibrary? voiceprintLibrary;
+
+  /// Optional field monitor service injection for tests.
+  final FieldMonitorService? fieldMonitorService;
 
   /// Speech-to-text for voice commands (tests).
   final Future<String?> Function()? listen;
@@ -196,6 +202,7 @@ class _VinChamShellState extends State<VinChamShell> {
         profileStore: widget.profileStore,
         semanticPasswordSaver: widget.semanticPasswordSaver,
         voiceprintLibrary: widget.voiceprintLibrary,
+        fieldMonitorService: widget.fieldMonitorService,
       ),
     };
     return Theme(
@@ -415,6 +422,7 @@ class _SettingTab extends StatefulWidget {
     this.profileStore,
     this.semanticPasswordSaver,
     this.voiceprintLibrary,
+    this.fieldMonitorService,
   });
 
   final String? settingsPath;
@@ -427,6 +435,7 @@ class _SettingTab extends StatefulWidget {
   final OverlayProfileStore? profileStore;
   final Future<void> Function(String password)? semanticPasswordSaver;
   final VoiceprintSampleLibrary? voiceprintLibrary;
+  final FieldMonitorService? fieldMonitorService;
 
   @override
   State<_SettingTab> createState() => _SettingTabState();
@@ -733,6 +742,7 @@ class _SettingTabState extends State<_SettingTab> {
         const SizedBox(height: StSpace.sm),
         const Text('语义密码 · 麦克风语义 · 锁范围 · 设备列表', style: StType.caption),
         const SizedBox(height: StSpace.md),
+        const SizedBox(height: StSpace.md),
         Card(
           key: const ValueKey('setting-semantic-password'),
           child: Padding(
@@ -943,6 +953,8 @@ class _SettingTabState extends State<_SettingTab> {
           const SizedBox(height: StSpace.sm),
           Text(_status!, style: StType.caption),
         ],
+        const SizedBox(height: StSpace.md),
+        FieldMonitorEntryTile(service: widget.fieldMonitorService),
       ],
     );
   }
