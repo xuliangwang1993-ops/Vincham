@@ -95,6 +95,10 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
   String? _lastSavedPath;
   List<Map<String, dynamic>> _recordings = const [];
   String? _playingPath;
+  bool _autoEnhance = true;
+  bool _enhancing = false;
+  double _noiseReductionDb = 18.0;
+  double _targetLevelDb = -16.0;
 
   @override
   void initState() {
@@ -138,6 +142,33 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
       }
     } on Object catch (e) {
       if (mounted) setState(() => _error = '播放失败：$e');
+    }
+  }
+
+  Future<void> _runEnhance(String sourcePath) async {
+    if (_enhancing) return;
+    setState(() {
+      _enhancing = true;
+      _error = null;
+    });
+    try {
+      await _service.enhanceRecording(
+        sourcePath,
+        noiseReductionDb: _noiseReductionDb,
+        targetLevelDb: _targetLevelDb,
+      );
+      if (!mounted) return;
+      setState(() {
+        _enhancing = false;
+      });
+      await _refreshRecordings();
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _enhancing = false;
+        _error = '降噪提电平失败：$e';
+      });
+      await _refreshRecordings();
     }
   }
 
@@ -223,7 +254,12 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
         }
         _busy = false;
       });
-      unawaited(_refreshRecordings());
+      final savedPath = _lastSavedPath;
+      if (_autoEnhance && savedPath != null && savedPath.isNotEmpty) {
+        unawaited(_runEnhance(savedPath));
+      } else {
+        unawaited(_refreshRecordings());
+      }
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
@@ -408,6 +444,81 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
                 ),
               ),
             ],
+            const Divider(height: StSpace.lg),
+            Text(
+              '降噪与提电平（离线录音后处理）',
+              style: StType.label.copyWith(color: scheme.onSurface),
+            ),
+            const SizedBox(height: StSpace.xs),
+            Wrap(
+              spacing: StSpace.xs,
+              runSpacing: StSpace.xs,
+              children: [
+                ChoiceChip(
+                  label: const Text('轻度'),
+                  selected: _noiseReductionDb <= 10,
+                  onSelected: _enhancing ? null : (_) => setState(() {
+                    _noiseReductionDb = 8;
+                    _targetLevelDb = -14;
+                  }),
+                ),
+                ChoiceChip(
+                  label: const Text('人声增强'),
+                  selected: _noiseReductionDb > 10 && _noiseReductionDb < 23,
+                  onSelected: _enhancing ? null : (_) => setState(() {
+                    _noiseReductionDb = 18;
+                    _targetLevelDb = -16;
+                  }),
+                ),
+                ChoiceChip(
+                  label: const Text('极限抓弱声'),
+                  selected: _noiseReductionDb >= 23,
+                  onSelected: _enhancing ? null : (_) => setState(() {
+                    _noiseReductionDb = 26;
+                    _targetLevelDb = -14;
+                  }),
+                ),
+              ],
+            ),
+            const SizedBox(height: StSpace.xs),
+            Text(
+              '降噪深度 ${_noiseReductionDb.round()} dB',
+              style: StType.label.copyWith(color: scheme.onSurface),
+            ),
+            Slider(
+              key: const ValueKey('field-monitor-nr-slider'),
+              value: _noiseReductionDb,
+              min: 0,
+              max: 36,
+              divisions: 36,
+              label: '${_noiseReductionDb.round()} dB',
+              onChanged: _enhancing ? null : (v) => setState(() => _noiseReductionDb = v),
+            ),
+            Text(
+              '提电平目标 ${_targetLevelDb.round()} dBFS',
+              style: StType.label.copyWith(color: scheme.onSurface),
+            ),
+            Slider(
+              key: const ValueKey('field-monitor-target-slider'),
+              value: _targetLevelDb,
+              min: -24,
+              max: -8,
+              divisions: 16,
+              label: '${_targetLevelDb.round()} dBFS',
+              onChanged: _enhancing ? null : (v) => setState(() => _targetLevelDb = v),
+            ),
+            SwitchListTile(
+              key: const ValueKey('field-monitor-auto-enhance'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(
+                '停止后自动生成降噪增强版',
+                style: StType.label.copyWith(color: scheme.onSurface),
+              ),
+              value: _autoEnhance,
+              onChanged: _enhancing ? null : (v) => setState(() => _autoEnhance = v),
+            ),
+            const SizedBox(height: StSpace.sm),
             const SizedBox(height: StSpace.sm),
             SizedBox(
               width: double.infinity,
@@ -433,6 +544,22 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
                 ),
               ),
             ),
+            if (_enhancing) ...[
+              const SizedBox(height: StSpace.sm),
+              Row(
+                children: [
+                  const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: StSpace.sm),
+                  Expanded(
+                    child: Text(
+                      '正在做 FFT 频谱降噪与提电平…',
+                      key: const ValueKey('field-monitor-enhancing'),
+                      style: StType.caption.copyWith(color: scheme.primary),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (_lastSavedPath != null) ...[
               const SizedBox(height: StSpace.sm),
               Text(
@@ -459,16 +586,17 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
               const SizedBox(height: StSpace.xs),
               for (final item in _recordings.take(10))
                 ListTile(
+                  key: ValueKey('recording-row-${item['path']}'),
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   leading: Icon(
                     _playingPath == item['path']
                         ? Icons.stop_circle_outlined
-                        : Icons.play_circle_outline,
-                    color: scheme.primary,
+                        : (item['isEnhanced'] == true ? Icons.auto_fix_high_rounded : Icons.play_circle_outline),
+                    color: item['isEnhanced'] == true ? StColors.greenKey : scheme.primary,
                   ),
                   title: Text(
-                    (item['name'] ?? '录音').toString(),
+                    '${item['isEnhanced'] == true ? '[降噪增强] ' : '[原声] '}${item['name'] ?? ''}',
                     style: StType.caption.copyWith(color: scheme.onSurface),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -478,10 +606,22 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
                     style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
                   ),
                   onTap: () => _togglePlay(item['path'].toString()),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.ios_share_rounded, size: 20),
-                    tooltip: '导出录音',
-                    onPressed: () => _share(item['path'].toString()),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (item['isEnhanced'] != true)
+                        IconButton(
+                          key: ValueKey('enhance-btn-${item['path']}'),
+                          icon: const Icon(Icons.graphic_eq_rounded, size: 20),
+                          tooltip: '降噪提电平',
+                          onPressed: _enhancing ? null : () => _runEnhance(item['path'].toString()),
+                        ),
+                      IconButton(
+                        icon: const Icon(Icons.ios_share_rounded, size: 20),
+                        tooltip: '导出录音',
+                        onPressed: () => _share(item['path'].toString()),
+                      ),
+                    ],
                   ),
                 ),
             ],

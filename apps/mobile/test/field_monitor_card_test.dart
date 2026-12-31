@@ -85,6 +85,19 @@ class _FakeFieldMonitorService implements FieldMonitorService {
   @override
   Future<void> shareRecording(String path) async {}
 
+
+  String? lastEnhancedPath;
+
+  @override
+  Future<String> enhanceRecording(
+    String path, {
+    required double noiseReductionDb,
+    required double targetLevelDb,
+  }) async {
+    lastEnhancedPath = path;
+    return path.replaceAll('.wav', '_clean.wav');
+  }
+
   Future<void> dispose() => controller.close();
 }
 
@@ -145,6 +158,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.stopCalls, 1);
+    await tester.pumpAndSettle();
+    expect(fake.lastEnhancedPath, isNotNull, reason: 'Stopping with autoEnhance on must run enhancement on saved WAV');
     expect(find.text('已停止'), findsOneWidget);
     expect(find.byKey(const ValueKey('field-monitor-saved-path')), findsOneWidget);
     expect(find.textContaining('field-recordings/monitor_test.wav'), findsOneWidget);

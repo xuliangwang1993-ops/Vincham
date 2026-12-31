@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F10000000000000000000003 /* FieldMonitorEnhancer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000013 /* FieldMonitorEnhancer.swift */; };
 		F10000000000000000000001 /* FieldMonitorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000011 /* FieldMonitorEngine.swift */; };
 		F10000000000000000000002 /* FieldMonitorPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000012 /* FieldMonitorPlugin.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
@@ -106,6 +107,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		F10000000000000000000013 /* FieldMonitorEnhancer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Audio/FieldMonitorEnhancer.swift; sourceTree = "<group>"; };
 		F10000000000000000000011 /* FieldMonitorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Audio/FieldMonitorEngine.swift; sourceTree = "<group>"; };
 		F10000000000000000000012 /* FieldMonitorPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../Audio/FieldMonitorPlugin.swift; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
@@ -242,6 +244,7 @@
 				A10000000000000000000002 /* AudioSessionAdapter.swift */,
 				F10000000000000000000011 /* FieldMonitorEngine.swift */,
 				F10000000000000000000012 /* FieldMonitorPlugin.swift */,
+				F10000000000000000000013 /* FieldMonitorEnhancer.swift */,
 				A30000000000000000000002 /* PortNativePlugin.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -569,6 +572,7 @@
 				A10000000000000000000001 /* AudioSessionAdapter.swift in Sources */,
 				F10000000000000000000001 /* FieldMonitorEngine.swift in Sources */,
 				F10000000000000000000002 /* FieldMonitorPlugin.swift in Sources */,
+				F10000000000000000000003 /* FieldMonitorEnhancer.swift in Sources */,
 				A30000000000000000000001 /* PortNativePlugin.swift in Sources */,
 				A20000000000000000000002 /* ControlWidget.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,

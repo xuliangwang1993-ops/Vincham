@@ -66,7 +66,30 @@ final class FieldMonitorPlugin: NSObject {
       }
     case "stop":
       let reason = args["reason"] as? String ?? "用户停止"
-      result(FieldMonitorEngine.shared.stop(reason: reason))
+      let stopped = FieldMonitorEngine.shared.stop(reason: reason)
+      result(stopped)
+    case "enhanceRecording":
+      guard let path = args["path"] as? String, FileManager.default.fileExists(atPath: path) else {
+        result(FlutterError(code: "FILE_NOT_FOUND", message: "找不到该录音文件", details: nil))
+        return
+      }
+      let nrDb = args["noiseReductionDb"] as? Double ?? 18.0
+      let targetDb = args["targetLevelDb"] as? Double ?? -16.0
+      DispatchQueue.global(qos: .userInitiated).async {
+        let outcome = FieldMonitorEnhancer.enhance(
+          sourceURL: URL(fileURLWithPath: path),
+          noiseReductionDB: nrDb,
+          gainTargetDB: targetDb
+        )
+        DispatchQueue.main.async {
+          switch outcome {
+          case .success(let cleanPath):
+            result(["cleanPath": cleanPath, "ok": true])
+          case .failure(let msg):
+            result(FlutterError(code: "ENHANCE_FAILED", message: msg, details: nil))
+          }
+        }
+      }
     case "listRecordings":
       let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("field-recordings", isDirectory: true)
@@ -76,11 +99,18 @@ final class FieldMonitorPlugin: NSObject {
       var items: [[String: Any]] = []
       for u in urls where u.pathExtension.lowercased() == "wav" {
         let vals = try? u.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
+        let name = u.lastPathComponent
+        let cleanSibling = u.deletingLastPathComponent().appendingPathComponent(
+          u.deletingPathExtension().lastPathComponent + "_clean.wav"
+        )
+        let hasClean = FileManager.default.fileExists(atPath: cleanSibling.path)
         items.append([
-          "name": u.lastPathComponent,
+          "name": name,
           "path": u.path,
           "sizeBytes": vals?.fileSize ?? 0,
           "createdAtMs": Int64((vals?.creationDate ?? Date()).timeIntervalSince1970 * 1000),
+          "isEnhanced": name.hasSuffix("_clean.wav"),
+          "enhancedPath": hasClean ? cleanSibling.path : "",
         ])
       }
       items.sort { ($0["createdAtMs"] as? Int64 ?? 0) > ($1["createdAtMs"] as? Int64 ?? 0) }

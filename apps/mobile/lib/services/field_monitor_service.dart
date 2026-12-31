@@ -146,6 +146,23 @@ class FieldMonitorService {
     await _method.invokeMethod<dynamic>('shareRecording', {'path': path});
   }
 
+  /// Runs FFT spectral-subtraction denoiser + leveler on [path] and returns the `_clean.wav` path.
+  Future<String> enhanceRecording(
+    String path, {
+    required double noiseReductionDb,
+    required double targetLevelDb,
+  }) async {
+    final res = await _method.invokeMethod<dynamic>('enhanceRecording', <String, dynamic>{
+      'path': path,
+      'noiseReductionDb': noiseReductionDb,
+      'targetLevelDb': targetLevelDb,
+    });
+    if (res is Map && res['cleanPath'] != null) {
+      return res['cleanPath'].toString();
+    }
+    throw PlatformException(code: 'ENHANCE_FAILED', message: '未返回增强文件');
+  }
+
   Stream<FieldMonitorSnapshot> get events {
     return _stream ??= _events
         .receiveBroadcastStream()
