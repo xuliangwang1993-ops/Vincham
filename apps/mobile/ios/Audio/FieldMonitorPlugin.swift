@@ -3,7 +3,7 @@ import Foundation
 import AVFoundation
 import UIKit
 
-final class FieldMonitorPlugin {
+final class FieldMonitorPlugin: NSObject {
   static let shared = FieldMonitorPlugin()
 
   static let methodChannelName = "com.soundtitle.soundtitle/field_monitor"
@@ -12,7 +12,9 @@ final class FieldMonitorPlugin {
   private var eventSink: FlutterEventSink?
   private var player: AVAudioPlayer?
 
-  private init() {}
+  private override init() {
+    super.init()
+  }
 
   func register(with messenger: FlutterBinaryMessenger) {
     let methodChannel = FlutterMethodChannel(name: Self.methodChannelName, binaryMessenger: messenger)
@@ -35,9 +37,6 @@ final class FieldMonitorPlugin {
         noiseGateDb: args["noiseGateDb"] as? Double,
         monitorGain: args["monitorGain"] as? Double
       )
-      if let monitorGain = args["monitorGain"] as? Double {
-        FieldMonitorEngine.shared.setMonitorVolume(monitorGain)
-      }
       result(FieldMonitorEngine.shared.currentStatus())
     case "start":
       let mode = args["mode"] as? String ?? "monitor"
@@ -53,9 +52,15 @@ final class FieldMonitorPlugin {
         switch outcome {
         case .success(let snap):
           DispatchQueue.main.async { result(snap) }
-        case .failure(let message):
+        case .failure(let err):
           DispatchQueue.main.async {
-            result(FlutterError(code: "FIELD_MONITOR_START_FAILED", message: message, details: nil))
+            let msg: String
+            if case .startFailed(let text) = err {
+              msg = text
+            } else {
+              msg = String(describing: err)
+            }
+            result(FlutterError(code: "FIELD_MONITOR_START_FAILED", message: msg, details: nil))
           }
         }
       }

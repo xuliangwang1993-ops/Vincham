@@ -8,6 +8,10 @@ import Foundation
 ///        -> passNode (recording tap reads full-level processed audio here)
 ///        -> mainMixerNode (outputVolume mutes speaker in record-only mode)
 ///        -> outputNode (speaker via defaultToSpeaker, no headphones required).
+enum FieldMonitorError: Error {
+  case startFailed(String)
+}
+
 final class FieldMonitorEngine {
   static let shared = FieldMonitorEngine()
 
@@ -74,7 +78,7 @@ final class FieldMonitorEngine {
     let preGain = Float(min(gainDB * 0.6, 24.0))
     let makeupGain = Float(max(gainDB * 0.4, 0.0))
     for band in eq.bands {
-      if band.filterType == .peaking {
+      if band.filterType == .parametric {
         band.gain = preGain
         band.bypass = false
       }
@@ -108,7 +112,7 @@ final class FieldMonitorEngine {
     gainDb: Double,
     noiseGateDb: Double,
     monitorGain: Double,
-    completion: @escaping (Result<[String: Any], String>) -> Void
+    completion: @escaping (Result<[String: Any], FieldMonitorError>) -> Void
   ) {
     lock.lock()
     if engine != nil {
@@ -126,7 +130,7 @@ final class FieldMonitorEngine {
       guard let self = self else { return }
       guard granted else {
         DispatchQueue.main.async {
-          completion(.failure("麦克风权限未开启，请到系统设置中允许 SoundTitle 使用麦克风。"))
+          completion(.failure(.startFailed("麦克风权限未开启，请到系统设置中允许 SoundTitle 使用麦克风。")))
         }
         return
       }
@@ -136,12 +140,12 @@ final class FieldMonitorEngine {
           try session.setCategory(
             .playAndRecord,
             mode: .voiceChat,
-            options: [.defaultToSpeaker, .allowBluetooth]
+            options: [.defaultToSpeaker, .allowBluetoothHFP]
           )
           try session.overrideOutputAudioPort(.speaker)
         } else {
           // Measurement mode disables OS AGC/voice gate so software DSP gets the raw quiet signal.
-          try session.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetooth])
+          try session.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothHFP])
         }
         try session.setPreferredIOBufferDuration(0.01)
         try session.setActive(true)
@@ -166,7 +170,7 @@ final class FieldMonitorEngine {
         eq.bands[0].frequency = 110.0
         eq.bands[0].bypass = false
 
-        eq.bands[1].filterType = .peaking
+        eq.bands[1].filterType = .parametric
         eq.bands[1].frequency = 1800.0
         eq.bands[1].bandwidth = 1.2
         eq.bands[1].bypass = false
@@ -250,7 +254,7 @@ final class FieldMonitorEngine {
       } catch {
         self.cleanupGraphLocked()
         DispatchQueue.main.async {
-          completion(.failure("无法启动监听：\(error.localizedDescription)"))
+          completion(.failure(.startFailed("无法启动监听：\(error.localizedDescription)")))
         }
       }
     }
