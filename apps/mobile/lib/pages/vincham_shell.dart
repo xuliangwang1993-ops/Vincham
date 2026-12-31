@@ -26,6 +26,7 @@ class VinChamShell extends StatefulWidget {
     required this.gateReadiness,
     required this.agents,
     required this.auditValid,
+    this.initialTab = 0,
     this.onSuspendKey,
     this.onRevokeKey,
     this.totpAccountsLoader,
@@ -38,6 +39,8 @@ class VinChamShell extends StatefulWidget {
     this.gatePollInterval = const Duration(seconds: 4),
     this.voiceLockController,
   });
+
+  final int initialTab;
 
   final rust.KeyState? keyState;
   final GateReadiness? gateReadiness;
@@ -81,9 +84,10 @@ class VinChamShell extends StatefulWidget {
 class _VinChamShellState extends State<VinChamShell> {
   static const int _gateTabIndex = 1;
 
-  // The /port-app/ deployment opens straight on the Gate tab, which now holds
-  // the mic strip and MCP connections that used to be on the Port main page.
-  int _tab = Uri.base.path.startsWith('/port-app') ? _gateTabIndex : 0;
+  // Always default to Control (0) on all platforms.
+  late int _tab = widget.keyState == rust.KeyState.greenActive
+      ? widget.initialTab.clamp(0, 3)
+      : 0;
   final GlobalKey _lockSectionKey = GlobalKey();
   bool _scrollToLockPending = false;
 
@@ -168,24 +172,32 @@ class _VinChamShellState extends State<VinChamShell> {
             ),
           ),
           bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
-            destinations: const [
-              NavigationDestination(
+            selectedIndex: widget.keyState == rust.KeyState.greenActive ? _tab : 0,
+            onDestinationSelected: (i) {
+              if (i != 0 && widget.keyState != rust.KeyState.greenActive) {
+                return;
+              }
+              setState(() => _tab = i);
+            },
+            destinations: [
+              const NavigationDestination(
                 icon: Icon(Icons.fingerprint),
                 label: 'Control',
               ),
               NavigationDestination(
-                icon: Icon(Icons.hub_outlined),
+                icon: const Icon(Icons.hub_outlined),
                 label: 'Gate',
+                enabled: widget.keyState == rust.KeyState.greenActive,
               ),
               NavigationDestination(
-                icon: Icon(Icons.login_outlined),
+                icon: const Icon(Icons.login_outlined),
                 label: 'Port',
+                enabled: widget.keyState == rust.KeyState.greenActive,
               ),
               NavigationDestination(
-                icon: Icon(Icons.tune_outlined),
-                label: 'Setting',
+                icon: const Icon(Icons.tune_outlined),
+                label: 'Settings',
+                enabled: widget.keyState == rust.KeyState.greenActive,
               ),
             ],
           ),
