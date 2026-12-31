@@ -19,6 +19,7 @@ class PortLockVerifyResult {
     this.padFlagged = false,
     this.message = '',
     this.auditSeq = 0,
+    this.unlockGrant = '',
   });
 
   final int httpStatus;
@@ -36,6 +37,10 @@ class PortLockVerifyResult {
   final bool padFlagged;
   final String message;
   final int auditSeq;
+
+  /// One-time 90 s grant issued by the backend when the passphrase (and
+  /// voiceprint, if enrolled) passed. Empty when not issued.
+  final String unlockGrant;
 
   bool get unauthorized => httpStatus == 401;
   bool get rateLimited => httpStatus == 429;
@@ -73,6 +78,7 @@ class PortLockVerifyResult {
       padFlagged: j['pad_flagged'] == true,
       message: (j['message'] as String?) ?? '',
       auditSeq: (j['audit_seq'] as num?)?.toInt() ?? 0,
+      unlockGrant: (j['unlock_grant'] as String?) ?? '',
     );
   }
 }

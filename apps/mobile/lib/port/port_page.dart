@@ -5,6 +5,7 @@ import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
 import '../gate_lock/port_session_login_panel.dart';
 import '../pages/totp_page.dart';
+import '../port/port_otp_inbox_card.dart';
 import '../port/port_session_store.dart';
 import '../util/platform_int.dart';
 
@@ -74,6 +75,7 @@ class _PortPageState extends State<PortPage> {
       const SizedBox(height: StSpace.sm),
       Text('TOTP 验证码读码 + 账号登录', style: StType.caption),
       const SizedBox(height: StSpace.md),
+      PortOtpInboxCard(session: widget.portSession),
       FutureBuilder<List<TotpAccountSummary>>(
         future: _accounts,
         builder: (context, snapshot) {
