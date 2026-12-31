@@ -1,0 +1,36 @@
+# Vincham Recorder 工程声明
+#
+# 独立录音机 App。不使用 Xcode 工程文件，由 mk.py 按本文件声明编译打包。
+# 源码：src/*.swift；品牌资源：src/brand/*.png
+# 构建：export IOSDEV_P12_PASS=... && python3 mk.py apps/recorder
+
+name: Vincham
+display_name: Vincham
+bundle_id: au.trucite.vincham
+version: "1.0"
+build: "1"
+min_ios: "17.0"
+language: swift
+sources: [src/*.swift]
+resources: [src/brand/*.png]
+frameworks: [UIKit, AVFoundation, Foundation, Speech]
+swift_version: "5"
+info:
+  UIApplicationSceneManifest:
+    UIApplicationSupportsMultipleScenes: false
+  UILaunchScreen: {}
+  NSSpeechRecognitionUsageDescription: "Vincham 使用离线语音识别，把录音实时转成文字稿（不上传）。"
+  NSMicrophoneUsageDescription: "Vincham 使用麦克风进行现场监听、高增益录音与降噪处理。"
+  UIBackgroundModes: [audio]
+  CFBundleLocalizations: [zh-Hans, zh-Hant, en, ja, ko]
+  UIFileSharingEnabled: true
+  LSSupportsOpeningDocumentsInPlace: true
+  CFBundleIconFiles: [AppIcon60x60]
+  CFBundleIcons:
+    CFBundlePrimaryIcon:
+      CFBundleIconFiles: [AppIcon60x60]
+sign:
+  mode: p12
+  p12: ~/.ios-signer/keys/dev.p12
+  password_env: IOSDEV_P12_PASS
+  profile: ~/.ios-signer/keys/dev.mobileprovision
