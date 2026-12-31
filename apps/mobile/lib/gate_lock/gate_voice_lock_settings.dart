@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../components/st_card.dart';
+import '../design/soundtitle_tokens.dart';
 import 'passphrase_crypto.dart';
 import 'voice_lock_controller.dart';
 
@@ -160,21 +162,30 @@ class _GateVoiceLockSettingsCardState extends State<GateVoiceLockSettingsCard> {
     final isIos = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     final isWindows =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
-    return Card(
+    return StCard(
       key: const ValueKey('gate-voice-lock-settings'),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const Icon(Icons.lock_outline_rounded),
-                const SizedBox(width: 8),
-                Text(
-                  'Gate 声音锁',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: StColors.accentTint,
+                    borderRadius: BorderRadius.circular(StRadius.icon),
+                  ),
+                  child: const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 18,
+                    color: StColors.accentText,
+                  ),
                 ),
+                const SizedBox(width: 12),
+                const Text('Gate 声音锁', style: StType.rowTitle),
               ],
             ),
             const SizedBox(height: 4),

@@ -7,7 +7,7 @@ class StMeter extends StatelessWidget {
     super.key,
     required this.value,
     required this.label,
-    this.color = StColors.accent,
+    this.color = StColors.accentHi,
   });
   final double value;
   final String label;
@@ -19,18 +19,15 @@ class StMeter extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: StType.caption.copyWith(color: StColors.mutedForeground),
-        ),
+        Text(label, style: StType.caption),
         const SizedBox(height: StSpace.sm),
         ClipRRect(
           borderRadius: BorderRadius.circular(StRadius.pill),
           child: LinearProgressIndicator(
             value: value.clamp(0, 1),
-            minHeight: StSpace.sm,
+            minHeight: 6,
             color: color,
-            backgroundColor: StColors.muted,
+            backgroundColor: StColors.track,
           ),
         ),
       ],

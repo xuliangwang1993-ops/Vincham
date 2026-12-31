@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/generated/error.dart' as rust;
 import '../bridge/generated/totp_vault.dart';
 import '../bridge/st_bridge.dart';
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 
 /// Read-only TOTP policy page backed by the real Rust core status.
@@ -48,7 +49,6 @@ class _TotpPolicyPageState extends State<TotpPolicyPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('TOTP 策略', style: StType.title)),
     body: FutureBuilder<TotpPolicyStatus>(
       future: _status,
       builder: (context, snapshot) {
@@ -68,16 +68,16 @@ class _TotpPolicyPageState extends State<TotpPolicyPage> {
             : StColors.warning;
         final missing = loading ? '加载中' : '未接入';
         return ListView(
-          padding: const EdgeInsets.all(StSpace.lg),
+          padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
           children: [
-            Text('TOTP 策略', style: StType.display),
-            const SizedBox(height: StSpace.sm),
-            Text(
+            const Text('TOTP 策略', style: StType.display),
+            const SizedBox(height: 6),
+            const Text(
               '只读状态，不授权：不打开验证码仓库，也不授予生产授权。',
-              style: StType.body.copyWith(color: StColors.mutedForeground),
+              style: StType.subtitle,
             ),
-            const SizedBox(height: StSpace.lg),
-            Card(
+            const SizedBox(height: 18),
+            StCard(
               child: Padding(
                 padding: const EdgeInsets.all(StSpace.md),
                 child: Column(
@@ -141,7 +141,7 @@ class _TotpPolicyPageState extends State<TotpPolicyPage> {
             ),
             if (failed) ...[
               const SizedBox(height: StSpace.md),
-              Card(
+              StCard(
                 child: Padding(
                   padding: const EdgeInsets.all(StSpace.md),
                   child: Row(

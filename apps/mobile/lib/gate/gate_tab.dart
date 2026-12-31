@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 import '../gate_lock/gate_voice_lock_settings.dart';
 import '../port/mic_occupancy.dart';
@@ -41,7 +42,7 @@ class GateTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       key: const ValueKey('gate-tab'),
-      padding: const EdgeInsets.all(StSpace.md),
+      padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
       children: [
         GateHubPanel(
           embedded: true,
@@ -52,20 +53,23 @@ class GateTab extends StatelessWidget {
           listen: listen,
           leading: [
             const Text('Gate', style: StType.display),
-            const SizedBox(height: StSpace.sm),
-            const Text('声音锁 · 麦克风 · MCP 服务连接 / 授权', style: StType.caption),
-            const SizedBox(height: StSpace.md),
+            const SizedBox(height: 6),
+            const Text(
+              '声音锁 · 麦克风 · MCP 服务连接 / 授权',
+              style: StType.subtitle,
+            ),
+            const SizedBox(height: 18),
             KeyedSubtree(
               key: lockSectionKey,
               child: const GateVoiceLockSettingsCard(),
             ),
           ],
           trailing: [
-            const SizedBox(height: StSpace.lg),
-            Card(
+            const SizedBox(height: StSpace.gap),
+            StCard(
               key: const ValueKey('gate-authorization'),
               child: Padding(
-                padding: const EdgeInsets.all(StSpace.md),
+                padding: const EdgeInsets.all(StSpace.cardPad),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

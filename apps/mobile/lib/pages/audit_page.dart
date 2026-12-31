@@ -6,6 +6,7 @@ import '../bridge/generated/error.dart';
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
 import '../util/soundtitle_format.dart';
+import '../components/st_card.dart';
 
 /// Read-only audit detail page backed by the Rust Core audit tail.
 ///
@@ -150,7 +151,7 @@ class _AuditPageState extends State<AuditPage> {
 
   Widget _buildExportCard() {
     const exporterAvailable = true;
-    return Card(
+    return StCard(
       child: Padding(
         padding: const EdgeInsets.all(StSpace.md),
         child: Column(
@@ -197,24 +198,25 @@ class _AuditPageState extends State<AuditPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('审计明细', style: StType.title)),
     body: ListView(
-      padding: const EdgeInsets.all(StSpace.lg),
+      padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
       children: [
-        Text('只读审计明细', style: StType.display),
-        const SizedBox(height: StSpace.sm),
+        const Text('审计明细', style: StType.display),
+        const SizedBox(height: 6),
+        const Text('只读审计明细', style: StType.subtitle),
+        const SizedBox(height: 8),
         Text(
           '只读，不写事件；仅展示 SQLite 审计链中的真实事件，不打开 Gate 或 TOTP 保险库。',
-          style: StType.body.copyWith(color: StColors.mutedForeground),
+          style: StType.caption,
         ),
         const SizedBox(height: StSpace.xs),
         Text(
           '外部回滚锚点未接入',
           style: StType.caption.copyWith(color: StColors.warning),
         ),
-        const SizedBox(height: StSpace.lg),
+        const SizedBox(height: 18),
         _buildExportCard(),
-        const SizedBox(height: StSpace.lg),
+        const SizedBox(height: StSpace.gap),
         ..._buildBody(),
       ],
     ),
@@ -223,7 +225,7 @@ class _AuditPageState extends State<AuditPage> {
   List<Widget> _buildBody() {
     if (_loading) {
       return const [
-        Card(
+        StCard(
           child: Padding(
             padding: EdgeInsets.all(StSpace.lg),
             child: Column(
@@ -243,7 +245,7 @@ class _AuditPageState extends State<AuditPage> {
     }
     if (_error != null) {
       return [
-        Card(
+        StCard(
           child: Padding(
             padding: const EdgeInsets.all(StSpace.lg),
             child: Column(
@@ -278,7 +280,7 @@ class _AuditPageState extends State<AuditPage> {
     }
     if (_events.isEmpty) {
       return [
-        Card(
+        StCard(
           child: Padding(
             padding: const EdgeInsets.all(StSpace.lg),
             child: Column(
@@ -343,7 +345,7 @@ class _AuditEventCard extends StatelessWidget {
   final AuditEvent event;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => StCard(
     key: ValueKey('audit-event-${event.eventId}'),
     child: Padding(
       padding: const EdgeInsets.all(StSpace.md),

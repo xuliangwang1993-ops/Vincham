@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../design/soundtitle_tokens.dart';
 import '../services/field_monitor_service.dart';
+import 'st_card.dart';
 
 /// Compact entry tile shown inside Vincham's Setting tab (keeps first-screen layout intact).
 class FieldMonitorEntryTile extends StatelessWidget {
@@ -14,18 +15,39 @@ class FieldMonitorEntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
+    return StCard(
       key: const ValueKey('field-monitor-entry-card'),
+      padding: EdgeInsets.zero,
       child: ListTile(
         key: const ValueKey('field-monitor-entry-tile'),
-        leading: Icon(Icons.hearing_rounded, color: scheme.primary),
-        title: Text('监听与拾音增强', style: StType.label.copyWith(color: scheme.onSurface)),
-        subtitle: Text(
-          '无耳机实时监听 · 高增益拾取弱人声 · 本机离线录音',
-          style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
+        minLeadingWidth: 34,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: StSpace.cardPad,
+          vertical: 2,
         ),
-        trailing: Icon(Icons.chevron_right_rounded, color: scheme.onSurfaceVariant),
+        leading: Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: StColors.accentTint,
+            borderRadius: BorderRadius.circular(StRadius.icon),
+          ),
+          child: const Icon(
+            Icons.hearing_rounded,
+            size: 18,
+            color: StColors.accentText,
+          ),
+        ),
+        title: const Text('监听与拾音增强', style: StType.rowTitle),
+        subtitle: const Text(
+          '无耳机实时监听 · 高增益拾取弱人声 · 本机离线录音',
+          style: StType.caption,
+        ),
+        trailing: const Icon(
+          Icons.chevron_right,
+          size: 18,
+          color: StColors.textTertiary,
+        ),
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -46,16 +68,18 @@ class FieldMonitorPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
+      backgroundColor: StColors.background,
       appBar: AppBar(
-        title: const Text('监听与拾音增强'),
-        backgroundColor: scheme.surface,
-        foregroundColor: scheme.onSurface,
+        title: const Text('监听与拾音增强', style: StType.title),
+        backgroundColor: StColors.background,
+        foregroundColor: StColors.foreground,
+        elevation: 0,
+        scrolledUnderElevation: 0,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(StSpace.md),
+          padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
           child: FieldMonitorCard(service: service),
         ),
       ),
@@ -288,345 +312,338 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
+    return StCard(
       key: const ValueKey('field-monitor-card'),
-      color: scheme.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(StSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '实时监听面板',
-                    style: StType.title.copyWith(color: scheme.onSurface),
+      padding: const EdgeInsets.all(StSpace.cardPad),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('实时监听面板', style: StType.title),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _running
+                      ? StColors.ok.withValues(alpha: 0.16)
+                      : StColors.chipSurface,
+                  borderRadius: BorderRadius.circular(StRadius.pill),
+                  border: Border.all(color: StColors.line),
+                ),
+                child: Text(
+                  _busy ? '处理中' : (_running ? '运行中' : '已停止'),
+                  key: const ValueKey('field-monitor-status-pill'),
+                  style: StType.caption.copyWith(
+                    color: _running ? StColors.ok : StColors.mutedForeground,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: _running
-                        ? StColors.greenKey.withValues(alpha: 0.18)
-                        : scheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(StRadius.pill),
+              ),
+            ],
+          ),
+          const SizedBox(height: StSpace.xs),
+          const Text(
+            '无需耳机即可高增益拾取微弱人声；本机离线处理，不上传音频。',
+            style: StType.caption,
+          ),
+          const SizedBox(height: StSpace.sm),
+          SegmentedButton<FieldMonitorMode>(
+            key: const ValueKey('field-monitor-mode-segment'),
+            segments: [
+              for (final m in FieldMonitorMode.values)
+                ButtonSegment<FieldMonitorMode>(
+                  value: m,
+                  icon: Icon(
+                    m == FieldMonitorMode.monitor
+                        ? Icons.volume_up_rounded
+                        : Icons.fiber_manual_record_rounded,
+                    size: 18,
                   ),
-                  child: Text(
-                    _busy ? '处理中' : (_running ? '运行中' : '已停止'),
-                    key: const ValueKey('field-monitor-status-pill'),
-                    style: StType.caption.copyWith(
-                      color: _running ? StColors.greenKey : scheme.onSurfaceVariant,
-                    ),
-                  ),
+                  label: Text(m.label),
                 ),
-              ],
-            ),
-            const SizedBox(height: StSpace.xs),
+            ],
+            selected: {_mode},
+            onSelectionChanged: _busy
+                ? null
+                : (selected) {
+                    final next = selected.first;
+                    _updateParam(mode: next);
+                    if (_running) {
+                      unawaited(_restartInNewMode(next));
+                    }
+                  },
+          ),
+          const SizedBox(height: StSpace.sm),
+          Row(
+            children: [
+              Expanded(
+                child: _LevelBar(
+                  label: '输入电平',
+                  db: _peakDb,
+                  color: StColors.mutedForeground,
+                ),
+              ),
+              const SizedBox(width: StSpace.sm),
+              Expanded(
+                child: _LevelBar(
+                  label: '增强输出',
+                  db: _rmsDb,
+                  color: _rmsDb > -6 ? StColors.warning : StColors.ok,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: StSpace.sm),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '计时 ${formatMonitorDuration(_elapsedSeconds)}',
+                  key: const ValueKey('field-monitor-elapsed'),
+                  style: StType.caption,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  '峰值 ${formatMonitorDb(_peakDb)}',
+                  key: const ValueKey('field-monitor-peak-text'),
+                  textAlign: TextAlign.end,
+                  style: StType.caption,
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: StSpace.lg, color: StColors.line),
+          Text(
+            '预放大增益 ${_gainDb.round()} dB',
+            style: StType.label,
+          ),
+          Slider(
+            key: const ValueKey('field-monitor-gain-slider'),
+            value: _gainDb,
+            min: 0,
+            max: 42,
+            divisions: 42,
+            label: '${_gainDb.round()} dB',
+            onChanged: _busy ? null : (v) => _updateParam(gain: v),
+          ),
+          Text(
+            '底噪抑制阈值 ${_noiseGateDb.round()} dB',
+            style: StType.label,
+          ),
+          Slider(
+            key: const ValueKey('field-monitor-gate-slider'),
+            value: _noiseGateDb,
+            min: -80,
+            max: -25,
+            divisions: 55,
+            label: '${_noiseGateDb.round()} dB',
+            onChanged: _busy ? null : (v) => _updateParam(gate: v),
+          ),
+          if (_mode == FieldMonitorMode.monitor) ...[
             Text(
-              '无需耳机即可高增益拾取微弱人声；本机离线处理，不上传音频。',
-              style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
+              '外放音量 ${(_monitorGain * 100).round()}%',
+              style: StType.label,
             ),
-            const SizedBox(height: StSpace.sm),
-            SegmentedButton<FieldMonitorMode>(
-              key: const ValueKey('field-monitor-mode-segment'),
-              segments: [
-                for (final m in FieldMonitorMode.values)
-                  ButtonSegment<FieldMonitorMode>(
-                    value: m,
-                    icon: Icon(
-                      m == FieldMonitorMode.monitor
-                          ? Icons.volume_up_rounded
-                          : Icons.fiber_manual_record_rounded,
-                      size: 18,
-                    ),
-                    label: Text(m.label),
-                  ),
-              ],
-              selected: {_mode},
-              onSelectionChanged: _busy
-                  ? null
-                  : (selected) {
-                      final next = selected.first;
-                      _updateParam(mode: next);
-                      if (_running) {
-                        unawaited(_restartInNewMode(next));
-                      }
-                    },
+            Slider(
+              key: const ValueKey('field-monitor-volume-slider'),
+              value: _monitorGain,
+              min: 0,
+              max: 2,
+              divisions: 20,
+              label: '${(_monitorGain * 100).round()}%',
+              onChanged: _busy ? null : (v) => _updateParam(volume: v),
             ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: StSpace.xs),
+              child: Text(
+                '提示：外放时请让手机远离出声处；插上耳机可避免啸叫与回响（自动改用耳机听、仍用手机内置麦克风拾音）。',
+                style: StType.caption.copyWith(color: StColors.warning),
+              ),
+            ),
+          ],
+          const Divider(height: StSpace.lg, color: StColors.line),
+          const Text(
+            '降噪与提电平（离线录音后处理）',
+            style: StType.label,
+          ),
+          const SizedBox(height: StSpace.xs),
+          Wrap(
+            spacing: StSpace.xs,
+            runSpacing: StSpace.xs,
+            children: [
+              ChoiceChip(
+                label: const Text('轻度'),
+                selected: _noiseReductionDb <= 10,
+                onSelected: _enhancing ? null : (_) => setState(() {
+                  _noiseReductionDb = 8;
+                  _targetLevelDb = -14;
+                }),
+              ),
+              ChoiceChip(
+                label: const Text('人声增强'),
+                selected: _noiseReductionDb > 10 && _noiseReductionDb < 23,
+                onSelected: _enhancing ? null : (_) => setState(() {
+                  _noiseReductionDb = 18;
+                  _targetLevelDb = -16;
+                }),
+              ),
+              ChoiceChip(
+                label: const Text('极限抓弱声'),
+                selected: _noiseReductionDb >= 23,
+                onSelected: _enhancing ? null : (_) => setState(() {
+                  _noiseReductionDb = 26;
+                  _targetLevelDb = -14;
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: StSpace.xs),
+          Text(
+            '降噪深度 ${_noiseReductionDb.round()} dB',
+            style: StType.label,
+          ),
+          Slider(
+            key: const ValueKey('field-monitor-nr-slider'),
+            value: _noiseReductionDb,
+            min: 0,
+            max: 36,
+            divisions: 36,
+            label: '${_noiseReductionDb.round()} dB',
+            onChanged: _enhancing ? null : (v) => setState(() => _noiseReductionDb = v),
+          ),
+          Text(
+            '提电平目标 ${_targetLevelDb.round()} dBFS',
+            style: StType.label,
+          ),
+          Slider(
+            key: const ValueKey('field-monitor-target-slider'),
+            value: _targetLevelDb,
+            min: -24,
+            max: -8,
+            divisions: 16,
+            label: '${_targetLevelDb.round()} dBFS',
+            onChanged: _enhancing ? null : (v) => setState(() => _targetLevelDb = v),
+          ),
+          SwitchListTile(
+            key: const ValueKey('field-monitor-auto-enhance'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: const Text(
+              '停止后自动生成降噪增强版',
+              style: StType.label,
+            ),
+            value: _autoEnhance,
+            onChanged: _enhancing ? null : (v) => setState(() => _autoEnhance = v),
+          ),
+          const SizedBox(height: StSpace.sm),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: FilledButton.icon(
+              key: const ValueKey('field-monitor-toggle'),
+              onPressed: _busy ? null : _toggle,
+              style: FilledButton.styleFrom(
+                backgroundColor: _running ? StColors.danger : StColors.ok,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(StRadius.md),
+                ),
+              ),
+              icon: Icon(_running ? Icons.stop_rounded : Icons.hearing_rounded),
+              label: Text(
+                _busy
+                    ? '请稍候…'
+                    : (_running
+                          ? '停止并保存录音'
+                          : (_mode == FieldMonitorMode.monitor ? '开始监听并录音' : '开始纯录音')),
+                style: StType.button,
+              ),
+            ),
+          ),
+          if (_enhancing) ...[
             const SizedBox(height: StSpace.sm),
             Row(
               children: [
-                Expanded(
-                  child: _LevelBar(
-                    label: '输入电平',
-                    db: _peakDb,
-                    color: StColors.mutedForeground,
-                  ),
-                ),
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                 const SizedBox(width: StSpace.sm),
                 Expanded(
-                  child: _LevelBar(
-                    label: '增强输出',
-                    db: _rmsDb,
-                    color: _rmsDb > -6 ? StColors.warning : StColors.greenKey,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: StSpace.sm),
-            Row(
-              children: [
-                Expanded(
                   child: Text(
-                    '计时 ${formatMonitorDuration(_elapsedSeconds)}',
-                    key: const ValueKey('field-monitor-elapsed'),
-                    style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    '峰值 ${formatMonitorDb(_peakDb)}',
-                    key: const ValueKey('field-monitor-peak-text'),
-                    textAlign: TextAlign.end,
-                    style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
+                    '正在做 FFT 频谱降噪与提电平…',
+                    key: const ValueKey('field-monitor-enhancing'),
+                    style: StType.caption.copyWith(color: StColors.accentText),
                   ),
                 ),
               ],
             ),
-            const Divider(height: StSpace.lg),
-            Text(
-              '预放大增益 ${_gainDb.round()} dB',
-              style: StType.label.copyWith(color: scheme.onSurface),
-            ),
-            Slider(
-              key: const ValueKey('field-monitor-gain-slider'),
-              value: _gainDb,
-              min: 0,
-              max: 42,
-              divisions: 42,
-              label: '${_gainDb.round()} dB',
-              onChanged: _busy ? null : (v) => _updateParam(gain: v),
-            ),
-            Text(
-              '底噪抑制阈值 ${_noiseGateDb.round()} dB',
-              style: StType.label.copyWith(color: scheme.onSurface),
-            ),
-            Slider(
-              key: const ValueKey('field-monitor-gate-slider'),
-              value: _noiseGateDb,
-              min: -80,
-              max: -25,
-              divisions: 55,
-              label: '${_noiseGateDb.round()} dB',
-              onChanged: _busy ? null : (v) => _updateParam(gate: v),
-            ),
-            if (_mode == FieldMonitorMode.monitor) ...[
-              Text(
-                '外放音量 ${(_monitorGain * 100).round()}%',
-                style: StType.label.copyWith(color: scheme.onSurface),
-              ),
-              Slider(
-                key: const ValueKey('field-monitor-volume-slider'),
-                value: _monitorGain,
-                min: 0,
-                max: 2,
-                divisions: 20,
-                label: '${(_monitorGain * 100).round()}%',
-                onChanged: _busy ? null : (v) => _updateParam(volume: v),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: StSpace.xs),
-                child: Text(
-                  '提示：外放时请让手机远离出声处；插上耳机可避免啸叫与回响（自动改用耳机听、仍用手机内置麦克风拾音）。',
-                  style: StType.caption.copyWith(color: StColors.warning),
-                ),
-              ),
-            ],
-            const Divider(height: StSpace.lg),
-            Text(
-              '降噪与提电平（离线录音后处理）',
-              style: StType.label.copyWith(color: scheme.onSurface),
-            ),
-            const SizedBox(height: StSpace.xs),
-            Wrap(
-              spacing: StSpace.xs,
-              runSpacing: StSpace.xs,
-              children: [
-                ChoiceChip(
-                  label: const Text('轻度'),
-                  selected: _noiseReductionDb <= 10,
-                  onSelected: _enhancing ? null : (_) => setState(() {
-                    _noiseReductionDb = 8;
-                    _targetLevelDb = -14;
-                  }),
-                ),
-                ChoiceChip(
-                  label: const Text('人声增强'),
-                  selected: _noiseReductionDb > 10 && _noiseReductionDb < 23,
-                  onSelected: _enhancing ? null : (_) => setState(() {
-                    _noiseReductionDb = 18;
-                    _targetLevelDb = -16;
-                  }),
-                ),
-                ChoiceChip(
-                  label: const Text('极限抓弱声'),
-                  selected: _noiseReductionDb >= 23,
-                  onSelected: _enhancing ? null : (_) => setState(() {
-                    _noiseReductionDb = 26;
-                    _targetLevelDb = -14;
-                  }),
-                ),
-              ],
-            ),
-            const SizedBox(height: StSpace.xs),
-            Text(
-              '降噪深度 ${_noiseReductionDb.round()} dB',
-              style: StType.label.copyWith(color: scheme.onSurface),
-            ),
-            Slider(
-              key: const ValueKey('field-monitor-nr-slider'),
-              value: _noiseReductionDb,
-              min: 0,
-              max: 36,
-              divisions: 36,
-              label: '${_noiseReductionDb.round()} dB',
-              onChanged: _enhancing ? null : (v) => setState(() => _noiseReductionDb = v),
-            ),
-            Text(
-              '提电平目标 ${_targetLevelDb.round()} dBFS',
-              style: StType.label.copyWith(color: scheme.onSurface),
-            ),
-            Slider(
-              key: const ValueKey('field-monitor-target-slider'),
-              value: _targetLevelDb,
-              min: -24,
-              max: -8,
-              divisions: 16,
-              label: '${_targetLevelDb.round()} dBFS',
-              onChanged: _enhancing ? null : (v) => setState(() => _targetLevelDb = v),
-            ),
-            SwitchListTile(
-              key: const ValueKey('field-monitor-auto-enhance'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: Text(
-                '停止后自动生成降噪增强版',
-                style: StType.label.copyWith(color: scheme.onSurface),
-              ),
-              value: _autoEnhance,
-              onChanged: _enhancing ? null : (v) => setState(() => _autoEnhance = v),
-            ),
-            const SizedBox(height: StSpace.sm),
-            const SizedBox(height: StSpace.sm),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton.icon(
-                key: const ValueKey('field-monitor-toggle'),
-                onPressed: _busy ? null : _toggle,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _running ? scheme.error : StColors.greenKey,
-                  foregroundColor: Colors.white,
-                ),
-                icon: Icon(_running ? Icons.stop_rounded : Icons.hearing_rounded),
-                label: Text(
-                  _busy
-                      ? '请稍候…'
-                      : (_running
-                            ? '停止并保存录音'
-                            : (_mode == FieldMonitorMode.monitor ? '开始监听并录音' : '开始纯录音')),
-                  style: StType.body.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-            if (_enhancing) ...[
-              const SizedBox(height: StSpace.sm),
-              Row(
-                children: [
-                  const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                  const SizedBox(width: StSpace.sm),
-                  Expanded(
-                    child: Text(
-                      '正在做 FFT 频谱降噪与提电平…',
-                      key: const ValueKey('field-monitor-enhancing'),
-                      style: StType.caption.copyWith(color: scheme.primary),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            if (_lastSavedPath != null) ...[
-              const SizedBox(height: StSpace.sm),
-              Text(
-                '录音已保存至本机：${_shortPath(_lastSavedPath!)}',
-                key: const ValueKey('field-monitor-saved-path'),
-                style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: StSpace.xs),
-              Text(
-                _error!,
-                key: const ValueKey('field-monitor-error'),
-                style: StType.caption.copyWith(color: scheme.error),
-              ),
-            ],
-            if (_recordings.isNotEmpty) ...[
-              const Divider(height: StSpace.lg),
-              Text(
-                '本机录音（最近 ${_recordings.length > 10 ? 10 : _recordings.length} 段）',
-                key: const ValueKey('field-monitor-recordings-title'),
-                style: StType.label.copyWith(color: scheme.onSurface),
-              ),
-              const SizedBox(height: StSpace.xs),
-              for (final item in _recordings.take(10))
-                ListTile(
-                  key: ValueKey('recording-row-${item['path']}'),
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  leading: Icon(
-                    _playingPath == item['path']
-                        ? Icons.stop_circle_outlined
-                        : (item['isEnhanced'] == true ? Icons.auto_fix_high_rounded : Icons.play_circle_outline),
-                    color: item['isEnhanced'] == true ? StColors.greenKey : scheme.primary,
-                  ),
-                  title: Text(
-                    '${item['isEnhanced'] == true ? '[降噪增强] ' : '[原声] '}${item['name'] ?? ''}',
-                    style: StType.caption.copyWith(color: scheme.onSurface),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    _formatBytes((item['sizeBytes'] as num?)?.toInt() ?? 0),
-                    style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                  onTap: () => _togglePlay(item['path'].toString()),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (item['isEnhanced'] != true)
-                        IconButton(
-                          key: ValueKey('enhance-btn-${item['path']}'),
-                          icon: const Icon(Icons.graphic_eq_rounded, size: 20),
-                          tooltip: '降噪提电平',
-                          onPressed: _enhancing ? null : () => _runEnhance(item['path'].toString()),
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.ios_share_rounded, size: 20),
-                        tooltip: '导出录音',
-                        onPressed: () => _share(item['path'].toString()),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
           ],
-        ),
+          if (_lastSavedPath != null) ...[
+            const SizedBox(height: StSpace.sm),
+            Text(
+              '录音已保存至本机：${_shortPath(_lastSavedPath!)}',
+              key: const ValueKey('field-monitor-saved-path'),
+              style: StType.caption,
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: StSpace.xs),
+            Text(
+              _error!,
+              key: const ValueKey('field-monitor-error'),
+              style: StType.caption.copyWith(color: StColors.danger),
+            ),
+          ],
+          if (_recordings.isNotEmpty) ...[
+            const Divider(height: StSpace.lg, color: StColors.line),
+            Text(
+              '本机录音（最近 ${_recordings.length > 10 ? 10 : _recordings.length} 段）',
+              key: const ValueKey('field-monitor-recordings-title'),
+              style: StType.label,
+            ),
+          const SizedBox(height: StSpace.xs),
+            for (final item in _recordings.take(10))
+              ListTile(
+                key: ValueKey('recording-row-${item['path']}'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: Icon(
+                  _playingPath == item['path']
+                      ? Icons.stop_circle_outlined
+                      : (item['isEnhanced'] == true ? Icons.auto_fix_high_rounded : Icons.play_circle_outline),
+                  color: item['isEnhanced'] == true ? StColors.ok : StColors.accentText,
+                ),
+                title: Text(
+                  '${item['isEnhanced'] == true ? '[降噪增强] ' : '[原声] '}${item['name'] ?? ''}',
+                  style: StType.caption.copyWith(color: StColors.foreground),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  _formatBytes((item['sizeBytes'] as num?)?.toInt() ?? 0),
+                  style: StType.caption,
+                ),
+                onTap: () => _togglePlay(item['path'].toString()),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item['isEnhanced'] != true)
+                      IconButton(
+                        key: ValueKey('enhance-btn-${item['path']}'),
+                        icon: const Icon(Icons.graphic_eq_rounded, size: 20),
+                        tooltip: '降噪提电平',
+                        onPressed: _enhancing ? null : () => _runEnhance(item['path'].toString()),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.ios_share_rounded, size: 20),
+                      tooltip: '导出录音',
+                      onPressed: () => _share(item['path'].toString()),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
       ),
     );
   }
@@ -686,7 +703,7 @@ class _LevelBar extends StatelessWidget {
           child: LinearProgressIndicator(
             value: normalizeMeterLevel(db),
             minHeight: 8,
-            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+            backgroundColor: StColors.track,
             valueColor: AlwaysStoppedAnimation<Color>(color),
           ),
         ),

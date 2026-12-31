@@ -12,8 +12,8 @@ class RedLanternKey extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = lit ? const Color(0xFFE04842) : const Color(0xFF5A1E1E);
-    final glow = lit ? const Color(0x99E04842) : const Color(0x225A1E1E);
+    final base = lit ? StColors.danger : const Color(0xFF3A1A20);
+    final glow = lit ? const Color(0x66E5484D) : const Color(0x223A1A20);
     return Column(
       children: [
         Container(width: 2, height: 18, color: const Color(0x66FFFFFF)),
@@ -59,7 +59,7 @@ class RedLanternKey extends StatelessWidget {
         Text(
           lit ? '已点亮' : '未验证',
           style: StType.caption.copyWith(
-            color: lit ? StColors.redKey : StColors.mutedForeground,
+            color: lit ? StColors.danger : StColors.mutedForeground,
           ),
         ),
       ],
@@ -78,7 +78,7 @@ class GreenJadeKey extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = progress.clamp(0.0, 1.0);
-    final jade = lit ? const Color(0xFF2FBF8F) : const Color(0xFF1E5C4A);
+    final jade = lit ? StColors.ok : const Color(0xFF1E5C4A);
     return Container(
       height: 64,
       decoration: BoxDecoration(
@@ -144,7 +144,8 @@ class TourbillonRing extends StatelessWidget {
             child: CircularProgressIndicator(
               value: t,
               strokeWidth: 4,
-              backgroundColor: StColors.divider,
+              color: StColors.accentHi,
+              backgroundColor: StColors.track,
             ),
           ),
           Text('$round/$total', style: StType.caption),

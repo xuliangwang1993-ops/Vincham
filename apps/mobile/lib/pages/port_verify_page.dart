@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 import '../port/incoming_verification.dart';
 import '../port/port_backend_client.dart';
@@ -247,13 +248,16 @@ class _PortVerifyPageState extends State<PortVerifyPage> {
         widget.incoming.source == IncomingVerificationSource.oneTimeLink;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Port 统一核验与回填')),
       body: ListView(
-        padding: const EdgeInsets.all(StSpace.md),
+        padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
         children: [
-          Card(
+          const Text('Port 统一核验与回填', style: StType.display),
+          const SizedBox(height: 6),
+          const Text('短信、邮件与一次性链接核验', style: StType.subtitle),
+          const SizedBox(height: 18),
+          StCard(
             child: Padding(
-              padding: const EdgeInsets.all(StSpace.md),
+              padding: const EdgeInsets.all(StSpace.cardPad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -308,7 +312,7 @@ class _PortVerifyPageState extends State<PortVerifyPage> {
           ),
           const SizedBox(height: StSpace.md),
           // Return target selector (closes the loop back to the originating app)
-          Card(
+          StCard(
             child: Padding(
               padding: const EdgeInsets.all(StSpace.md),
               child: Column(
@@ -348,7 +352,7 @@ class _PortVerifyPageState extends State<PortVerifyPage> {
           ),
           const SizedBox(height: StSpace.md),
           if (isReminder)
-            Card(
+            StCard(
               child: Padding(
                 padding: const EdgeInsets.all(StSpace.md),
                 child: Column(
@@ -387,7 +391,7 @@ class _PortVerifyPageState extends State<PortVerifyPage> {
             )
           else ...[
             if (!_client.isAuthenticated)
-              Card(
+              StCard(
                 child: Padding(
                   padding: const EdgeInsets.all(StSpace.md),
                   child: Column(
@@ -424,7 +428,7 @@ class _PortVerifyPageState extends State<PortVerifyPage> {
                 ),
               ),
             const SizedBox(height: StSpace.md),
-            Card(
+            StCard(
               child: Padding(
                 padding: const EdgeInsets.all(StSpace.md),
                 child: Column(

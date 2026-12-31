@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../port/port_native_channels.dart';
+import '../design/soundtitle_tokens.dart';
 import '../port/port_session_store.dart';
 import 'port_session_login_panel.dart';
 import 'voice_lock_controller.dart';
@@ -175,7 +176,7 @@ class _GateVoiceLockViewState extends State<GateVoiceLockView> {
       canPop: false,
       child: Material(
         key: const ValueKey('gate-voice-lock-view'),
-        color: const Color(0xFF14110F),
+        color: StColors.background,
         child: SafeArea(
           child: Center(
             child: ConstrainedBox(
@@ -188,17 +189,13 @@ class _GateVoiceLockViewState extends State<GateVoiceLockView> {
                     const Icon(
                       Icons.lock_outline_rounded,
                       size: 64,
-                      color: Colors.white,
+                      color: StColors.accentText,
                     ),
                     const SizedBox(height: 16),
                     const Text(
                       'Gate 声音锁',
                       key: ValueKey('gate-voice-lock-title'),
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: StType.title,
                     ),
                     const SizedBox(height: 12),
                     Text(
@@ -207,7 +204,7 @@ class _GateVoiceLockViewState extends State<GateVoiceLockView> {
                           : _message,
                       key: const ValueKey('gate-voice-lock-message'),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white70),
+                      style: const TextStyle(color: StColors.mutedForeground),
                     ),
                     const SizedBox(height: 24),
                     FilledButton.icon(
@@ -233,7 +230,7 @@ class _GateVoiceLockViewState extends State<GateVoiceLockView> {
                     Text(
                       '识别方式：${widget.controller.speech.description}',
                       style: const TextStyle(
-                        color: Colors.white38,
+                        color: StColors.textTertiary,
                         fontSize: 12,
                       ),
                     ),

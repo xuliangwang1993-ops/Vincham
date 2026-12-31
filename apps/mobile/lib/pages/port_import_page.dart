@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../bridge/st_bridge.dart';
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 import '../port/email_inbox_stub.dart';
 import '../port/incoming_verification.dart';
@@ -159,14 +160,17 @@ class _PortImportPageState extends State<PortImportPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Port 导入、OCR 与多来源核验')),
     body: ListView(
-      padding: const EdgeInsets.all(StSpace.md),
+      padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
       children: [
+        const Text('Port 导入、OCR 与多来源核验', style: StType.display),
+        const SizedBox(height: 6),
+        const Text('扫码、截图与验证码识别', style: StType.subtitle),
+        const SizedBox(height: 18),
         // 1. Camera / Gallery QR & OCR
-        Card(
+        StCard(
           child: Padding(
-            padding: const EdgeInsets.all(StSpace.md),
+            padding: const EdgeInsets.all(StSpace.cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -220,9 +224,9 @@ class _PortImportPageState extends State<PortImportPage> {
         const SizedBox(height: StSpace.md),
 
         // 2. Paste otpauth:// or otpauth-migration:// + Manual Secret
-        Card(
+        StCard(
           child: Padding(
-            padding: const EdgeInsets.all(StSpace.md),
+            padding: const EdgeInsets.all(StSpace.cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -308,9 +312,9 @@ class _PortImportPageState extends State<PortImportPage> {
         const SizedBox(height: StSpace.md),
 
         // 3. Other Incoming 2FA Sources (Email, One-Time Link, Voice Readout, Reminder-Only)
-        Card(
+        StCard(
           child: Padding(
-            padding: const EdgeInsets.all(StSpace.md),
+            padding: const EdgeInsets.all(StSpace.cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

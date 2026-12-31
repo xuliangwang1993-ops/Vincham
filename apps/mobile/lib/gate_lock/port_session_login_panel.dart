@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../design/soundtitle_tokens.dart';
 import '../port/port_session_store.dart';
 
 /// Port login used by the gate voice lock.
@@ -70,8 +71,8 @@ class _PortSessionLoginPanelState extends State<PortSessionLoginPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = widget.dark ? Colors.white70 : null;
-    final small = TextStyle(color: fg, fontSize: 12);
+    final fg = widget.dark ? Colors.white70 : StColors.mutedForeground;
+    final small = StType.caption.copyWith(color: fg);
     if (_s.isSignedIn) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -79,7 +80,7 @@ class _PortSessionLoginPanelState extends State<PortSessionLoginPanel> {
           Icon(
             Icons.cloud_done_outlined,
             size: 16,
-            color: widget.dark ? Colors.greenAccent : Colors.green,
+            color: StColors.ok,
           ),
           const SizedBox(width: 6),
           Flexible(
@@ -117,15 +118,17 @@ class _PortSessionLoginPanelState extends State<PortSessionLoginPanel> {
                 obscureText: true,
                 style: widget.dark
                     ? const TextStyle(color: Colors.white)
-                    : null,
+                    : StType.body,
                 onSubmitted: (_) => _login(),
                 decoration: InputDecoration(
                   isDense: true,
                   border: const OutlineInputBorder(),
                   hintText: 'Port 访问口令',
-                  hintStyle: widget.dark
-                      ? const TextStyle(color: Colors.white38)
-                      : null,
+                  hintStyle: TextStyle(
+                    color: widget.dark
+                        ? Colors.white38
+                        : StColors.textTertiary,
+                  ),
                 ),
               ),
             ),

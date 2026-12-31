@@ -105,7 +105,7 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: GateReadinessPage()));
 
-    expect(find.text('Gate 就绪状态'), findsNWidgets(2));
+    expect(find.text('Gate 就绪状态'), findsOneWidget);
     expect(
       find.text('只读 readiness，不授权；授权仍需要 Gate challenge、可信声纹和语义核验。'),
       findsOneWidget,

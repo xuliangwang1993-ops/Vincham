@@ -5,18 +5,25 @@ import "soundtitle_tokens.dart";
 /// Vin-Cham skins from the Vin-Cham wireframe:
 /// 1. porcelainRedwood — ceramic white, cobalt blue, palace lacquer red.
 /// 2. brassMechanical — dark brass, warm gold, aged red.
-enum VinChamSkin { porcelainRedwood, brassMechanical }
+/// 3. soundtitleNight — dark purple security-tech minimal (default).
+enum VinChamSkin { soundtitleNight, porcelainRedwood, brassMechanical }
 
 extension VinChamSkinLabel on VinChamSkin {
   String get label => switch (this) {
+    VinChamSkin.soundtitleNight => "深色紫调",
     VinChamSkin.porcelainRedwood => "青花瓷 + 红木",
     VinChamSkin.brassMechanical => "黄铜机械风",
   };
 
+  /// The light porcelain skin stays buildable (palette tests) but leaves
+  /// the in-app cycle so switching never mixes light and dark surfaces.
   VinChamSkin get next => switch (this) {
-    VinChamSkin.porcelainRedwood => VinChamSkin.brassMechanical,
-    VinChamSkin.brassMechanical => VinChamSkin.porcelainRedwood,
+    VinChamSkin.soundtitleNight => VinChamSkin.brassMechanical,
+    VinChamSkin.porcelainRedwood => VinChamSkin.soundtitleNight,
+    VinChamSkin.brassMechanical => VinChamSkin.soundtitleNight,
   };
+
+  bool get isDark => this != VinChamSkin.porcelainRedwood;
 }
 
 class VinChamPalette {
@@ -151,14 +158,48 @@ const VinChamPalette _brassMechanical = VinChamPalette(
   jadeTrack: Color(0x33FFFFFF),
 );
 
+/// Dark purple security-tech palette (design script v1).
+const VinChamPalette _soundtitleNight = VinChamPalette(
+  background: Color(0xFF0A0B1A),
+  cardSurface: Color(0xFF1A1C26),
+  cardBorder: Color(0x0FFFFFFF),
+  onSurface: Color(0xFFECEDF5),
+  primary: Color(0xFF6048D8),
+  onPrimary: Color(0xFFFFFFFF),
+  secondary: Color(0xFF4830C0),
+  accent: Color(0xFF7860F0),
+  onAccent: Color(0xFFFFFFFF),
+  muted: Color(0xFF0F111B),
+  mutedForeground: Color(0xFF9A9CAB),
+  destructive: Color(0xFFE5484D),
+  onDestructive: Color(0xFFFFFFFF),
+  ring: Color(0xFF6048D8),
+  navSurface: Color(0xEB0A0B1A),
+  navIndicator: Color(0x00000000),
+  lanternGradient: [Color(0xFF1A1C26), Color(0xFF1C1E2B)],
+  lanternBorder: Color(0x0FFFFFFF),
+  lanternShadows: <BoxShadow>[],
+  lanternForeground: Color(0xFFECEDF5),
+  lanternProgress: Color(0xFF7860F0),
+  lanternTrack: Color(0x14FFFFFF),
+  jadeGradient: [Color(0xFF1A1C26), Color(0xFF1C1E2B)],
+  jadeBorder: Color(0x0FFFFFFF),
+  jadeShadows: <BoxShadow>[],
+  jadeForeground: Color(0xFFECEDF5),
+  jadeProgress: Color(0xFF7860F0),
+  jadeTrack: Color(0x14FFFFFF),
+);
+
 VinChamPalette vinChamPaletteFor(VinChamSkin skin) => switch (skin) {
+  VinChamSkin.soundtitleNight => _soundtitleNight,
   VinChamSkin.porcelainRedwood => _porcelainRedwood,
   VinChamSkin.brassMechanical => _brassMechanical,
 };
 
-ThemeData buildVinChamTheme([VinChamSkin skin = VinChamSkin.porcelainRedwood]) {
+ThemeData buildVinChamTheme([VinChamSkin skin = VinChamSkin.soundtitleNight]) {
   final p = vinChamPaletteFor(skin);
-  final dark = skin == VinChamSkin.brassMechanical;
+  final dark = skin.isDark;
+  final night = skin == VinChamSkin.soundtitleNight;
   return ThemeData(
     brightness: dark ? Brightness.dark : Brightness.light,
     useMaterial3: true,
@@ -201,10 +242,107 @@ ThemeData buildVinChamTheme([VinChamSkin skin = VinChamSkin.porcelainRedwood]) {
       backgroundColor: p.navSurface,
       indicatorColor: p.navIndicator,
       elevation: 0,
+      height: 64,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          size: 22,
+          color: states.contains(WidgetState.selected)
+              ? StColors.accentText
+              : StColors.textTertiary,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => StType.tab.copyWith(
+          color: states.contains(WidgetState.selected)
+              ? StColors.accentText
+              : StColors.textTertiary,
+        ),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: p.primary,
+        foregroundColor: p.onPrimary,
+        minimumSize: const Size(0, 44),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(StRadius.md),
+        ),
+        textStyle: StType.button,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: night ? const Color(0xFFCFC8FA) : p.onSurface,
+        minimumSize: const Size(0, 44),
+        side: BorderSide(
+          color: night ? const Color(0x597860F0) : p.cardBorder,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(StRadius.md),
+        ),
+        textStyle: StType.buttonSecondary,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: night ? StColors.accentText : p.primary,
+      ),
+    ),
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: night,
+      fillColor: night ? StColors.backgroundAlt : null,
+      hintStyle: night
+          ? const TextStyle(color: StColors.textTertiary)
+          : null,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(StRadius.md),
+        borderSide: BorderSide(
+          color: night ? const Color(0x0FFFFFFF) : p.cardBorder,
+        ),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(StRadius.md),
+        borderSide: BorderSide(
+          color: night ? const Color(0x0FFFFFFF) : p.cardBorder,
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(StRadius.md),
+        borderSide: BorderSide(
+          color: night ? StColors.accentHi : p.primary,
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: night ? StColors.card : p.cardSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(StRadius.lg),
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: night ? StColors.backgroundAlt : p.cardSurface,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: night ? StColors.cardHi : p.cardSurface,
+      contentTextStyle: night
+          ? StType.label.copyWith(color: StColors.foreground)
+          : null,
+    ),
+    dividerTheme: DividerThemeData(
+      color: night ? StColors.line : p.cardBorder,
+      thickness: 1,
+      space: 1,
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: p.accent,
-      linearTrackColor: p.cardBorder,
+      linearTrackColor: night ? StColors.track : p.cardBorder,
+    ),
+    sliderTheme: SliderThemeData(
+      activeTrackColor: night ? StColors.accentHi : p.accent,
+      inactiveTrackColor: night ? StColors.track : p.cardBorder,
+      thumbColor: night ? StColors.accentHi : p.accent,
+      overlayColor: night ? StColors.accentTint : null,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: <TargetPlatform, PageTransitionsBuilder>{

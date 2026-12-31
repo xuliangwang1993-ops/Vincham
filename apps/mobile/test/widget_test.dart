@@ -91,13 +91,13 @@ void main() {
       ),
     );
     expect(
-      find.byKey(const ValueKey('vincham-shell-porcelainRedwood')),
+      find.byKey(const ValueKey('vincham-shell-soundtitleNight')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('red-key-lantern')), findsOneWidget);
     expect(
       Theme.of(tester.element(find.byType(Scaffold))).scaffoldBackgroundColor,
-      const Color(0xFFF7F5EF),
+      const Color(0xFF0A0B1A),
     );
     expect(find.byType(LinearProgressIndicator), findsWidgets);
     expect(tester.takeException(), isNull);
@@ -111,6 +111,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('vincham-skin-toggle')));
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('vincham-shell-soundtitleNight')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
@@ -555,7 +559,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('TOTP 策略'), findsNWidgets(2));
+    expect(find.text('TOTP 策略'), findsOneWidget);
     expect(find.text('策略快照'), findsOneWidget);
     expect(find.text('未接入'), findsNWidgets(6));
     expect(find.text('SoundTitle core is not initialized'), findsOneWidget);

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/generated/gate.dart';
 import '../bridge/st_bridge.dart';
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 import '../gate/gate_agent_info.dart';
 
@@ -110,18 +111,17 @@ class _GateReadinessPageState extends State<GateReadinessPage> {
     final data = _readiness;
     final unreadyReason = _unreadyReason(data);
     return Scaffold(
-      appBar: AppBar(title: const Text('Gate 就绪状态', style: StType.title)),
       body: ListView(
-        padding: const EdgeInsets.all(StSpace.lg),
+        padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
         children: [
-          Text('Gate 就绪状态', style: StType.display),
-          const SizedBox(height: StSpace.sm),
-          Text(
+          const Text('Gate 就绪状态', style: StType.display),
+          const SizedBox(height: 6),
+          const Text(
             '只读 readiness，不授权；授权仍需要 Gate challenge、可信声纹和语义核验。',
-            style: StType.body.copyWith(color: StColors.mutedForeground),
+            style: StType.subtitle,
           ),
-          const SizedBox(height: StSpace.lg),
-          Card(
+          const SizedBox(height: 18),
+          StCard(
             child: Padding(
               padding: const EdgeInsets.all(StSpace.md),
               child: Column(
@@ -188,7 +188,7 @@ class _GateReadinessPageState extends State<GateReadinessPage> {
             ),
           ),
           const SizedBox(height: StSpace.md),
-          Card(
+          StCard(
             child: ListTile(
               leading: const Icon(Icons.lock_outline, color: StColors.warning),
               title: const Text('生产授权入口关闭'),
@@ -198,7 +198,7 @@ class _GateReadinessPageState extends State<GateReadinessPage> {
             ),
           ),
           const SizedBox(height: StSpace.md),
-          Card(
+          StCard(
             key: const ValueKey('gate-readiness-rust-agents'),
             child: Padding(
               padding: const EdgeInsets.all(StSpace.md),

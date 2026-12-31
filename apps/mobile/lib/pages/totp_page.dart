@@ -6,6 +6,7 @@ import '../bridge/generated/error.dart' as rust;
 import '../bridge/generated/totp_vault.dart';
 import '../bridge/st_bridge.dart';
 import '../platform/voice_digits_channel.dart';
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 import '../util/soundtitle_format.dart';
 import '../util/platform_int.dart';
@@ -99,16 +100,6 @@ class _TotpPageState extends State<TotpPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('验证码', style: StType.title),
-      actions: [
-        IconButton(
-          tooltip: 'TOTP 策略',
-          onPressed: () => Navigator.of(context).pushNamed('/totp-policy'),
-          icon: const Icon(Icons.verified_user_outlined),
-        ),
-      ],
-    ),
     body: FutureBuilder<List<TotpAccountSummary>>(
       future: _accounts,
       builder: (context, snapshot) {
@@ -118,25 +109,41 @@ class _TotpPageState extends State<TotpPage> {
         }
         final accounts = snapshot.data!;
         return ListView(
-          padding: const EdgeInsets.all(StSpace.lg),
+          padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
           children: [
-            Text('验证码', style: StType.display),
-            const SizedBox(height: StSpace.sm),
-            Text(
-              '密钥加密保存在本机；原始验证码不写入审计日志。',
-              style: StType.body.copyWith(color: StColors.mutedForeground),
-            ),
-            const SizedBox(height: StSpace.lg),
-            if (accounts.isEmpty)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(StSpace.md),
-                  child: Text(
-                    '还没有绑定验证码。添加网站的 otpauth:// 绑定链接。',
-                    style: StType.body.copyWith(
-                      color: StColors.mutedForeground,
-                    ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('验证码', style: StType.display),
+                      SizedBox(height: 6),
+                      Text(
+                        '密钥加密保存在本机；原始验证码不写入审计日志。',
+                        style: StType.subtitle,
+                      ),
+                    ],
                   ),
+                ),
+                IconButton(
+                  tooltip: 'TOTP 策略',
+                  onPressed: () =>
+                      Navigator.of(context).pushNamed('/totp-policy'),
+                  icon: const Icon(
+                    Icons.verified_user_outlined,
+                    color: StColors.mutedForeground,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (accounts.isEmpty)
+              const StCard(
+                child: Text(
+                  '还没有绑定验证码。添加网站的 otpauth:// 绑定链接。',
+                  style: StType.subtitle,
                 ),
               ),
             for (final account in accounts) ...[
@@ -171,13 +178,31 @@ class _TotpAccountTile extends StatelessWidget {
   final VoidCallback onRemove;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => StCard(
+    padding: EdgeInsets.zero,
     child: ListTile(
-      leading: const Icon(Icons.pin_outlined, color: StColors.accent),
-      title: Text(account.issuer, style: StType.label),
+      minLeadingWidth: 34,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: StSpace.cardPad,
+        vertical: 2,
+      ),
+      leading: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: StColors.accentTint,
+          borderRadius: BorderRadius.circular(StRadius.icon),
+        ),
+        child: const Icon(
+          Icons.pin_outlined,
+          size: 18,
+          color: StColors.accentText,
+        ),
+      ),
+      title: Text(account.issuer, style: StType.rowTitle),
       subtitle: Text(
         '${account.label} · ${account.digits} 位 · ${account.algorithm}',
-        style: StType.caption.copyWith(color: StColors.mutedForeground),
+        style: StType.caption,
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -476,30 +501,41 @@ class _TotpReadPageState extends State<TotpReadPage> {
   Widget build(BuildContext context) {
     final code = _code;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.account.issuer, style: StType.title),
-        actions: [
-          IconButton(
-            tooltip: '刷新验证码',
-            onPressed: _busy ? null : _renew,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
       body: ListView(
-        padding: const EdgeInsets.all(StSpace.lg),
+        padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
         children: [
-          Card(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.account.issuer, style: StType.display),
+                    const SizedBox(height: 6),
+                    const Text('验证码读码核对', style: StType.subtitle),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '刷新验证码',
+                onPressed: _busy ? null : _renew,
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  color: StColors.mutedForeground,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          StCard(
             child: Padding(
               padding: const EdgeInsets.all(StSpace.lg),
               child: Column(
                 children: [
                   Text(
                     code?.code ?? '—',
-                    style: StType.display.copyWith(
-                      fontFamily: 'RobotoMono',
-                      letterSpacing: 6,
-                    ),
+                    style: StType.passcode.copyWith(letterSpacing: 6),
                     semanticsLabel: '当前验证码',
                   ),
                   const SizedBox(height: StSpace.md),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../components/vincham_four_state_lamp.dart';
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 import '../platform/trusted_capture_channel.dart';
 import '../platform/url_opener.dart';
@@ -301,7 +302,7 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     return Material(
       color: StColors.card,
       child: Padding(
-        padding: const EdgeInsets.all(StSpace.sm),
+        padding: const EdgeInsets.all(StSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -375,37 +376,59 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
   Widget build(BuildContext context) {
     if (!_supportsEmbeddedWebView) {
       return Scaffold(
-        appBar: AppBar(title: const Text('SoundTitle 账号', style: StType.title)),
-        body: Padding(
-          padding: const EdgeInsets.all(StSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(StSpace.page, 10, StSpace.page, 28),
+          children: [
+            const Text('SoundTitle 账号', style: StType.display),
+            const SizedBox(height: 6),
+            const Text('账号登录与设备身份', style: StType.subtitle),
+            const SizedBox(height: 18),
+            StCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               Text(
                 kIsWeb
                     ? '网页版暂不支持账号登录：登录页依赖应用内 WebView，浏览器中不可用。请在 Android / iOS 应用中登录。'
                     : 'Windows 桌面版暂不支持应用内 WebView 登录，请点击下方按钮在系统浏览器中完成 SoundTitle 账号登录；Port 验证码核验可直接在「Port 核验」页使用会话口令登录。',
                 style: StType.body,
               ),
-              if (!kIsWeb) ...[
-                const SizedBox(height: StSpace.md),
-                FilledButton(
-                  onPressed: () => openExternalUrl(_registerUrl),
-                  child: const Text('在系统浏览器中打开登录页'),
-                ),
-              ],
-            ],
-          ),
+                  if (!kIsWeb) ...[
+                    const SizedBox(height: StSpace.md),
+                    FilledButton(
+                      onPressed: () => openExternalUrl(_registerUrl),
+                      child: const Text('在系统浏览器中打开登录页'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('SoundTitle 账号', style: StType.title)),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              StSpace.page,
+              10,
+              StSpace.page,
+              6,
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('SoundTitle 账号', style: StType.display),
+                SizedBox(height: 4),
+                Text('账号登录与设备身份', style: StType.subtitle),
+              ],
+            ),
+          ),
           if (_signedIn) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 320), child: SingleChildScrollView(child: _buildWorkbench())),
           Padding(
-            padding: const EdgeInsets.all(StSpace.md),
+            padding: const EdgeInsets.symmetric(horizontal: StSpace.page, vertical: 8),
             child: Text(
               _error ?? '使用 SoundTitle 账号登录（邮箱一次性验证码）。登录后返回即可。',
               style: StType.caption.copyWith(

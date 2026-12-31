@@ -13,7 +13,6 @@ class StKeyBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final isGreen = color == KeyColorView.green;
     final tone = isGreen ? StColors.greenKey : StColors.redKey;
-    final soft = isGreen ? StColors.greenKeySoft : StColors.redKeySoft;
     return Semantics(
       label: '$label钥匙状态',
       child: Container(
@@ -23,9 +22,9 @@ class StKeyBadge extends StatelessWidget {
           vertical: StSpace.sm,
         ),
         decoration: BoxDecoration(
-          color: soft,
+          color: StColors.chipSurface,
           borderRadius: BorderRadius.circular(StRadius.pill),
-          border: Border.all(color: tone.withValues(alpha: 0.7)),
+          border: Border.all(color: StColors.line),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

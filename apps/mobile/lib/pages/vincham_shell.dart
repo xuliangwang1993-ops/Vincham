@@ -7,6 +7,10 @@ import '../bridge/generated/gate.dart';
 import '../bridge/generated/totp_vault.dart';
 import '../design/soundtitle_tokens.dart';
 import '../components/field_monitor_card.dart';
+import '../components/st_tab_bar.dart';
+import '../components/st_card.dart';
+import '../components/st_status_row.dart';
+import '../components/st_buttons.dart';
 import '../components/vincham_four_state_lamp.dart';
 import '../services/field_monitor_service.dart';
 import '../services/vincham_voice_api.dart';
@@ -119,7 +123,7 @@ class _VinChamShellState extends State<VinChamShell> {
     });
   }
 
-  VinChamSkin _skin = VinChamSkin.porcelainRedwood;
+  VinChamSkin _skin = VinChamSkin.soundtitleNight;
 
   @override
   Widget build(BuildContext context) {
@@ -163,52 +167,82 @@ class _VinChamShellState extends State<VinChamShell> {
                   top: 0,
                   right: 0,
                   child: Padding(
-                    padding: const EdgeInsets.all(StSpace.xs),
-                    child: IconButton(
+                    padding: const EdgeInsets.only(top: 6, right: 10),
+                    child: _SkinToggleButton(
                       key: const ValueKey('vincham-skin-toggle'),
                       tooltip: '切换为${_skin.next.label}',
                       onPressed: () => setState(() => _skin = _skin.next),
-                      icon: Icon(
-                        _skin == VinChamSkin.porcelainRedwood
-                            ? Icons.precision_manufacturing_outlined
-                            : Icons.palette_outlined,
-                        color: palette.primary,
-                      ),
+                      icon: _skin == VinChamSkin.soundtitleNight
+                          ? Icons.palette_outlined
+                          : _skin == VinChamSkin.porcelainRedwood
+                          ? Icons.precision_manufacturing_outlined
+                          : Icons.dark_mode_outlined,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          bottomNavigationBar: NavigationBar(
+          bottomNavigationBar: StTabBar(
             selectedIndex: widget.ssoAuthenticated ? _tab : 0,
-            onDestinationSelected: (i) {
+            onSelected: (i) {
               if (i != 0 && !widget.ssoAuthenticated) {
                 return;
               }
               setState(() => _tab = i);
             },
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.fingerprint),
-                label: 'Control',
-              ),
-              NavigationDestination(
-                icon: const Icon(Icons.hub_outlined),
+            items: [
+              const StTabItem(icon: Icons.fingerprint, label: 'Control'),
+              StTabItem(
+                icon: Icons.hub_outlined,
                 label: 'Gate',
                 enabled: widget.ssoAuthenticated,
               ),
-              NavigationDestination(
-                icon: const Icon(Icons.login_outlined),
+              StTabItem(
+                icon: Icons.login_outlined,
                 label: 'Port',
                 enabled: widget.ssoAuthenticated,
               ),
-              NavigationDestination(
-                icon: const Icon(Icons.tune_outlined),
+              StTabItem(
+                icon: Icons.tune_outlined,
                 label: 'Settings',
                 enabled: widget.ssoAuthenticated,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 36x36 icon button (radius 12, 5% white fill) used in page title rows.
+class _SkinToggleButton extends StatelessWidget {
+  const _SkinToggleButton({
+    super.key,
+    required this.tooltip,
+    required this.onPressed,
+    required this.icon,
+  });
+
+  final String tooltip;
+  final VoidCallback onPressed;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: StColors.chipSurface,
+        borderRadius: BorderRadius.circular(StRadius.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(StRadius.md),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(icon, size: 18, color: StColors.mutedForeground),
           ),
         ),
       ),
@@ -274,29 +308,45 @@ class _ControlTabState extends State<_ControlTab> {
         ? score.toStringAsFixed(1)
         : '未接通';
     return ListView(
-      padding: const EdgeInsets.all(StSpace.sm),
+      padding: const EdgeInsets.fromLTRB(
+        StSpace.page,
+        10,
+        StSpace.page,
+        20,
+      ),
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'VIN·CHAM',
-                  style: StType.label.copyWith(color: palette.primary),
-                ),
-                const SizedBox(height: StSpace.sm),
-                Text('身份中枢', style: StType.display),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'VIN·CHAM',
+                    style: StType.groupLabel.copyWith(color: StColors.accentText),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text('身份中枢', style: StType.display),
+                  const SizedBox(height: 6),
+                  const Text(
+                    '声纹语义锁 · 授权与安全状态',
+                    style: StType.caption,
+                  ),
+                ],
+              ),
             ),
-            TourbillonRing(round: green ? 5 : round),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: TourbillonRing(round: green ? 5 : round),
+            ),
           ],
         ),
-        const SizedBox(height: StSpace.sm),
+        const SizedBox(height: 14),
         _KeyPanel(green: green, round: round, palette: palette, state: state),
-        const SizedBox(height: StSpace.sm),
+        const SizedBox(height: 10),
         VinChamFourStateLamp(state: vs, onRefresh: _refresh),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
@@ -307,13 +357,13 @@ class _ControlTabState extends State<_ControlTab> {
                     : (vs['identity_registered'] == true ? '已登记' : '未通过，未接通'),
               ),
             ),
-            const SizedBox(width: StSpace.sm),
+            const SizedBox(width: StSpace.gap),
             Expanded(
               child: _StatChip(label: '活体得分', value: qualityValue),
             ),
           ],
         ),
-        const SizedBox(height: StSpace.sm),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
@@ -324,31 +374,32 @@ class _ControlTabState extends State<_ControlTab> {
                     : '$sampleCount / $minSamples（${voicedSeconds.toStringAsFixed(1)}s）',
               ),
             ),
-            const SizedBox(width: StSpace.sm),
+            const SizedBox(width: StSpace.gap),
             const Expanded(
               child: _StatChip(label: '刷脸入口', value: '系统锁屏'),
             ),
           ],
         ),
-        const SizedBox(height: StSpace.sm),
+        const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: StSecondaryButton(
+                label: '暂停钥匙',
                 onPressed: widget.widget.onSuspendKey,
-                child: const Text('暂停钥匙'),
               ),
             ),
-            const SizedBox(width: StSpace.sm),
+            const SizedBox(width: StSpace.gap),
             Expanded(
-              child: FilledButton(
+              child: StPrimaryButton(
+                label: '吊销钥匙',
+                height: 44,
                 onPressed: widget.widget.onRevokeKey,
-                child: const Text('吊销钥匙'),
               ),
             ),
           ],
         ),
-        const SizedBox(height: StSpace.sm),
+        const SizedBox(height: 10),
         if (!widget.widget.auditValid)
           const Padding(
             padding: EdgeInsets.only(top: StSpace.sm),
@@ -380,7 +431,7 @@ class _KeyPanel extends StatelessWidget {
         : palette.lanternForeground;
     return Container(
       key: ValueKey(green ? 'green-key-jade' : 'red-key-lantern'),
-      padding: const EdgeInsets.all(StSpace.md),
+      padding: const EdgeInsets.all(StSpace.cardPad),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -390,7 +441,7 @@ class _KeyPanel extends StatelessWidget {
         borderRadius: BorderRadius.all(Radius.circular(StRadius.lg)),
         border: Border.all(
           color: green ? palette.jadeBorder : palette.lanternBorder,
-          width: green ? 2 : 1.5,
+          width: 1,
         ),
         boxShadow: green ? palette.jadeShadows : palette.lanternShadows,
       ),
@@ -399,29 +450,47 @@ class _KeyPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                green
-                    ? Icons.verified_user_outlined
-                    : Icons.wb_incandescent_outlined,
-                color: foreground,
-                size: 22,
-              ),
-              const SizedBox(width: StSpace.sm),
-              Expanded(
-                child: Text(
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: StColors.accentTint,
+                  borderRadius: BorderRadius.circular(StRadius.icon),
+                ),
+                child: Icon(
                   green
-                      ? '绿钥匙 · 已上弦'
-                      : state == rust.KeyState.suspended
-                      ? '钥匙 · 已暂停'
-                      : state == rust.KeyState.revoked
-                      ? '钥匙 · 已吊销'
-                      : '红钥匙 · 未验证',
-                  style: StType.title.copyWith(color: foreground),
+                      ? Icons.verified_user_outlined
+                      : Icons.wb_incandescent_outlined,
+                  color: StColors.accentText,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      green
+                          ? '绿钥匙 · 已上弦'
+                          : state == rust.KeyState.suspended
+                          ? '钥匙 · 已暂停'
+                          : state == rust.KeyState.revoked
+                          ? '钥匙 · 已吊销'
+                          : '红钥匙 · 未验证',
+                      style: StType.rowTitle.copyWith(color: foreground),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      green ? '已通过声纹与审计核验' : '身份未确认，授权入口关闭',
+                      style: StType.caption,
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: StSpace.sm),
+          const SizedBox(height: 12),
           Text(
             green
                 ? '已通过声纹与审计核验；Gate / Port 可消费本人确认令牌。'
@@ -430,22 +499,22 @@ class _KeyPanel extends StatelessWidget {
                 : state == rust.KeyState.revoked
                 ? '核心返回：钥匙已吊销，授权入口关闭。'
                 : '红钥匙悬顶。身份未确认，授权入口关闭。',
-            style: StType.body.copyWith(color: foreground),
+            style: StType.body.copyWith(color: StColors.mutedForeground),
           ),
-          const SizedBox(height: StSpace.md),
+          const SizedBox(height: 14),
           ClipRRect(
-            borderRadius: BorderRadius.all(Radius.circular(StRadius.pill)),
+            borderRadius: BorderRadius.all(Radius.circular(3)),
             child: LinearProgressIndicator(
               value: (round / 5).clamp(0, 1),
-              minHeight: 10,
+              minHeight: 6,
               color: green ? palette.jadeProgress : palette.lanternProgress,
               backgroundColor: green ? palette.jadeTrack : palette.lanternTrack,
             ),
           ),
-          const SizedBox(height: StSpace.xs),
+          const SizedBox(height: 8),
           Text(
             '采样 $round / 5 轮',
-            style: StType.caption.copyWith(color: foreground),
+            style: StType.caption,
           ),
         ],
       ),
@@ -459,17 +528,15 @@ class _StatChip extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(StSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: StType.caption),
-          const SizedBox(height: StSpace.xs),
-          Text(value, style: StType.title),
-        ],
-      ),
+  Widget build(BuildContext context) => StCard(
+    padding: const EdgeInsets.all(14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: StType.groupLabel),
+        const SizedBox(height: 6),
+        Text(value, style: StType.rowTitle),
+      ],
     ),
   );
 }
@@ -581,16 +648,29 @@ class _SettingTabState extends State<_SettingTab> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.all(StSpace.md),
+      padding: const EdgeInsets.fromLTRB(
+        StSpace.page,
+        8,
+        StSpace.page,
+        16,
+      ),
       children: [
-        const Text('Setting', style: StType.display),
-        const SizedBox(height: StSpace.sm),
+        const Text('系统设置', style: StType.display),
+        const SizedBox(height: 2),
+        const Text('高级安全配置与系统管理', style: StType.subtitle),
+        const SizedBox(height: 0),
         const Text('只调参数，不触碰本人确认令牌。', style: StType.caption),
-        const SizedBox(height: StSpace.md),
-        Card(
+        const SizedBox(height: 8),
+        StCard(
+          padding: const EdgeInsets.only(top: 8, bottom: 2),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: StSpace.cardPad),
+                child: Text('密码设置', style: StType.groupLabel),
+              ),
+              const SizedBox(height: 4),
               _ThresholdSlider(
                 label: '声纹阈值',
                 sliderKey: const ValueKey('voice-threshold-slider'),
@@ -612,34 +692,50 @@ class _SettingTabState extends State<_SettingTab> {
                         _settings.copyWith(livenessThreshold: value),
                       ),
               ),
-              const Divider(height: 1),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        StCard(
+          padding: const EdgeInsets.only(top: 8, bottom: 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: StSpace.cardPad),
+                child: Text('语音验证', style: StType.groupLabel),
+              ),
+              const SizedBox(height: 4),
               _ReadOnlySetting(label: '模型端点', value: _settings.modelEndpoint),
               const Divider(height: 1),
               _ReadOnlySetting(label: '哈希参数', value: _settings.hashParams),
             ],
           ),
         ),
-        const SizedBox(height: StSpace.md),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            key: const ValueKey('save-settings-button'),
-            onPressed: _loading || _saving || _settingsPath == null
-                ? null
-                : _save,
-            child: Text(_saving ? '保存中…' : '保存设置'),
-          ),
-        ),
-        if (_status != null) ...[
-          const SizedBox(height: StSpace.sm),
-          Text(_status!, style: StType.caption),
-        ],
-        const SizedBox(height: StSpace.md),
+        const SizedBox(height: 8),
         _GateVoiceLockLink(
           onTap: widget.onOpenGateLock,
           controller: widget.voiceLockController,
         ),
-        const SizedBox(height: StSpace.md),
+        const SizedBox(height: 8),
+        if (_status != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(_status!, style: StType.caption),
+          ),
+        ],
+        StPrimaryButton(
+          key: const ValueKey('save-settings-button'),
+          label: _saving ? '保存中…' : '保存设置',
+          onPressed: _loading || _saving || _settingsPath == null ? null : _save,
+        ),
+        const SizedBox(height: StSpace.gap),
+        StSecondaryButton(
+          key: const ValueKey('verify-voiceprint-button'),
+          label: 'verify voiceprint',
+          onPressed: widget.onOpenGateLock,
+        ),
+        const SizedBox(height: 8),
         FieldMonitorEntryTile(service: widget.fieldMonitorService),
       ],
     );
@@ -666,10 +762,10 @@ class _ThresholdSlider extends StatelessWidget {
         .toDouble();
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        StSpace.md,
-        StSpace.sm,
-        StSpace.md,
-        StSpace.xs,
+        StSpace.cardPad,
+        4,
+        StSpace.cardPad,
+        0,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -708,8 +804,8 @@ class _ReadOnlySetting extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: StSpace.md,
-        vertical: StSpace.sm,
+        horizontal: StSpace.cardPad,
+        vertical: 6,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -776,16 +872,15 @@ class _GateVoiceLockLinkState extends State<_GateVoiceLockLink> {
         : _c.isEnabled
         ? '已开启 · 前往 Gate 页的「声音锁」修改'
         : '未开启 · 前往 Gate 页的「声音锁」设置';
-    return Card(
+    return StCard(
       key: const ValueKey('setting-gate-voice-lock-link'),
-      child: ListTile(
-        leading: const Icon(Icons.lock_outline_rounded),
-        title: const Text('Gate 声音锁'),
-        subtitle: Text(
-          state,
-          key: const ValueKey('setting-gate-voice-lock-state'),
-        ),
-        trailing: const Icon(Icons.chevron_right_rounded),
+      padding: EdgeInsets.zero,
+      onTap: widget.onTap,
+      child: StStatusRow(
+        icon: Icons.lock_outline_rounded,
+        title: 'Gate 声音锁',
+        subtitle: state,
+        subtitleKey: const ValueKey('setting-gate-voice-lock-state'),
         onTap: widget.onTap,
       ),
     );

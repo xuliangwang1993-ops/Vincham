@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
 import '../platform/speech_listener.dart';
 import '../platform/url_opener.dart';
@@ -484,7 +485,7 @@ class _GateHubPanelState extends State<GateHubPanel> {
         ),
         const SizedBox(height: StSpace.sm),
         if (_apps.isEmpty)
-          Card(
+          StCard(
             child: Padding(
               padding: const EdgeInsets.all(StSpace.md),
               child: Text(
@@ -494,7 +495,8 @@ class _GateHubPanelState extends State<GateHubPanel> {
             ),
           )
         else
-          Card(
+          StCard(
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
                 for (var i = 0; i < _apps.length; i++) ...[
@@ -532,8 +534,9 @@ class _GateHubPanelState extends State<GateHubPanel> {
     }
     // Searching expands the section so matches are visible.
     final open = _providersOpen || q.isNotEmpty;
-    return Card(
+    return StCard(
       key: const ValueKey('port-providers'),
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           Padding(
@@ -610,8 +613,9 @@ class _GateHubPanelState extends State<GateHubPanel> {
   }
 
   Widget _custom(ColorScheme scheme) {
-    return Card(
+    return StCard(
       key: const ValueKey('port-custom'),
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           ListTile(
@@ -766,7 +770,7 @@ class _ServiceTile extends StatelessWidget {
       key: ValueKey('port-service-${app.id}'),
       leading: Icon(
         problem ? Icons.error_outline : Icons.check_circle_outline,
-        color: problem ? scheme.error : Colors.green,
+        color: problem ? scheme.error : StColors.ok,
       ),
       title: Text(app.name.isEmpty ? app.id : app.name),
       subtitle: Column(
