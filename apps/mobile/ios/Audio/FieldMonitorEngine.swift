@@ -10,6 +10,7 @@ import Foundation
 ///        -> outputNode (speaker via defaultToSpeaker, no headphones required).
 enum FieldMonitorError: Error {
   case startFailed(String)
+  case enhanceFailed(String)
 }
 
 final class FieldMonitorEngine {

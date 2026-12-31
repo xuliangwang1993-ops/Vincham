@@ -85,7 +85,9 @@ final class FieldMonitorPlugin: NSObject {
           switch outcome {
           case .success(let cleanPath):
             result(["cleanPath": cleanPath, "ok": true])
-          case .failure(let msg):
+          case .failure(let err):
+            var msg = "降噪处理失败"
+            if case .enhanceFailed(let text) = err { msg = text } else { msg = String(describing: err) }
             result(FlutterError(code: "ENHANCE_FAILED", message: msg, details: nil))
           }
         }

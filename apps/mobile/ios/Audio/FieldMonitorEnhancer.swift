@@ -9,9 +9,10 @@ enum FieldMonitorEnhancer {
   private static let targetRmsDB: Float = -16.0
 
   /// Produces `<name>_clean.wav` next to the source file and returns its path.
-  static func enhance(sourceURL: URL, noiseReductionDB: Double, gainTargetDB: Double) -> Result<String, String> {
+  static func enhance(sourceURL: URL, noiseReductionDB: Double, gainTargetDB: Double) -> Result<String, FieldMonitorError> {
     do {
       let file = try AVAudioFile(forReading: sourceURL)
+      let sr = file.fileFormat.sampleRate
       let fmt = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: file.fileFormat.sampleRate,
@@ -19,12 +20,12 @@ enum FieldMonitorEnhancer {
         interleaved: false
       )!
       guard let inBuf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(file.length)) else {
-        return .failure("无法分配录音缓冲区")
+        return .failure(.enhanceFailed("无法分配录音缓冲区"))
       }
       try file.read(into: inBuf)
       let n = Int(inBuf.frameLength)
       guard n > fftSize else {
-        return .failure("录音太短，无法做频谱降噪")
+        return .failure(.enhanceFailed("录音太短，无法做频谱降噪"))
       }
       let src = inBuf.floatChannelData![0]
       var samples = Array(UnsafeBufferPointer(start: src, count: n))
@@ -166,7 +167,7 @@ enum FieldMonitorEnhancer {
       let sortedRms = frameRmsList.sorted()
       let activeCount = max(1, sortedRms.count * 3 / 5)
       let speechRms = sortedRms.suffix(activeCount).reduce(0, +) / Float(activeCount)
-      let desiredRms = powf(10.0, gainTargetDB / 20.0)
+      let desiredRms = Float(pow(10.0, gainTargetDB / 20.0))
       var gGlobal = desiredRms / max(speechRms, 1e-6)
       gGlobal = min(max(gGlobal, 0.25), 64.0) // up to +36 dB for very quiet recordings
       var outClean = [Float](repeating: 0, count: n)
@@ -203,7 +204,7 @@ enum FieldMonitorEnhancer {
         interleaved: false
       )
       guard let writeBuf = AVAudioPCMBuffer(pcmFormat: outFile.processingFormat, frameCapacity: AVAudioFrameCount(n)) else {
-        return .failure("无法分配写入缓冲区")
+        return .failure(.enhanceFailed("无法分配写入缓冲区"))
       }
       writeBuf.frameLength = AVAudioFrameCount(n)
       let dst = writeBuf.int16ChannelData![0]
@@ -213,7 +214,7 @@ enum FieldMonitorEnhancer {
       try outFile.write(from: writeBuf)
       return .success(cleanURL.path)
     } catch {
-      return .failure("降噪提电平失败：\(error.localizedDescription)")
+      return .failure(.enhanceFailed("降噪提电平失败：\(error.localizedDescription)"))
     }
   }
 
