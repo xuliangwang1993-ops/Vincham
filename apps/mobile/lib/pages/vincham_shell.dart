@@ -11,7 +11,7 @@ import '../services/vincham_voice_api.dart';
 import '../design/vincham_theme.dart';
 import 'vincham_keys.dart';
 import '../platform/settings_store.dart';
-import 'gate_page.dart';
+import '../gate/gate_agent_info.dart';
 import '../gate/gate_tab.dart';
 import '../port/port_page.dart';
 import '../port/mic_occupancy.dart';

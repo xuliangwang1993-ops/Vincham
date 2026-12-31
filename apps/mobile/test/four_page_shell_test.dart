@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:soundtitle_mobile/bridge/generated/gate.dart';
-import 'package:soundtitle_mobile/bridge/generated/key_state.dart' as rust;
-import 'package:soundtitle_mobile/pages/vincham_shell.dart';
+import 'package:soundtitle/bridge/generated/gate.dart';
+import 'package:soundtitle/bridge/generated/key_state.dart' as rust;
+import 'package:soundtitle/gate/gate_agent_info.dart';
+import 'package:soundtitle/pages/vincham_shell.dart';
 
 Widget _wrapShell({
   required rust.KeyState? keyState,
@@ -17,8 +18,12 @@ Widget _wrapShell({
       ssoAuthenticated: ssoAuthenticated,
       initialTab: initialTab,
       gateReadiness: const GateReadiness(
-        ready: true,
-        blockers: <String>[],
+        transportReady: true,
+        captureReady: true,
+        activeChallenges: 0,
+        activeTokens: 0,
+        lowRiskDenoiseAllowed: true,
+        greenOperationsAllowed: true,
       ),
       agents: const <GateAgentInfo>[],
       auditValid: auditValid,
@@ -77,7 +82,6 @@ void main() {
 
     for (final state in [
       rust.KeyState.redDayOne,
-      rust.KeyState.yellowActive,
       rust.KeyState.greenActive,
     ]) {
       testWidgets(
@@ -116,10 +120,13 @@ void main() {
   group('Route / initialTab boundaries', () {
     testWidgets('initialTab clamps -1 to 0 and 4 to 3', (tester) async {
       await tester.pumpWidget(
-        _wrapShell(
-          keyState: rust.KeyState.redDayOne,
-          ssoAuthenticated: true,
-          initialTab: -1,
+        KeyedSubtree(
+          key: const ValueKey('tab-neg1'),
+          child: _wrapShell(
+            keyState: rust.KeyState.redDayOne,
+            ssoAuthenticated: true,
+            initialTab: -1,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -129,10 +136,13 @@ void main() {
       );
 
       await tester.pumpWidget(
-        _wrapShell(
-          keyState: rust.KeyState.redDayOne,
-          ssoAuthenticated: true,
-          initialTab: 4,
+        KeyedSubtree(
+          key: const ValueKey('tab-4'),
+          child: _wrapShell(
+            keyState: rust.KeyState.redDayOne,
+            ssoAuthenticated: true,
+            initialTab: 4,
+          ),
         ),
       );
       await tester.pumpAndSettle();

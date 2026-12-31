@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../bridge/generated/gate.dart';
 import '../bridge/st_bridge.dart';
 import '../design/soundtitle_tokens.dart';
-import 'gate_page.dart';
+import '../gate/gate_agent_info.dart';
 
 /// Read-only Gate readiness snapshot. It never authorizes an operation.
 class GateReadinessPage extends StatefulWidget {

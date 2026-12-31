@@ -15,6 +15,7 @@ import 'account/account_identity.dart';
 import 'platform/local_agents.dart';
 import 'design/soundtitle_theme.dart';
 import 'pages/vincham_shell.dart';
+import 'gate/gate_agent_info.dart';
 import 'platform/secure_key_channel.dart';
 import 'platform/trusted_capture_channel.dart';
 import 'gate_lock/gate_voice_lock_host.dart';
@@ -33,10 +34,9 @@ class SoundTitleApp extends StatefulWidget {
 class _SoundTitleAppState extends State<SoundTitleApp> {
   late final Future<(rust.KeyStatus, bool)> startup = _start();
   GateReadiness? _gateReadiness;
-  TrustedCaptureStatus? _nativeCaptureStatus;
   List<McpAgentRegistration> _mcpAgents = const <McpAgentRegistration>[];
   bool _auditValid = false;
-  bool _ssoAuthenticated = false;
+  final bool _ssoAuthenticated = false;
   String accountStoragePath = '';
   bool _lifecycleBusy = false;
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
@@ -47,7 +47,6 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     controller: GateVoiceLockController.instance,
     open: _onDeepLinkReady,
   );
-  String _deviceId = 'vincham-mobile-device';
   rust.KeyStatus? _latestStatus;
 
   @override
@@ -123,11 +122,10 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     final path = await _prepareCoreStorage();
     accountStoragePath = path;
     final id = await _stableInstallId(path);
-    _deviceId = id;
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
     _gateReadiness = await StBridge.getGateReadiness();
-    _nativeCaptureStatus = await TrustedCaptureChannel.getStatus();
+    await TrustedCaptureChannel.getStatus();
     await LocalAgents.autoRegister();
     _mcpAgents = await StBridge.mcpListAgents();
     _auditValid = await StBridge.verifyAuditChain();
