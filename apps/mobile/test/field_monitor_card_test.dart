@@ -72,6 +72,19 @@ class _FakeFieldMonitorService implements FieldMonitorService {
     );
   }
 
+
+  @override
+  Future<List<Map<String, dynamic>>> listRecordings() async => const [];
+
+  @override
+  Future<void> playRecording(String path) async {}
+
+  @override
+  Future<void> stopPlayback() async {}
+
+  @override
+  Future<void> shareRecording(String path) async {}
+
   Future<void> dispose() => controller.close();
 }
 
@@ -108,13 +121,15 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SingleChildScrollView(child: FieldMonitorPage(service: fake)),
+          body: SingleChildScrollView(child: FieldMonitorCard(service: fake)),
         ),
       ),
     );
     expect(find.byKey(const ValueKey('field-monitor-card')), findsOneWidget);
     expect(find.text('开始监听并录音'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('field-monitor-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('field-monitor-toggle')));
     await tester.pumpAndSettle();
 
@@ -124,6 +139,8 @@ void main() {
     expect(find.text('计时 00:05'), findsOneWidget);
     expect(find.text('峰值 -32.0 dB'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('field-monitor-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('field-monitor-toggle')));
     await tester.pumpAndSettle();
 
@@ -140,7 +157,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SingleChildScrollView(child: FieldMonitorPage(service: fake)),
+          body: SingleChildScrollView(child: FieldMonitorCard(service: fake)),
         ),
       ),
     );
@@ -149,6 +166,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('field-monitor-volume-slider')), findsNothing);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('field-monitor-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('field-monitor-toggle')));
     await tester.pumpAndSettle();
 
@@ -163,11 +182,13 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SingleChildScrollView(child: FieldMonitorPage(service: fake)),
+          body: SingleChildScrollView(child: FieldMonitorCard(service: fake)),
         ),
       ),
     );
 
+    await tester.ensureVisible(find.byKey(const ValueKey('field-monitor-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('field-monitor-toggle')));
     await tester.pumpAndSettle();
 
@@ -176,19 +197,19 @@ void main() {
     expect(find.byKey(const ValueKey('field-monitor-error')), findsOneWidget);
     expect(find.text('麦克风权限未开启'), findsOneWidget);
   });
-}
 
-testWidgets('FieldMonitorEntryTile navigates to full monitor page from Setting', (tester) async {
-  final fake = _FakeFieldMonitorService();
-  addTearDown(fake.dispose);
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(body: FieldMonitorEntryTile(service: fake)),
-    ),
-  );
-  expect(find.byKey(const ValueKey('field-monitor-entry-tile')), findsOneWidget);
-  await tester.tap(find.byKey(const ValueKey('field-monitor-entry-tile')));
-  await tester.pumpAndSettle();
-  expect(find.byType(FieldMonitorPage), findsOneWidget);
-  expect(find.byKey(const ValueKey('field-monitor-toggle')), findsOneWidget);
-});
+  testWidgets('FieldMonitorEntryTile navigates to full monitor page from Setting', (tester) async {
+    final fake = _FakeFieldMonitorService();
+    addTearDown(fake.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: FieldMonitorEntryTile(service: fake)),
+      ),
+    );
+    expect(find.byKey(const ValueKey('field-monitor-entry-tile')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('field-monitor-entry-tile')));
+    await tester.pumpAndSettle();
+    expect(find.byType(FieldMonitorPage), findsOneWidget);
+    expect(find.byKey(const ValueKey('field-monitor-toggle')), findsOneWidget);
+  });
+}

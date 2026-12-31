@@ -1,5 +1,7 @@
 import Flutter
 import Foundation
+import AVFoundation
+import UIKit
 
 final class FieldMonitorPlugin {
   static let shared = FieldMonitorPlugin()
@@ -8,6 +10,7 @@ final class FieldMonitorPlugin {
   static let eventChannelName = "com.soundtitle.soundtitle/field_monitor_events"
 
   private var eventSink: FlutterEventSink?
+  private var player: AVAudioPlayer?
 
   private init() {}
 
@@ -59,6 +62,67 @@ final class FieldMonitorPlugin {
     case "stop":
       let reason = args["reason"] as? String ?? "用户停止"
       result(FieldMonitorEngine.shared.stop(reason: reason))
+    case "listRecordings":
+      let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("field-recordings", isDirectory: true)
+      let urls = (try? FileManager.default.contentsOfDirectory(
+        at: dir, includingPropertiesForKeys: [.fileSizeKey, .creationDateKey], options: .skipsHiddenFiles
+      )) ?? []
+      var items: [[String: Any]] = []
+      for u in urls where u.pathExtension.lowercased() == "wav" {
+        let vals = try? u.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
+        items.append([
+          "name": u.lastPathComponent,
+          "path": u.path,
+          "sizeBytes": vals?.fileSize ?? 0,
+          "createdAtMs": Int64((vals?.creationDate ?? Date()).timeIntervalSince1970 * 1000),
+        ])
+      }
+      items.sort { ($0["createdAtMs"] as? Int64 ?? 0) > ($1["createdAtMs"] as? Int64 ?? 0) }
+      result(Array(items.prefix(30)))
+    case "playRecording":
+      guard let path = args["path"] as? String, FileManager.default.fileExists(atPath: path) else {
+        result(FlutterError(code: "FILE_NOT_FOUND", message: "找不到该录音文件", details: nil))
+        return
+      }
+      do {
+        stopPlayback()
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .default, options: [.defaultToSpeaker])
+        try session.overrideOutputAudioPort(.speaker)
+        try session.setActive(true)
+        let p = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+        p.volume = 1.0
+        p.prepareToPlay()
+        p.play()
+        player = p
+        result(["playing": true, "durationSeconds": p.duration])
+      } catch {
+        result(FlutterError(code: "PLAY_FAILED", message: "播放失败：\(error.localizedDescription)", details: nil))
+      }
+    case "stopPlayback":
+      stopPlayback()
+      result(["playing": false])
+    case "shareRecording":
+      guard let path = args["path"] as? String, FileManager.default.fileExists(atPath: path) else {
+        result(FlutterError(code: "FILE_NOT_FOUND", message: "找不到该录音文件", details: nil))
+        return
+      }
+      DispatchQueue.main.async {
+        let vc = UIActivityViewController(
+          activityItems: [URL(fileURLWithPath: path)],
+          applicationActivities: nil
+        )
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController {
+          var top = root
+          while let presented = top.presentedViewController { top = presented }
+          vc.popoverPresentationController?.sourceView = top.view
+          vc.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+          top.present(vc, animated: true)
+        }
+        result(["shared": true])
+      }
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -83,5 +147,13 @@ extension FieldMonitorPlugin: FlutterStreamHandler {
     eventSink = nil
     FieldMonitorEngine.shared.onMeterEvent = nil
     return nil
+  }
+}
+
+
+extension FieldMonitorPlugin {
+  fileprivate func stopPlayback() {
+    player?.stop()
+    player = nil
   }
 }

@@ -93,11 +93,14 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
   double _elapsedSeconds = 0.0;
   String? _error;
   String? _lastSavedPath;
+  List<Map<String, dynamic>> _recordings = const [];
+  String? _playingPath;
 
   @override
   void initState() {
     super.initState();
     _mode = widget.initialMode;
+    unawaited(_refreshRecordings());
     _sub = _service.events.listen((snapshot) {
       if (!mounted) return;
       setState(() {
@@ -111,7 +114,39 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
   @override
   void dispose() {
     _sub?.cancel();
+    unawaited(_service.stopPlayback().catchError((_) {}));
     super.dispose();
+  }
+
+  Future<void> _refreshRecordings() async {
+    try {
+      final list = await _service.listRecordings();
+      if (mounted) setState(() => _recordings = list);
+    } on Object {
+      // Non-iOS host / unimplemented channel: leave list empty.
+    }
+  }
+
+  Future<void> _togglePlay(String path) async {
+    try {
+      if (_playingPath == path) {
+        await _service.stopPlayback();
+        if (mounted) setState(() => _playingPath = null);
+      } else {
+        await _service.playRecording(path);
+        if (mounted) setState(() => _playingPath = path);
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '播放失败：$e');
+    }
+  }
+
+  Future<void> _share(String path) async {
+    try {
+      await _service.shareRecording(path);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '导出失败：$e');
+    }
   }
 
   void _applySnapshot(FieldMonitorSnapshot s, {bool keepMode = false}) {
@@ -188,6 +223,7 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
         }
         _busy = false;
       });
+      unawaited(_refreshRecordings());
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
@@ -413,6 +449,42 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
                 style: StType.caption.copyWith(color: scheme.error),
               ),
             ],
+            if (_recordings.isNotEmpty) ...[
+              const Divider(height: StSpace.lg),
+              Text(
+                '本机录音（最近 ${_recordings.length > 10 ? 10 : _recordings.length} 段）',
+                key: const ValueKey('field-monitor-recordings-title'),
+                style: StType.label.copyWith(color: scheme.onSurface),
+              ),
+              const SizedBox(height: StSpace.xs),
+              for (final item in _recordings.take(10))
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(
+                    _playingPath == item['path']
+                        ? Icons.stop_circle_outlined
+                        : Icons.play_circle_outline,
+                    color: scheme.primary,
+                  ),
+                  title: Text(
+                    (item['name'] ?? '录音').toString(),
+                    style: StType.caption.copyWith(color: scheme.onSurface),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    _formatBytes((item['sizeBytes'] as num?)?.toInt() ?? 0),
+                    style: StType.caption.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  onTap: () => _togglePlay(item['path'].toString()),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.ios_share_rounded, size: 20),
+                    tooltip: '导出录音',
+                    onPressed: () => _share(item['path'].toString()),
+                  ),
+                ),
+            ],
           ],
         ),
       ),
@@ -446,6 +518,12 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
     final idx = full.lastIndexOf('field-recordings');
     if (idx >= 0) return full.substring(idx);
     return full;
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes >= 1048576) return '${(bytes / 1048576).toStringAsFixed(1)} MB';
+    if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '$bytes B';
   }
 }
 

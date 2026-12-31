@@ -126,6 +126,26 @@ class FieldMonitorService {
   final EventChannel _events;
   Stream<FieldMonitorSnapshot>? _stream;
 
+  Future<List<Map<String, dynamic>>> listRecordings() async {
+    final res = await _method.invokeMethod<dynamic>('listRecordings');
+    if (res is List) {
+      return res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    }
+    return const [];
+  }
+
+  Future<void> playRecording(String path) async {
+    await _method.invokeMethod<dynamic>('playRecording', {'path': path});
+  }
+
+  Future<void> stopPlayback() async {
+    await _method.invokeMethod<dynamic>('stopPlayback');
+  }
+
+  Future<void> shareRecording(String path) async {
+    await _method.invokeMethod<dynamic>('shareRecording', {'path': path});
+  }
+
   Stream<FieldMonitorSnapshot> get events {
     return _stream ??= _events
         .receiveBroadcastStream()
