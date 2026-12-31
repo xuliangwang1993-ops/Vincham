@@ -469,8 +469,8 @@ class _PortVerifyPageState extends State<PortVerifyPage> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(StSpace.sm),
                         decoration: BoxDecoration(
-                          border: Border.all(color: Colors.amber),
-                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: StColors.warning),
+                          borderRadius: BorderRadius.circular(StRadius.sm),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

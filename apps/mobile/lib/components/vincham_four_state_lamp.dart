@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../design/soundtitle_tokens.dart';
+import 'st_card.dart';
 
 /// Displays the server-reported 2x2 voice lamp without local pass/fail math.
 class VinChamFourStateLamp extends StatelessWidget {
@@ -11,10 +12,10 @@ class VinChamFourStateLamp extends StatelessWidget {
   final VoidCallback? onRefresh;
 
   static const Map<String, Color> _lampColors = {
-    'dark_red': Color(0xFF7F1D1D),
-    'bright_red': Color(0xFFEF4444),
-    'dark_green': Color(0xFF166534),
-    'bright_green': Color(0xFF22C55E),
+    'dark_red': StColors.lampDarkRed,
+    'bright_red': StColors.lampBrightRed,
+    'dark_green': StColors.lampDarkGreen,
+    'bright_green': StColors.lampBrightGreen,
   };
 
   static const Map<String, String> _fallbackLabels = {
@@ -40,47 +41,52 @@ class VinChamFourStateLamp extends StatelessWidget {
             : connected
             ? '采集与入库链路已接通'
             : '采集与入库链路未接通');
-    return Card(
+    return StCard(
       key: const ValueKey('vincham-four-state-lamp'),
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: StSpace.sm, vertical: StSpace.xs),
-        child: Row(
-          children: [
-            Container(
-              key: ValueKey('vincham-lamp-$lamp'),
-              width: 14,
-              height: 14,
-              margin: const EdgeInsets.only(right: StSpace.sm),
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                border: Border.all(color: StColors.divider),
-              ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: StSpace.cardPad,
+        vertical: StSpace.xs,
+      ),
+      child: Row(
+        children: [
+          Container(
+            key: ValueKey('vincham-lamp-$lamp'),
+            width: 14,
+            height: 14,
+            margin: const EdgeInsets.only(right: StSpace.sm),
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(color: StColors.line),
             ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(label, style: StType.label),
-                  Text(note, style: StType.caption),
-                ],
-              ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, style: StType.label),
+                Text(note, style: StType.caption),
+              ],
             ),
-            if (onRefresh != null)
-              SizedBox(
-                width: 28,
-                height: 28,
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  tooltip: '刷新声纹状态',
-                  onPressed: onRefresh,
-                  icon: const Icon(Icons.refresh, size: 16),
+          ),
+          if (onRefresh != null)
+            SizedBox(
+              width: 28,
+              height: 28,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                tooltip: '刷新声纹状态',
+                onPressed: onRefresh,
+                icon: const Icon(
+                  Icons.refresh,
+                  size: 16,
+                  color: StColors.mutedForeground,
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

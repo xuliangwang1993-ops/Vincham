@@ -71,7 +71,7 @@ class _PortSessionLoginPanelState extends State<PortSessionLoginPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = widget.dark ? Colors.white70 : StColors.mutedForeground;
+    final fg = widget.dark ? StColors.foreground : StColors.mutedForeground;
     final small = StType.caption.copyWith(color: fg);
     if (_s.isSignedIn) {
       return Row(
@@ -116,19 +116,13 @@ class _PortSessionLoginPanelState extends State<PortSessionLoginPanel> {
                 key: const ValueKey('port-session-passcode'),
                 controller: _pass,
                 obscureText: true,
-                style: widget.dark
-                    ? const TextStyle(color: Colors.white)
-                    : StType.body,
+                style: StType.body,
                 onSubmitted: (_) => _login(),
-                decoration: InputDecoration(
+                decoration: const InputDecoration(
                   isDense: true,
-                  border: const OutlineInputBorder(),
+                  border: OutlineInputBorder(),
                   hintText: 'Port 访问口令',
-                  hintStyle: TextStyle(
-                    color: widget.dark
-                        ? Colors.white38
-                        : StColors.textTertiary,
-                  ),
+                  hintStyle: TextStyle(color: StColors.textTertiary),
                 ),
               ),
             ),

@@ -76,6 +76,10 @@ class FieldMonitorPage extends StatelessWidget {
         foregroundColor: StColors.foreground,
         elevation: 0,
         scrolledUnderElevation: 0,
+        bottom: const PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Divider(height: 1, color: StColors.line),
+        ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -350,6 +354,17 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
           const SizedBox(height: StSpace.sm),
           SegmentedButton<FieldMonitorMode>(
             key: const ValueKey('field-monitor-mode-segment'),
+            style: SegmentedButton.styleFrom(
+              backgroundColor: StColors.backgroundAlt,
+              foregroundColor: StColors.mutedForeground,
+              selectedBackgroundColor: StColors.accentTint,
+              selectedForegroundColor: StColors.accentText,
+              side: const BorderSide(color: StColors.line),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(StRadius.md),
+              ),
+              textStyle: StType.label,
+            ),
             segments: [
               for (final m in FieldMonitorMode.values)
                 ButtonSegment<FieldMonitorMode>(
@@ -425,6 +440,8 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
             min: 0,
             max: 42,
             divisions: 42,
+            activeColor: StColors.accentHi,
+            inactiveColor: StColors.track,
             label: '${_gainDb.round()} dB',
             onChanged: _busy ? null : (v) => _updateParam(gain: v),
           ),
@@ -438,6 +455,8 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
             min: -80,
             max: -25,
             divisions: 55,
+            activeColor: StColors.accentHi,
+            inactiveColor: StColors.track,
             label: '${_noiseGateDb.round()} dB',
             onChanged: _busy ? null : (v) => _updateParam(gate: v),
           ),
@@ -452,6 +471,8 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
               min: 0,
               max: 2,
               divisions: 20,
+              activeColor: StColors.accentHi,
+              inactiveColor: StColors.track,
               label: '${(_monitorGain * 100).round()}%',
               onChanged: _busy ? null : (v) => _updateParam(volume: v),
             ),
@@ -473,26 +494,26 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
             spacing: StSpace.xs,
             runSpacing: StSpace.xs,
             children: [
-              ChoiceChip(
-                label: const Text('轻度'),
+              _presetChip(
+                label: '轻度',
                 selected: _noiseReductionDb <= 10,
-                onSelected: _enhancing ? null : (_) => setState(() {
+                onSelected: _enhancing ? null : () => setState(() {
                   _noiseReductionDb = 8;
                   _targetLevelDb = -14;
                 }),
               ),
-              ChoiceChip(
-                label: const Text('人声增强'),
+              _presetChip(
+                label: '人声增强',
                 selected: _noiseReductionDb > 10 && _noiseReductionDb < 23,
-                onSelected: _enhancing ? null : (_) => setState(() {
+                onSelected: _enhancing ? null : () => setState(() {
                   _noiseReductionDb = 18;
                   _targetLevelDb = -16;
                 }),
               ),
-              ChoiceChip(
-                label: const Text('极限抓弱声'),
+              _presetChip(
+                label: '极限抓弱声',
                 selected: _noiseReductionDb >= 23,
-                onSelected: _enhancing ? null : (_) => setState(() {
+                onSelected: _enhancing ? null : () => setState(() {
                   _noiseReductionDb = 26;
                   _targetLevelDb = -14;
                 }),
@@ -510,6 +531,8 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
             min: 0,
             max: 36,
             divisions: 36,
+            activeColor: StColors.accentHi,
+            inactiveColor: StColors.track,
             label: '${_noiseReductionDb.round()} dB',
             onChanged: _enhancing ? null : (v) => setState(() => _noiseReductionDb = v),
           ),
@@ -523,6 +546,8 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
             min: -24,
             max: -8,
             divisions: 16,
+            activeColor: StColors.accentHi,
+            inactiveColor: StColors.track,
             label: '${_targetLevelDb.round()} dBFS',
             onChanged: _enhancing ? null : (v) => setState(() => _targetLevelDb = v),
           ),
@@ -530,6 +555,11 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
             key: const ValueKey('field-monitor-auto-enhance'),
             contentPadding: EdgeInsets.zero,
             dense: true,
+            activeThumbColor: StColors.accentHi,
+            activeTrackColor: StColors.accentTint,
+            inactiveThumbColor: StColors.textTertiary,
+            inactiveTrackColor: StColors.track,
+            trackOutlineColor: const WidgetStatePropertyAll(StColors.line),
             title: const Text(
               '停止后自动生成降噪增强版',
               style: StType.label,
@@ -546,7 +576,7 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
               onPressed: _busy ? null : _toggle,
               style: FilledButton.styleFrom(
                 backgroundColor: _running ? StColors.danger : StColors.ok,
-                foregroundColor: Colors.white,
+                foregroundColor: _running ? StColors.foreground : StColors.background,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(StRadius.md),
                 ),
@@ -558,7 +588,9 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
                     : (_running
                           ? '停止并保存录音'
                           : (_mode == FieldMonitorMode.monitor ? '开始监听并录音' : '开始纯录音')),
-                style: StType.button,
+                style: StType.button.copyWith(
+                  color: _running ? StColors.foreground : StColors.background,
+                ),
               ),
             ),
           ),
@@ -566,7 +598,15 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
             const SizedBox(height: StSpace.sm),
             Row(
               children: [
-                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: StColors.accentHi,
+                    backgroundColor: StColors.track,
+                  ),
+                ),
                 const SizedBox(width: StSpace.sm),
                 Expanded(
                   child: Text(
@@ -630,12 +670,20 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
                     if (item['isEnhanced'] != true)
                       IconButton(
                         key: ValueKey('enhance-btn-${item['path']}'),
-                        icon: const Icon(Icons.graphic_eq_rounded, size: 20),
+                        icon: const Icon(
+                          Icons.graphic_eq_rounded,
+                          size: 20,
+                          color: StColors.accentText,
+                        ),
                         tooltip: '降噪提电平',
                         onPressed: _enhancing ? null : () => _runEnhance(item['path'].toString()),
                       ),
                     IconButton(
-                      icon: const Icon(Icons.ios_share_rounded, size: 20),
+                      icon: const Icon(
+                        Icons.ios_share_rounded,
+                        size: 20,
+                        color: StColors.mutedForeground,
+                      ),
                       tooltip: '导出录音',
                       onPressed: () => _share(item['path'].toString()),
                     ),
@@ -677,6 +725,29 @@ class _FieldMonitorCardState extends State<FieldMonitorCard> {
     return full;
   }
 
+  Widget _presetChip({
+    required String label,
+    required bool selected,
+    required VoidCallback? onSelected,
+  }) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      backgroundColor: StColors.chipSurface,
+      selectedColor: StColors.accentTint,
+      disabledColor: StColors.backgroundAlt,
+      checkmarkColor: StColors.accentText,
+      side: BorderSide(color: selected ? StColors.accentSoft : StColors.line),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(StRadius.pill),
+      ),
+      labelStyle: StType.caption.copyWith(
+        color: selected ? StColors.accentText : StColors.mutedForeground,
+      ),
+      onSelected: onSelected == null ? null : (_) => onSelected(),
+    );
+  }
+
   String _formatBytes(int bytes) {
     if (bytes >= 1048576) return '${(bytes / 1048576).toStringAsFixed(1)} MB';
     if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
@@ -699,7 +770,7 @@ class _LevelBar extends StatelessWidget {
         Text(label, style: StType.caption),
         const SizedBox(height: 4),
         ClipRRect(
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(StRadius.sm),
           child: LinearProgressIndicator(
             value: normalizeMeterLevel(db),
             minHeight: 8,

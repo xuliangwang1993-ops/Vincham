@@ -26,6 +26,12 @@ abstract final class StColors {
   static const warning = Color(0xFFF0A94A); // Pending
   static const danger = Color(0xFFE5484D); // 危险
 
+  // Four-state voice lamp semantic tokens (bright = connected, dark = disconnected).
+  static const lampDarkRed = Color(0xFF7F1D1D);
+  static const lampBrightRed = danger;
+  static const lampDarkGreen = Color(0xFF166534);
+  static const lampBrightGreen = ok;
+
   // Aliases kept for existing call sites.
   static const primary = accent;
   static const muted = backgroundAlt;
