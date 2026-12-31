@@ -3,10 +3,13 @@ use serde::{Deserialize, Serialize};
 use crate::error::{SoundTitleError, SoundTitleErrorCode};
 
 const REQUIRED_ROUNDS: u8 = 5;
+pub const YELLOW_CONFIDENCE_THRESHOLD: f64 = 0.50;
+pub const GREEN_CONFIDENCE_THRESHOLD: f64 = 0.80;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub enum KeyColor {
     Red,
+    Yellow,
     Green,
 }
 
@@ -14,9 +17,21 @@ pub enum KeyColor {
 pub enum KeyState {
     Unregistered,
     RedDayOne,
+    YellowActive,
     GreenActive,
     Suspended,
     Revoked,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VerificationRecord {
+    pub sequence: u64,
+    pub phase_at_record: KeyColor,
+    pub semantic_verified: bool,
+    pub voice_verified: bool,
+    pub echo_clean: bool,
+    pub voice_score: f64,
+    pub recorded_at_ms: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +42,8 @@ pub struct KeyStatus {
     pub required_rounds: u8,
     pub can_gate_agent: bool,
     pub can_passive_enroll: bool,
+    pub confidence: f64,
+    pub history_len: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,6 +61,8 @@ pub struct KeyStateMachine {
     state: KeyState,
     enrollment_round: u8,
     active_phrase_id: Option<String>,
+    confidence: f64,
+    history: Vec<VerificationRecord>,
 }
 
 impl KeyStateMachine {
@@ -53,6 +72,8 @@ impl KeyStateMachine {
             state: KeyState::Unregistered,
             enrollment_round: 0,
             active_phrase_id: None,
+            confidence: 0.0,
+            history: Vec::new(),
         }
     }
 
@@ -64,7 +85,9 @@ impl KeyStateMachine {
                 self.enrollment_round = 0;
                 Ok(self.status())
             }
-            KeyState::RedDayOne | KeyState::GreenActive => Ok(self.status()),
+            KeyState::RedDayOne | KeyState::YellowActive | KeyState::GreenActive => {
+                Ok(self.status())
+            }
             KeyState::Suspended | KeyState::Revoked => Err(inactive_key()),
         }
     }
@@ -83,7 +106,7 @@ impl KeyStateMachine {
                 self.active_phrase_id = Some(phrase_id.to_owned());
                 Ok(self.round_template(phrase_id))
             }
-            KeyState::RedDayOne => {
+            KeyState::RedDayOne | KeyState::YellowActive => {
                 match &self.active_phrase_id {
                     Some(active) if self.enrollment_round > 0 && active != phrase_id => {
                         return Err(invalid_input());
@@ -106,7 +129,7 @@ impl KeyStateMachine {
         round: &EnrollmentRound,
     ) -> Result<(), SoundTitleError> {
         match self.state {
-            KeyState::RedDayOne => {}
+            KeyState::RedDayOne | KeyState::YellowActive => {}
             KeyState::Unregistered => return Err(key_not_ready()),
             KeyState::GreenActive => return Err(invalid_input()),
             KeyState::Suspended | KeyState::Revoked => return Err(inactive_key()),
@@ -151,16 +174,72 @@ impl KeyStateMachine {
 
         let next_round = self.enrollment_round.saturating_add(1);
         self.enrollment_round = next_round;
+        let record = VerificationRecord {
+            sequence: self.history.len() as u64 + 1,
+            phase_at_record: self.color,
+            semantic_verified: round.semantic_verified,
+            voice_verified: round.voice_verified,
+            echo_clean: round.echo_clean,
+            voice_score: 1.0,
+            recorded_at_ms: round.completed_at_ms,
+        };
+        self.history.push(record);
+        self.recompute_confidence();
         if next_round == REQUIRED_ROUNDS {
             self.color = KeyColor::Green;
             self.state = KeyState::GreenActive;
+            if self.confidence < GREEN_CONFIDENCE_THRESHOLD {
+                self.confidence = GREEN_CONFIDENCE_THRESHOLD;
+            }
         }
         Ok(self.status())
     }
 
+    /// Record a verification event and upgrade or downgrade the SAME key
+    /// according to confidence thresholds while preserving full history.
+    pub fn record_verification(
+        &mut self,
+        semantic_verified: bool,
+        voice_verified: bool,
+        echo_clean: bool,
+        voice_score: f64,
+        recorded_at_ms: i64,
+    ) -> Result<KeyStatus, SoundTitleError> {
+        match self.state {
+            KeyState::Unregistered => return Err(key_not_ready()),
+            KeyState::Suspended | KeyState::Revoked => return Err(inactive_key()),
+            KeyState::RedDayOne | KeyState::YellowActive | KeyState::GreenActive => {}
+        }
+        if recorded_at_ms < 0 || !voice_score.is_finite() {
+            return Err(invalid_input());
+        }
+        let clamped = voice_score.clamp(0.0, 1.0);
+        let record = VerificationRecord {
+            sequence: self.history.len() as u64 + 1,
+            phase_at_record: self.color,
+            semantic_verified,
+            voice_verified,
+            echo_clean,
+            voice_score: clamped,
+            recorded_at_ms,
+        };
+        self.history.push(record);
+        self.recompute_confidence();
+        self.apply_confidence_transition();
+        Ok(self.status())
+    }
+
+    pub fn history(&self) -> &[VerificationRecord] {
+        &self.history
+    }
+
+    pub fn confidence(&self) -> f64 {
+        self.confidence
+    }
+
     pub fn suspend(&mut self) -> Result<KeyStatus, SoundTitleError> {
         match self.state {
-            KeyState::RedDayOne | KeyState::GreenActive => {
+            KeyState::RedDayOne | KeyState::YellowActive | KeyState::GreenActive => {
                 self.state = KeyState::Suspended;
                 Ok(self.status())
             }
@@ -183,8 +262,13 @@ impl KeyStateMachine {
             state: self.state,
             enrollment_round: self.enrollment_round,
             required_rounds: REQUIRED_ROUNDS,
-            can_gate_agent: matches!(self.state, KeyState::RedDayOne | KeyState::GreenActive),
-            can_passive_enroll: self.state == KeyState::GreenActive,
+            can_gate_agent: matches!(
+                self.state,
+                KeyState::RedDayOne | KeyState::YellowActive | KeyState::GreenActive
+            ),
+            can_passive_enroll: matches!(self.state, KeyState::YellowActive | KeyState::GreenActive),
+            confidence: self.confidence,
+            history_len: self.history.len(),
         }
     }
 
@@ -193,7 +277,42 @@ impl KeyStateMachine {
     }
 
     pub fn can_gate_agent(&self) -> bool {
-        matches!(self.state, KeyState::RedDayOne | KeyState::GreenActive)
+        matches!(
+            self.state,
+            KeyState::RedDayOne | KeyState::YellowActive | KeyState::GreenActive
+        )
+    }
+
+    fn recompute_confidence(&mut self) {
+        if self.history.is_empty() {
+            self.confidence = 0.0;
+            return;
+        }
+        let sum: f64 = self
+            .history
+            .iter()
+            .map(|r| {
+                if r.semantic_verified && r.voice_verified && r.echo_clean {
+                    r.voice_score
+                } else {
+                    0.0
+                }
+            })
+            .sum();
+        self.confidence = (sum / self.history.len() as f64).clamp(0.0, 1.0);
+    }
+
+    fn apply_confidence_transition(&mut self) {
+        if self.confidence >= GREEN_CONFIDENCE_THRESHOLD {
+            self.color = KeyColor::Green;
+            self.state = KeyState::GreenActive;
+        } else if self.confidence >= YELLOW_CONFIDENCE_THRESHOLD {
+            self.color = KeyColor::Yellow;
+            self.state = KeyState::YellowActive;
+        } else {
+            self.color = KeyColor::Red;
+            self.state = KeyState::RedDayOne;
+        }
     }
 
     fn round_template(&self, phrase_id: &str) -> EnrollmentRound {
@@ -259,5 +378,53 @@ fn inactive_key() -> SoundTitleError {
         code: SoundTitleErrorCode::PermissionDenied,
         message: "key is not active".to_owned(),
         retryable: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confidence_transitions_preserve_history() {
+        let mut sm = KeyStateMachine::new();
+        sm.activate_day_one().expect("activate");
+
+        // Red phase: low score stays Red
+        let s = sm
+            .record_verification(true, true, true, 0.30, 100)
+            .expect("red record");
+        assert_eq!(s.color, KeyColor::Red);
+        assert_eq!(s.state, KeyState::RedDayOne);
+        assert_eq!(s.history_len, 1);
+
+        // Upgrade to Yellow (confidence >= 0.50)
+        let s = sm
+            .record_verification(true, true, true, 0.90, 200)
+            .expect("yellow record");
+        assert_eq!(s.color, KeyColor::Yellow);
+        assert_eq!(s.state, KeyState::YellowActive);
+        assert_eq!(s.history_len, 2);
+
+        // Upgrade to Green (average >= 0.80)
+        for i in 0..4 {
+            sm.record_verification(true, true, true, 1.0, 300 + i * 100)
+                .expect("green boost");
+        }
+        let s = sm.status();
+        assert_eq!(s.color, KeyColor::Green);
+        assert_eq!(s.state, KeyState::GreenActive);
+        assert_eq!(s.history_len, 6);
+        assert!(s.confidence >= GREEN_CONFIDENCE_THRESHOLD);
+
+        // Downgrade on repeated failures, history never lost
+        for i in 0..4 {
+            sm.record_verification(true, false, true, 0.0, 800 + i * 100)
+                .expect("failure");
+        }
+        let s = sm.status();
+        assert_eq!(s.history_len, 10);
+        assert!(s.confidence < GREEN_CONFIDENCE_THRESHOLD);
+        assert_ne!(s.color, KeyColor::Green);
     }
 }

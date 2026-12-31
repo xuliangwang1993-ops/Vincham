@@ -1627,6 +1627,8 @@ impl SseDecode for crate::key_state::KeyStatus {
             required_rounds: var_requiredRounds,
             can_gate_agent: var_canGateAgent,
             can_passive_enroll: var_canPassiveEnroll,
+            confidence: 0.0,
+            history_len: 0,
         };
     }
 }

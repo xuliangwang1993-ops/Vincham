@@ -571,7 +571,7 @@ impl SoundTitleGate {
         if !status.can_gate_agent {
             let reason = match status.state {
                 KeyState::Unregistered => REASON_KEY_NOT_READY,
-                KeyState::RedDayOne => REASON_RED_KEY_RESTRICTED,
+                KeyState::RedDayOne | KeyState::YellowActive => REASON_RED_KEY_RESTRICTED,
                 KeyState::GreenActive => REASON_ALLOWED,
                 KeyState::Suspended => REASON_KEY_SUSPENDED,
                 KeyState::Revoked => REASON_KEY_REVOKED,
@@ -923,7 +923,7 @@ fn is_lowercase_hex_digest(value: &str) -> bool {
 fn key_rejection_reason(state: KeyState) -> &'static str {
     match state {
         KeyState::Unregistered => REASON_KEY_NOT_READY,
-        KeyState::RedDayOne => REASON_RED_KEY_RESTRICTED,
+        KeyState::RedDayOne | KeyState::YellowActive => REASON_RED_KEY_RESTRICTED,
         KeyState::GreenActive => REASON_ALLOWED,
         KeyState::Suspended => REASON_KEY_SUSPENDED,
         KeyState::Revoked => REASON_KEY_REVOKED,
@@ -952,7 +952,7 @@ fn key_state_error(state: KeyState) -> SoundTitleError {
     match state {
         KeyState::Unregistered => key_not_ready(),
         KeyState::Suspended | KeyState::Revoked => key_not_active(),
-        KeyState::RedDayOne => red_key_restricted(),
+        KeyState::RedDayOne | KeyState::YellowActive => red_key_restricted(),
         KeyState::GreenActive => gate_operation_failed(),
     }
 }
