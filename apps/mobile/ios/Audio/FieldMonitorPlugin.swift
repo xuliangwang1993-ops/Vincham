@@ -125,7 +125,8 @@ final class FieldMonitorPlugin: NSObject {
       do {
         stopPlayback()
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback, mode: .default, options: [.defaultToSpeaker])
+        // defaultToSpeaker / overrideOutputAudioPort only apply to .playAndRecord (not .playback).
+        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try session.overrideOutputAudioPort(.speaker)
         try session.setActive(true)
         let p = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
@@ -192,5 +193,6 @@ extension FieldMonitorPlugin {
   fileprivate func stopPlayback() {
     player?.stop()
     player = nil
+    try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
   }
 }
