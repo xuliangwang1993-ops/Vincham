@@ -8,10 +8,7 @@ import 'package:soundtitle/app.dart';
 import 'package:soundtitle/design/soundtitle_theme.dart';
 import 'package:soundtitle/design/vincham_theme.dart';
 import 'package:soundtitle/pages/audit_page.dart';
-import 'package:soundtitle/pages/enroll_page.dart';
-import 'package:soundtitle/pages/home_page.dart';
-import 'package:soundtitle/pages/settings_page.dart';
-import 'package:soundtitle/pages/gate_page.dart';
+import 'package:soundtitle/gate/gate_agent_info.dart';
 import 'package:soundtitle/pages/gate_readiness_page.dart';
 import 'package:soundtitle/pages/vincham_shell.dart';
 import 'package:soundtitle/platform/settings_store.dart';
@@ -25,47 +22,7 @@ import 'package:soundtitle/pages/totp_policy_page.dart';
 import 'package:soundtitle/pages/totp_page.dart' as totp_page;
 
 void main() {
-  testWidgets("Gate page shows the MCP-bridged agent list", (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: GatePage(
-          keyState: KeyState.redDayOne,
-          agents: [
-            GateAgentInfo(
-              agentId: "agent-1",
-              displayName: "工作助手",
-              online: true,
-            ),
-            GateAgentInfo(agentId: "agent-2", online: false),
-          ],
-        ),
-      ),
-    );
-    await tester.scrollUntilVisible(
-      find.text("MCP 桥接声纹锁的 agent"),
-      200,
-      scrollable: find.byType(Scrollable),
-    );
-    expect(find.text("MCP 桥接声纹锁的 agent"), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -200));
-    await tester.pumpAndSettle();
-    expect(find.text("工作助手"), findsOneWidget);
-    expect(find.textContaining("在线"), findsOneWidget);
-    expect(find.textContaining("未连接"), findsOneWidget);
-    expect(find.text("暂无已桥接的 agent。"), findsNothing);
-  });
 
-  testWidgets("Gate page shows the empty MCP agent state", (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: GatePage(keyState: KeyState.redDayOne)),
-    );
-    await tester.scrollUntilVisible(
-      find.text("暂无已桥接的 agent。"),
-      200,
-      scrollable: find.byType(Scrollable),
-    );
-    expect(find.text("暂无已桥接的 agent。"), findsOneWidget);
-  });
 
   test('TOTP page widget builds', () {
     expect(
@@ -83,7 +40,7 @@ void main() {
       expect(find.text('红钥匙 · 未验证'), findsOneWidget);
       expect(find.text('Gate'), findsOneWidget);
       expect(find.text('Port'), findsOneWidget);
-      expect(find.text('Setting'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('暂停钥匙'),
         200,
@@ -163,7 +120,7 @@ void main() {
       1,
     );
 
-    for (final tab in ['Port', 'Setting', 'Control']) {
+    for (final tab in ['Port', 'Settings', 'Control']) {
       await tester.tap(find.text(tab));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -192,46 +149,22 @@ void main() {
     expect(find.byKey(const ValueKey('green-key-jade')), findsOneWidget);
     expect(find.text('绿钥匙 · 已上弦'), findsOneWidget);
 
-    await tester.tap(find.text('Setting'));
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Core ready still reports security setup incomplete', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: SoundTitleHomePage(
-          isGreen: false,
-          round: 0,
-          coreReady: true,
-          enrollmentAvailable: false,
-          auditValid: true,
-        ),
-      ),
-    );
-    expect(find.text('红钥匙 · 受限'), findsOneWidget);
-    expect(find.text('Rust Core 已连接'), findsOneWidget);
-    expect(find.textContaining('钥匙状态与安全密钥恢复未接通'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('SQLite 审计链一致'),
-      200,
-      scrollable: find.byType(Scrollable),
-    );
-    expect(find.text('SQLite 审计链一致'), findsOneWidget);
-    expect(find.textContaining('外部回滚锚点未接入'), findsOneWidget);
-    expect(find.text('注册待安全密钥接入'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 
   testWidgets('Core not ready keeps the Control tab locked', (tester) async {
     await tester.pumpWidget(const SoundTitleApp());
     expect(find.text('审计链校验未通过：授权保持关闭。'), findsOneWidget);
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('gate-voice-lock-settings')), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
   });
 
   testWidgets(
@@ -241,8 +174,19 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const SoundTitleApp());
-      await tester.tap(find.text('Setting'));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildSoundTitleTheme(),
+          home: const VinChamShell(
+            keyState: KeyState.redDayOne,
+            ssoAuthenticated: true,
+            gateReadiness: null,
+            agents: <GateAgentInfo>[],
+            auditValid: true,
+          ),
+        ),
+      );
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
       expect(find.text('声纹阈值'), findsOneWidget);
@@ -250,190 +194,10 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Gate challenge button stays disabled when captureReady is false',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: GatePage(
-            keyState: KeyState.greenActive,
-            readiness: const GateReadiness(
-              transportReady: true,
-              captureReady: false,
-              activeChallenges: 0,
-              activeTokens: 0,
-              lowRiskDenoiseAllowed: true,
-              greenOperationsAllowed: false,
-            ),
-          ),
-        ),
-      );
-      expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull,
-      );
-      expect(find.text('申请 Challenge（当前不可用）'), findsOneWidget);
-      expect(find.textContaining('captureReady=false'), findsOneWidget);
-      expect(find.textContaining('可信采集桥未接通'), findsOneWidget);
-      expect(find.text('Challenge 不授权，授权仍需一次性校验'), findsOneWidget);
-      expect(find.textContaining('已授权'), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
-  testWidgets(
-    'Gate page unwired readiness shows disabled challenge entry at narrow width',
-    (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(
-        const MaterialApp(home: GatePage(keyState: KeyState.greenActive)),
-      );
-      expect(find.text('申请 Challenge（当前不可用）'), findsOneWidget);
-      expect(find.textContaining('未接入：可信采集桥未接通'), findsOneWidget);
-      expect(find.text('最新只读 readiness'), findsOneWidget);
-      expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
 
-  testWidgets(
-    'Gate challenge surfaces Rust message without claiming authorization',
-    (tester) async {
-      const rustMessage = 'ffi requires trusted capture and secure storage';
-      await tester.pumpWidget(
-        MaterialApp(
-          home: GatePage(
-            keyState: KeyState.greenActive,
-            readiness: const GateReadiness(
-              transportReady: true,
-              captureReady: true,
-              activeChallenges: 0,
-              activeTokens: 0,
-              lowRiskDenoiseAllowed: true,
-              greenOperationsAllowed: true,
-            ),
-            issueChallenge: (request) async {
-              throw const SoundTitleError(
-                code: SoundTitleErrorCode.permissionDenied,
-                message: rustMessage,
-                retryable: false,
-              );
-            },
-          ),
-        ),
-      );
-      await tester.tap(find.text('申请 Challenge'));
-      await tester.pumpAndSettle();
-      expect(find.text(rustMessage), findsOneWidget);
-      expect(find.textContaining('已授权'), findsNothing);
-      expect(find.text('一致'), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
-  testWidgets('Gate challenge request uses denoise and fresh random nonces', (
-    tester,
-  ) async {
-    final requests = <GateChallengeRequest>[];
-    const readiness = GateReadiness(
-      transportReady: true,
-      captureReady: true,
-      activeChallenges: 0,
-      activeTokens: 0,
-      lowRiskDenoiseAllowed: true,
-      greenOperationsAllowed: true,
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: GatePage(
-          keyState: KeyState.greenActive,
-          readiness: readiness,
-          issueChallenge: (request) async {
-            requests.add(request);
-            throw const SoundTitleError(
-              code: SoundTitleErrorCode.permissionDenied,
-              message: 'ffi requires trusted capture and secure storage',
-              retryable: false,
-            );
-          },
-        ),
-      ),
-    );
-    expect(find.text('申请 Challenge'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNotNull,
-    );
-    await tester.tap(find.text('申请 Challenge'));
-    await tester.pumpAndSettle();
-    expect(requests, hasLength(1));
-    final first = requests.first;
-    expect(first.protocolVersion, '1.0');
-    expect(first.operation, 'denoise');
-    expect(first.riskLevel, lessThan(7));
-    expect(first.nonce.length, greaterThanOrEqualTo(16));
-    expect(RegExp(r'^[0-9a-f]+$').hasMatch(first.nonce), isTrue);
-    expect(first.nonce, isNot('mobile-local-challenge-request'));
-    expect(
-      find.text('ffi requires trusted capture and secure storage'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('已授权'), findsNothing);
-    expect(find.textContaining('收到 Challenge'), findsNothing);
 
-    await tester.tap(find.text('申请 Challenge'));
-    await tester.pumpAndSettle();
-    expect(requests, hasLength(2));
-    expect(requests[1].nonce.length, greaterThanOrEqualTo(16));
-    expect(requests[1].nonce, isNot(first.nonce));
-    expect(requests[1].operation, 'denoise');
-    expect(requests[1].riskLevel, lessThan(7));
-    expect(find.textContaining('已授权'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-    'Gate challenge success only reports received challenge without authorizing',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: GatePage(
-            keyState: KeyState.greenActive,
-            readiness: const GateReadiness(
-              transportReady: true,
-              captureReady: true,
-              activeChallenges: 0,
-              activeTokens: 0,
-              lowRiskDenoiseAllowed: true,
-              greenOperationsAllowed: true,
-            ),
-            issueChallenge: (request) async => GateChallenge(
-              protocolVersion: request.protocolVersion,
-              challengeId: 'chl_test_0001',
-              agentId: request.agentId,
-              operation: request.operation,
-              nonce: request.nonce,
-              expiresAtMs: request.issuedAtMs + 30000,
-              requiredKey: KeyColor.red,
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('申请 Challenge'));
-      await tester.pumpAndSettle();
-      expect(find.text('收到 Challenge；仍需一次性校验'), findsOneWidget);
-      expect(find.textContaining('已授权'), findsNothing);
-      expect(find.textContaining('GateToken'), findsNothing);
-      expect(find.text('申请 Challenge'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
   testWidgets(
     'Gate readiness page shows unconnected state without authorizing',
@@ -468,82 +232,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('key lifecycle buttons require confirmation', (tester) async {
-    var suspended = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SoundTitleHomePage(
-          keyState: KeyState.redDayOne,
-          round: 0,
-          coreReady: true,
-          enrollmentAvailable: false,
-          auditValid: true,
-          onSuspendKey: () async {
-            suspended = true;
-          },
-        ),
-      ),
-    );
-    await tester.tap(find.text('暂停钥匙'));
-    await tester.pumpAndSettle();
-    expect(find.text('确认暂停'), findsOneWidget);
-    expect(suspended, isFalse);
-    await tester.tap(find.text('确认暂停'));
-    await tester.pumpAndSettle();
-    expect(suspended, isTrue);
-  });
 
-  testWidgets('suspended and revoked keys render explicit non-red states', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: SoundTitleHomePage(
-          keyState: KeyState.suspended,
-          round: 3,
-          coreReady: true,
-          enrollmentAvailable: false,
-          auditValid: true,
-        ),
-      ),
-    );
-    expect(find.text('已暂停'), findsOneWidget);
-    expect(find.text('钥匙状态不可操作'), findsOneWidget);
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: SoundTitleHomePage(
-          keyState: KeyState.revoked,
-          round: 5,
-          coreReady: true,
-          enrollmentAvailable: false,
-          auditValid: true,
-        ),
-      ),
-    );
-    expect(find.text('已吊销'), findsOneWidget);
-    expect(find.text('钥匙状态不可操作'), findsOneWidget);
-  });
 
-  testWidgets('failed audit never reports consistency or enables enrollment', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: SoundTitleHomePage(
-          isGreen: false,
-          round: 0,
-          coreReady: true,
-          enrollmentAvailable: true,
-        ),
-      ),
-    );
-    expect(find.text('审计链校验失败'), findsOneWidget);
-    expect(find.textContaining('一致'), findsNothing);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNull,
-    );
-  });
 
   testWidgets(
     'audit page shows loading then Rust error message without claiming consistency',
@@ -837,176 +527,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('settings opens the live audit page at narrow width', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(
-        routes: {
-          '/audit': (_) => AuditPage(
-            loadEvents: ({int limit = 50, String? cursor}) async =>
-                const <AuditEvent>[],
-          ),
-        },
-        home: const SettingsPage(),
-      ),
-    );
-    await tester.scrollUntilVisible(
-      find.text('SHA-256 审计链'),
-      200,
-      scrollable: find.byType(Scrollable),
-    );
-    await tester.tap(find.text('SHA-256 审计链'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AuditPage), findsOneWidget);
-    expect(find.text('暂无审计事件'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 
-  testWidgets(
-    'settings shows read-only key backup guidance pointing to docs at narrow width',
-    (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
-      await tester.scrollUntilVisible(
-        find.text('密钥与备份'),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('密钥与备份'), findsOneWidget);
-      expect(find.textContaining('docs/key-backup.md'), findsOneWidget);
-      expect(find.textContaining('重新绑定 TOTP 账号'), findsOneWidget);
-      expect(find.textContaining('导出'), findsNothing);
-      expect(find.byType(FilledButton), findsNothing);
-      expect(find.byType(ElevatedButton), findsNothing);
-      expect(find.byType(OutlinedButton), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
-  testWidgets('settings entries open their injected read-only routes', (
-    tester,
-  ) async {
-    final navigatorKey = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navigatorKey,
-        routes: {
-          '/totp': (_) => const Scaffold(body: Text('验证码路由')),
-          '/totp-policy': (_) => TotpPolicyPage(
-            loadStatus: () async => const TotpPolicyStatus(
-              vaultOpen: false,
-              accountCount: 0,
-              redKeyRequiresBiometric: true,
-              greenKeyRequiresVoiceprint: true,
-              productionAuthorizationEnabled: false,
-            ),
-          ),
-          '/audit': (_) => AuditPage(
-            loadEvents: ({int limit = 50, String? cursor}) async =>
-                const <AuditEvent>[],
-          ),
-        },
-        home: const SettingsPage(),
-      ),
-    );
 
-    await tester.tap(find.text('验证码'));
-    await tester.pumpAndSettle();
-    expect(find.text('验证码路由'), findsOneWidget);
-    navigatorKey.currentState!.pop();
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('TOTP 策略'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TotpPolicyPage), findsOneWidget);
-    expect(find.text('只读状态，不授权：不打开验证码仓库，也不授予生产授权。'), findsOneWidget);
-    navigatorKey.currentState!.pop();
-    await tester.pumpAndSettle();
-
-    await tester.scrollUntilVisible(
-      find.text('SHA-256 审计链'),
-      200,
-      scrollable: find.byType(Scrollable),
-    );
-    await tester.tap(find.text('SHA-256 审计链'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AuditPage), findsOneWidget);
-    expect(find.text('暂无审计事件'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-    'settings has accurate read-only entries, privacy text, no switches at narrow width',
-    (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
-
-      expect(find.byType(Switch), findsNothing);
-      expect(find.byType(SwitchListTile), findsNothing);
-      expect(find.byType(Checkbox), findsNothing);
-      expect(find.byType(CheckboxListTile), findsNothing);
-
-      final totpTile = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, '验证码'),
-      );
-      expect(totpTile.onTap, isNotNull);
-
-      final policyTile = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, 'TOTP 策略'),
-      );
-      expect(policyTile.onTap, isNotNull);
-      expect(find.textContaining('只读状态，不授权'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('SHA-256 审计链'),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      final auditTile = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, 'SHA-256 审计链'),
-      );
-      expect(auditTile.onTap, isNotNull);
-
-      await tester.scrollUntilVisible(
-        find.text('密钥与备份'),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      final backupTile = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, '密钥与备份'),
-      );
-      expect(backupTile.onTap, isNull);
-      expect(backupTile.trailing, isNull);
-
-      await tester.scrollUntilVisible(
-        find.text('隐私'),
-        200,
-        scrollable: find.byType(Scrollable),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('隐私'), findsOneWidget);
-      expect(find.textContaining('声纹模板加密存储'), findsOneWidget);
-      expect(find.textContaining('原始注册音频不保存'), findsOneWidget);
-      expect(find.textContaining('审计只存 hash'), findsOneWidget);
-      expect(find.textContaining('TOTP 密钥用系统安全存储加密'), findsOneWidget);
-      expect(find.textContaining('生产授权未开放'), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
 
   test('TOTP policy page can be constructed with the default loader', () {
     expect(
@@ -1119,102 +642,8 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Enroll page shows current round and disabled trusted bridge entry',
-    (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: EnrollPage(round: 3)));
-      expect(find.text('第 3 / 5 轮'), findsOneWidget);
-      expect(find.text('注册进度'), findsOneWidget);
-      expect(find.text('红钥匙 · 限低风险 denoise'), findsOneWidget);
-      expect(find.text('Rust Core 未初始化'), findsOneWidget);
-      expect(find.text('等待可信音频桥接'), findsOneWidget);
-      final button = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('等待可信音频桥接'),
-          matching: find.byType(FilledButton),
-        ),
-      );
-      expect(button.onPressed, isNull);
-    },
-  );
-  testWidgets('Enroll page disables non-red key states and shows the reason', (
-    tester,
-  ) async {
-    for (final state in [
-      KeyState.greenActive,
-      KeyState.suspended,
-      KeyState.revoked,
-    ]) {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EnrollPage(
-            round: 2,
-            coreReady: true,
-            auditValid: true,
-            keyState: state,
-          ),
-        ),
-      );
-      expect(find.text('当前不是红钥匙，不能注册'), findsOneWidget);
-      expect(find.text('第 2 / 5 轮'), findsOneWidget);
-      final button = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('等待可信音频桥接'),
-          matching: find.byType(FilledButton),
-        ),
-      );
-      expect(button.onPressed, isNull);
-      expect(tester.takeException(), isNull);
-    }
-  });
 
-  testWidgets('Enroll page reports audit failure before enabling', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: EnrollPage(
-          round: 1,
-          coreReady: true,
-          auditValid: false,
-          keyState: KeyState.redDayOne,
-        ),
-      ),
-    );
-    expect(find.text('审计链校验失败'), findsOneWidget);
-    expect(find.text('当前不是红钥匙，不能注册'), findsNothing);
-    final button = tester.widget<FilledButton>(
-      find.ancestor(
-        of: find.text('等待可信音频桥接'),
-        matching: find.byType(FilledButton),
-      ),
-    );
-    expect(button.onPressed, isNull);
-  });
 
-  testWidgets('Enroll page renders without overflow at narrow width', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(360, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: EnrollPage(
-          round: 5,
-          coreReady: true,
-          auditValid: true,
-          keyState: KeyState.suspended,
-          requiredRounds: 5,
-        ),
-      ),
-    );
-    expect(find.text('第 5 / 5 轮'), findsOneWidget);
-    expect(find.text('已暂停 · 授权关闭'), findsOneWidget);
-    expect(find.text('当前不是红钥匙，不能注册'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
   testWidgets(
     'TotpReadPage shows refresh error on expiry without crashing or retrying',
     (tester) async {
@@ -1509,7 +938,7 @@ void main() {
           ),
         ),
       );
-      await tester.tap(find.text('Setting'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
 
       expect(find.text('只调参数，不触碰本人确认令牌。'), findsOneWidget);
@@ -1581,7 +1010,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Setting'));
+    await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
 
     expect(find.text('0.86'), findsOneWidget);

@@ -235,7 +235,7 @@ void main() {
     final lock = await unlockedController();
     addTearDown(lock.dispose);
     await pumpShell(tester, lock: lock);
-    await openTab(tester, 'Setting');
+    await openTab(tester, 'Settings');
 
     expect(
       find.byKey(const ValueKey('setting-gate-voice-lock-link')),
