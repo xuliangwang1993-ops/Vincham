@@ -44,6 +44,9 @@ final class HomeViewController: UIViewController {
     private func centerWrap(_ v: UIView) -> UIView {
         let w = UIView()
         w.translatesAutoresizingMaskIntoConstraints = false
+        // The wrapped view must opt out of autoresizing, otherwise a UIStackView
+        // keeps its own autoresizing constraints and collapses to zero height.
+        v.translatesAutoresizingMaskIntoConstraints = false
         w.addSubview(v)
         NSLayoutConstraint.activate([
             v.centerXAnchor.constraint(equalTo: w.centerXAnchor),
