@@ -36,6 +36,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   TrustedCaptureStatus? _nativeCaptureStatus;
   List<McpAgentRegistration> _mcpAgents = const <McpAgentRegistration>[];
   bool _auditValid = false;
+  bool _ssoAuthenticated = false;
   String accountStoragePath = '';
   bool _lifecycleBusy = false;
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
@@ -79,8 +80,9 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   }
 
   void _onDeepLinkReady(IncomingVerification incoming) {
-    if (_latestStatus?.state != rust.KeyState.greenActive) {
-      // Red/expired state cannot bypass Control login gate via deep links.
+    if (!_ssoAuthenticated) {
+      // Only unauthenticated or expired SSO sessions are blocked at Control.
+      // Red/Yellow/Green key colors still allow entering all four pages.
       _navigatorKey.currentState?.pushNamedAndRemoveUntil(
         '/control',
         (_) => false,
@@ -183,6 +185,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
       return VinChamShell(
         initialTab: initialTab,
         keyState: status?.state,
+        ssoAuthenticated: _ssoAuthenticated,
         gateReadiness: _gateReadiness,
         agents: [
           for (final a in _mcpAgents)

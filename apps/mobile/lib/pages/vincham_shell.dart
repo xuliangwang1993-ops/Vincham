@@ -26,6 +26,7 @@ class VinChamShell extends StatefulWidget {
     required this.gateReadiness,
     required this.agents,
     required this.auditValid,
+    this.ssoAuthenticated = true,
     this.initialTab = 0,
     this.onSuspendKey,
     this.onRevokeKey,
@@ -41,6 +42,7 @@ class VinChamShell extends StatefulWidget {
   });
 
   final int initialTab;
+  final bool ssoAuthenticated;
 
   final rust.KeyState? keyState;
   final GateReadiness? gateReadiness;
@@ -85,9 +87,9 @@ class _VinChamShellState extends State<VinChamShell> {
   static const int _gateTabIndex = 1;
 
   // Always default to Control (0) on all platforms.
-  late int _tab = widget.keyState == rust.KeyState.greenActive
-      ? widget.initialTab.clamp(0, 3)
-      : 0;
+  // Only unauthenticated/expired SSO sessions are locked to Control;
+  // Red/Yellow/Green key maturity does not block entering the other tabs.
+  late int _tab = widget.ssoAuthenticated ? widget.initialTab.clamp(0, 3) : 0;
   final GlobalKey _lockSectionKey = GlobalKey();
   bool _scrollToLockPending = false;
 
@@ -172,9 +174,9 @@ class _VinChamShellState extends State<VinChamShell> {
             ),
           ),
           bottomNavigationBar: NavigationBar(
-            selectedIndex: widget.keyState == rust.KeyState.greenActive ? _tab : 0,
+            selectedIndex: widget.ssoAuthenticated ? _tab : 0,
             onDestinationSelected: (i) {
-              if (i != 0 && widget.keyState != rust.KeyState.greenActive) {
+              if (i != 0 && !widget.ssoAuthenticated) {
                 return;
               }
               setState(() => _tab = i);
@@ -187,17 +189,17 @@ class _VinChamShellState extends State<VinChamShell> {
               NavigationDestination(
                 icon: const Icon(Icons.hub_outlined),
                 label: 'Gate',
-                enabled: widget.keyState == rust.KeyState.greenActive,
+                enabled: widget.ssoAuthenticated,
               ),
               NavigationDestination(
                 icon: const Icon(Icons.login_outlined),
                 label: 'Port',
-                enabled: widget.keyState == rust.KeyState.greenActive,
+                enabled: widget.ssoAuthenticated,
               ),
               NavigationDestination(
                 icon: const Icon(Icons.tune_outlined),
                 label: 'Settings',
-                enabled: widget.keyState == rust.KeyState.greenActive,
+                enabled: widget.ssoAuthenticated,
               ),
             ],
           ),
