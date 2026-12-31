@@ -157,13 +157,15 @@ final class FieldMonitorEngine {
 
         let engine = AVAudioEngine()
         let input = engine.inputNode
-        let inputFormat = input.inputFormat(forBus: 0)
-        let graphFormat = AVAudioFormat(
-          commonFormat: .pcmFormatFloat32,
-          sampleRate: inputFormat.sampleRate,
-          channels: 2,
-          interleaved: false
-        )!
+        // Use outputFormat(forBus: 0) on inputNode: inputFormat(forBus: 0) on iOS inputNode
+        // can report hardware input topology (or 0 Hz before graph start), causing -10868.
+        var hwFormat = input.outputFormat(forBus: 0)
+        if hwFormat.sampleRate <= 0 || hwFormat.channelCount == 0 {
+          let rate = session.sampleRate > 0 ? session.sampleRate : 48000.0
+          hwFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false)!
+        }
+        // Let AVAudioEngine negotiate native sample-rate/channel conversion on internal links (format: nil).
+        let tapSampleRate = session.sampleRate > 0 ? session.sampleRate : hwFormat.sampleRate
 
         let eq = AVAudioUnitEQ(numberOfBands: 2)
         eq.bands[0].filterType = .highPass
@@ -188,10 +190,11 @@ final class FieldMonitorEngine {
         engine.attach(eq)
         engine.attach(dyn)
         engine.attach(pass)
-        engine.connect(input, to: eq, format: inputFormat)
-        engine.connect(eq, to: dyn, format: graphFormat)
-        engine.connect(dyn, to: pass, format: graphFormat)
-        engine.connect(pass, to: engine.mainMixerNode, format: graphFormat)
+        // format: nil = engine negotiates mono/stereo & sample-rate automatically per node.
+        engine.connect(input, to: eq, format: nil)
+        engine.connect(eq, to: dyn, format: nil)
+        engine.connect(dyn, to: pass, format: nil)
+        engine.connect(pass, to: engine.mainMixerNode, format: nil)
 
         let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
           .appendingPathComponent("field-recordings", isDirectory: true)
@@ -201,7 +204,7 @@ final class FieldMonitorEngine {
         let url = dir.appendingPathComponent("monitor_\(stamp).wav")
         let wavSettings: [String: Any] = [
           AVFormatIDKey: kAudioFormatLinearPCM,
-          AVSampleRateKey: graphFormat.sampleRate,
+          AVSampleRateKey: tapSampleRate,
           AVNumberOfChannelsKey: 1,
           AVLinearPCMBitDepthKey: 16,
           AVLinearPCMIsBigEndianKey: false,
@@ -234,14 +237,14 @@ final class FieldMonitorEngine {
         applyDspParametersLocked()
         lock.unlock()
 
-        let tapFormat = pass.outputFormat(forBus: 0)
         let monoWriteFormat = AVAudioFormat(
           commonFormat: .pcmFormatFloat32,
-          sampleRate: tapFormat.sampleRate,
+          sampleRate: tapSampleRate,
           channels: 1,
           interleaved: false
         )!
-        pass.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { [weak self] buffer, _ in
+        // format: nil for tap uses the node's native connection format (mono or stereo handled in writeTap).
+        pass.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
           self?.writeTap(buffer, monoFormat: monoWriteFormat, file: file)
         }
 
