@@ -134,26 +134,28 @@ workflows:
       groups:
         - vincham-overlay-signing
     scripts:
-      - name: Report the bundle shape into an artifact
+      - name: Match the bundled private key against the Vincham profile certificate
         script: |
           set -eu
           OUT="$CM_BUILD_DIR/probe.txt"
           : > "$OUT"
-          echo "b64 length: ${#OVERLAY_SIGNING_BUNDLE_BASE64}" >> "$OUT"
           echo "$OVERLAY_SIGNING_BUNDLE_BASE64" | base64 --decode > /tmp/bundle.bin
-          echo "decoded bytes: $(stat -f%z /tmp/bundle.bin)" >> "$OUT"
-          echo "magic: $(head -c 8 /tmp/bundle.bin | xxd -p)" >> "$OUT"
-          echo "file: $(file -b /tmp/bundle.bin)" >> "$OUT"
-          if tar tf /tmp/bundle.bin >/dev/null 2>&1; then
-            echo "TYPE=tar" >> "$OUT"
-            tar tf /tmp/bundle.bin >> "$OUT"
-          elif unzip -l /tmp/bundle.bin >/dev/null 2>&1; then
-            echo "TYPE=zip" >> "$OUT"
-            unzip -Z1 /tmp/bundle.bin >> "$OUT"
-          else
-            echo "TYPE=single" >> "$OUT"
-            openssl pkcs12 -info -noout -in /tmp/bundle.bin -passin pass: 2>&1 | head -4 >> "$OUT" || true
-          fi
+          mkdir -p /tmp/bundle && tar xf /tmp/bundle.bin -C /tmp/bundle
+          PASS=$(cat /tmp/bundle/p12.pass)
+          echo "p12.pass length: ${#PASS}" >> "$OUT"
+
+          echo "--- identities in dev.p12 ---" >> "$OUT"
+          security import /tmp/bundle/dev.p12 -k login.keychain -P "$PASS" -T /usr/bin/codesign >/dev/null 2>&1 || true
+          security find-identity -v -p codesigning login.keychain >> "$OUT" 2>&1 || true
+
+          echo "--- certs inside dev.p12 ---" >> "$OUT"
+          openssl pkcs12 -legacy -in /tmp/bundle/dev.p12 -passin pass:"$PASS" -nokeys -clcerts 2>/dev/null \
+            | openssl x509 -noout -subject -fingerprint -sha1 >> "$OUT" 2>&1 || \
+          openssl pkcs12 -in /tmp/bundle/dev.p12 -passin pass:"$PASS" -nokeys -clcerts 2>/dev/null \
+            | openssl x509 -noout -subject -fingerprint -sha1 >> "$OUT" 2>&1 || echo "openssl could not read p12" >> "$OUT"
+
+          echo "--- what Vincham profile expects ---" >> "$OUT"
+          echo "profile cert sha1: 283c8e4704f477e97c90928bb720b90d20db8ae8" >> "$OUT"
           cat "$OUT"
     artifacts:
       - probe.txt
