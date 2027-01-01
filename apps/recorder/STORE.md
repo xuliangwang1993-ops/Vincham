@@ -152,8 +152,9 @@ is collected. Privacy policy: [URL]
 - [x] 图标 1024×1024，无透明、无圆角、无水印
 - [x] 隐私清单 `PrivacyInfo.xcprivacy`
 - [x] 隐私政策文案（中英）
-- [ ] 隐私政策**托管 URL**（必须可公开访问，Apple 不接受纯文本附件）
-- [ ] 支持 URL
+- [x] 隐私政策托管 URL：https://levo.technology/vincham/privacy.html
+- [ ] 旧条目（必须可公开访问，Apple 不接受纯文本附件）
+- [x] 支持 URL：https://levo.technology/vincham/support.html
 - [ ] 6.9"/6.5" 截图
 - [ ] Distribution 证书 + App Store provisioning profile
 - [ ] App Store Connect 应用记录

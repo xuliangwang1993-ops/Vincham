@@ -45,12 +45,12 @@ enum Prefs {
     }
     /// Start the MCP server as soon as the app launches.
     static var mcpAutoStart: Bool {
-        get { d.object(forKey: "mcpAutoStart") as? Bool ?? true }
+        get { d.object(forKey: "mcpAutoStart") as? Bool ?? false }
         set { d.set(newValue, forKey: "mcpAutoStart") }
     }
     /// Hold the process open in the background so remote control keeps working.
     static var keepAlive: Bool {
-        get { d.object(forKey: "keepAlive") as? Bool ?? true }
+        get { d.object(forKey: "keepAlive") as? Bool ?? false }
         set { d.set(newValue, forKey: "keepAlive") }
     }
     /// Allow the MCP endpoint to return captured audio. Off by default: the app
