@@ -27,6 +27,8 @@ final class BackgroundKeeper {
     /// keeper share that configuration; re-applying it on an active session is
     /// what iOS rejects with !cat, so it must be done at most once.
     private(set) var sessionConfigured = false
+    /// Why the last start() failed, for the diagnostics tool.
+    private(set) var lastError: String?
 
     private init() {}
 
@@ -40,15 +42,13 @@ final class BackgroundKeeper {
             // category, and switching categories on an active session is refused
             // by iOS with !cat (560557684). Holding the same category from the
             // start means starting a recording only has to install a tap.
-            // mixWithOthers keeps us from interrupting other audio, and
-            // mixWithOthers also opts out of the loudest-output routing games.
+            // .mixWithOthers is included because a non-mixing record session is
+            // refused when other audio is already playing — and the samples are
+            // inaudible, so there is nothing to mix for anyway.
             let needsConfig = !sessionConfigured
             if needsConfig {
-                // No .mixWithOthers: mixing lowers our priority and the system
-                // is quicker to suspend a mixed session. The samples are
-                // inaudible, so there is nothing to mix for.
                 try session.setCategory(.playAndRecord, mode: .default,
-                                        options: [.defaultToSpeaker, .allowBluetoothHFP])
+                                        options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothHFP])
             }
             try session.setActive(true)
 
@@ -69,9 +69,22 @@ final class BackgroundKeeper {
             isActive = true
             // Only now is the session genuinely in the category we expect.
             if needsConfig { sessionConfigured = true }
+            lastError = nil
             return nil
         } catch {
+            lastError = error.localizedDescription
             return error.localizedDescription
+        }
+    }
+
+    /// Retries start() a few times with a short backoff. Activation can fail
+    /// transiently right after launch while the system settles other sessions.
+    func startWithRetry(attempts: Int = 3) {
+        guard !isActive else { return }
+        if start() == nil { return }
+        guard attempts > 1 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.startWithRetry(attempts: attempts - 1)
         }
     }
 

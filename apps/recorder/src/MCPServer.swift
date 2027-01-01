@@ -400,6 +400,7 @@ final class MCPServer {
                 let s = AVAudioSession.sharedInstance()
                 done(MCPToolCatalog.ok([
                     "keepAliveActive": BackgroundKeeper.shared.isActive,
+                    "keepAliveError": BackgroundKeeper.shared.lastError ?? NSNull(),
                     "sessionConfigured": BackgroundKeeper.shared.sessionConfigured,
                     "category": s.category.rawValue,
                     "mode": s.mode.rawValue,

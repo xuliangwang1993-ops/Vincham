@@ -62,9 +62,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                 }
             }
             if Prefs.keepAlive {
-                if let err = BackgroundKeeper.shared.start() {
-                    NSLog("Vincham keepalive failed: %@", err)
-                }
+                BackgroundKeeper.shared.startWithRetry()
             }
         }
         return true
