@@ -6,19 +6,19 @@
 	<dict>
 		<key>AppIcon1024.png</key>
 		<data>
-		FnHV/0KFJdn6AIZS6JVisQQlcW0=
+		Ly1drYx9pO/5TwAkqz5aK77qmk8=
 		</data>
 		<key>AppIcon60x60@2x.png</key>
 		<data>
-		OgCaAddzQrt3at9bsC4QuWZuPM4=
+		q+jOyggrkGGTrycbSvXTYnVoQ3Y=
 		</data>
 		<key>AppIcon60x60@3x.png</key>
 		<data>
-		r15A7bpNgmXvWED5/Q5sFPdJ37w=
+		OAWFe0Y/9Pr5Vp5f8v0xph4HORM=
 		</data>
 		<key>AppIcon76x76@2x.png</key>
 		<data>
-		zoLVoXFHPUpQ/WGZT0wRDvMLXNA=
+		Sh4SgXFt7vh8f0D8EjUK2BD47gI=
 		</data>
 		<key>BrandMark.png</key>
 		<data>
@@ -27,6 +27,10 @@
 		<key>Info.plist</key>
 		<data>
 		hlQ0DhtQVL5eGudVb/mymu05QLA=
+		</data>
+		<key>PrivacyInfo.xcprivacy</key>
+		<data>
+		cQCSpeurUeLFwYqDlzQcUOu9a6U=
 		</data>
 		<key>embedded.mobileprovision</key>
 		<data>
@@ -39,28 +43,28 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			2hBVWf2rpa97cDU089FuF8YD3AZe19WRXBXNLzCzKp8=
+			tOgtNatBryXZ3gTJpMLy6r6VVbJiTBIk5qpi3V1cUKo=
 			</data>
 		</dict>
 		<key>AppIcon60x60@2x.png</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			Xz+yPeKSxMx+H09UIrUl/+bHaTicKru1MeACBvtBGac=
+			I7PeBNqCNGF3DacDZxXU7uAC9t8Ibnw6wciTgsKOIUc=
 			</data>
 		</dict>
 		<key>AppIcon60x60@3x.png</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			19A3qFmN+rjbnkc0vwWFXk4mzQnjzhjFd6LTdRvnVmI=
+			CMlDbfMpnulpmwKZfrnQGAPlzgR6FjtHTsXx67r8uv4=
 			</data>
 		</dict>
 		<key>AppIcon76x76@2x.png</key>
 		<dict>
 			<key>hash2</key>
 			<data>
-			+6d7Si7hbJ89HYz1H2yHL6rulk5ivR9FkxBISPjIwOc=
+			o0XyZ9eX9/d4X4ZIfZfalTxsRm1bUn8E+yPxTYGsaBs=
 			</data>
 		</dict>
 		<key>BrandMark.png</key>
@@ -68,6 +72,13 @@
 			<key>hash2</key>
 			<data>
 			Ul2XbWGYaJV07RuEWq8drlGKeW04bF+QErpu7ZFs6T4=
+			</data>
+		</dict>
+		<key>PrivacyInfo.xcprivacy</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			IwNel3jevXqhj9JIuD4NGb9QTYeUWoid4sjKSKNcLCE=
 			</data>
 		</dict>
 		<key>embedded.mobileprovision</key>

@@ -12,7 +12,7 @@ build: "1"
 min_ios: "17.0"
 language: swift
 sources: [src/*.swift]
-resources: [src/brand/*.png]
+resources: [src/brand/*.png, src/PrivacyInfo.xcprivacy]
 frameworks: [UIKit, AVFoundation, Foundation, Speech, Network, Security]
 swift_version: "5"
 info:
