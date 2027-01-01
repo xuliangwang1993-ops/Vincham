@@ -240,22 +240,28 @@ workflows:
           set -eu
           cd apps/recorder
           IPA=$(ls build/ipa/*.ipa | head -1)
+
+          # Codemagic exposes the App Store Connect key as content, not a path.
+          # altool wants a directory holding AuthKey_<id>.p8.
+          KEYDIR="$HOME/private_keys"
+          mkdir -p "$KEYDIR"
+          printf '%s' "${APP_STORE_CONNECT_PRIVATE_KEY:-}" > "$KEYDIR/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          chmod 600 "$KEYDIR/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+          wc -c "$KEYDIR/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+
           {
             echo "IPA=$IPA"
             echo "KEY_ID=${APP_STORE_CONNECT_KEY_IDENTIFIER:-<unset>}"
             echo "ISSUER=${APP_STORE_CONNECT_ISSUER_ID:-<unset>}"
-            echo "KEY_PATH=${APP_STORE_CONNECT_PRIVATE_KEY_PATH:-<unset>}"
-            ls -l "$APP_STORE_CONNECT_PRIVATE_KEY_PATH" 2>/dev/null || echo "key file missing"
-            xcrun altool --list-providers --apiKey "${APP_STORE_CONNECT_KEY_IDENTIFIER:-x}" --apiIssuer "${APP_STORE_CONNECT_ISSUER_ID:-x}" 2>&1 | head -20 || true
+            echo "KEYBYTES=$(wc -c < "$KEYDIR/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8")"
           } | tee /tmp/publish_diag.txt
-          echo "Uploading $IPA"
+
           xcrun altool --upload-app \
             --file "$IPA" \
             --type ios \
             --apiKey "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
-            --verbose || {
-              echo "altool failed; see the log above"; exit 1; }
+            --verbose
 
     integrations:
       app_store_connect: Vincham Recorder ASC
