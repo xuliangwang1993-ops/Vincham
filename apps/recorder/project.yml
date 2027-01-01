@@ -1,0 +1,63 @@
+# XcodeGen spec for the Vincham Recorder app.
+#
+# The on-device build uses project.yaml + mk.py, which targets a hand-installed
+# iOS SDK under ~/.ios-sdk. CI runs on macOS where the SDK comes from Xcode
+# instead, so the two need different project definitions. This spec generates a
+# real .xcodeproj from the same sources, so both pipelines compile identical
+# code.
+#
+# Usage (in CI, before xcodebuild):
+#   brew install xcodegen
+#   cd apps/recorder && xcodegen generate
+
+name: Vincham
+options:
+  bundleIdPrefix: au.trucite
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  # The app ships no storyboards; all UI is programmatic.
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    ENABLE_BITCODE: NO
+    # No scene manifest storyboard, no asset catalog compilation surprises.
+    ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: S9749JW7T6
+
+targets:
+  Vincham:
+    type: application
+    platform: iOS
+    sources:
+      - path: src
+        # mk.py compiles every .swift under src/; mirror that here. The brand
+        # PNGs are copied as resources, not added to an asset catalog, because
+        # the code loads them by name via UIImage(named:).
+        includes:
+          - "*.swift"
+          - "brand/*.png"
+          - "PrivacyInfo.xcprivacy"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: au.trucite.vincham
+        PRODUCT_NAME: Vincham
+        INFOPLIST_FILE: Info.ci.plist
+        CODE_SIGN_ENTITLEMENTS: ""
+        TARGETED_DEVICE_FAMILY: "1"
+        # arm64 only: the on-device build is arm64 and there is no x86_64 slice
+        # requirement for an App Store upload from a phone-oriented project.
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: NO
+        OTHER_LDFLAGS: "-ObjC"
+    dependencies:
+      - sdk: UIKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: Foundation.framework
+      - sdk: Speech.framework
+      - sdk: Network.framework
+      - sdk: Security.framework
