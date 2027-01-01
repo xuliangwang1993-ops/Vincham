@@ -141,6 +141,11 @@ enum MCPToolCatalog {
             schema: ["type": "object", "properties": [:], "additionalProperties": false]
         ),
         Tool(
+            name: "server_diagnostics",
+            description: "Internal state of the MCP server and the audio session: whether the keep-alive is holding the session, whether the audio category has been configured, and the current category. Use this when playback or recording fails with an OSStatus error.",
+            schema: ["type": "object", "properties": [:], "additionalProperties": false]
+        ),
+        Tool(
             name: "recorder_delete",
             description: "Delete a clip and its enhanced copy from the device. This cannot be undone, so confirm the file name first.",
             schema: [

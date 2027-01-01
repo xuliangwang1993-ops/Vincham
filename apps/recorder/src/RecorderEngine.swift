@@ -675,7 +675,13 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
         do {
             stopPlayback()
             let s = AVAudioSession.sharedInstance()
-            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            // Only configure if nothing holds the session yet. Re-applying the
+            // category to an active session is refused with !cat (560557684) —
+            // the same trap that broke starting a recording.
+            if !BackgroundKeeper.shared.sessionConfigured {
+                try s.setCategory(.playAndRecord, mode: .default,
+                                  options: [.defaultToSpeaker, .allowBluetoothHFP])
+            }
             if !headphoneOutputs(s) {
                 try? s.overrideOutputAudioPort(.speaker)
             }

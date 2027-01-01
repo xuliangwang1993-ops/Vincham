@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import Network
 import Security
 
@@ -376,6 +377,18 @@ final class MCPServer {
                         done(MCPToolCatalog.err(err ?? L10n.t("导出失败")))
                     }
                 }
+
+            case "server_diagnostics":
+                let s = AVAudioSession.sharedInstance()
+                done(MCPToolCatalog.ok([
+                    "keepAliveActive": BackgroundKeeper.shared.isActive,
+                    "sessionConfigured": BackgroundKeeper.shared.sessionConfigured,
+                    "category": s.category.rawValue,
+                    "mode": s.mode.rawValue,
+                    "otherAudioPlaying": s.isOtherAudioPlaying,
+                    "isRunning": self.isRunning,
+                    "requestCount": self.requestCount,
+                ]))
 
             case "recorder_delete":
                 guard let file = args["file"] as? String, let url = self.resolveClip(file) else {
