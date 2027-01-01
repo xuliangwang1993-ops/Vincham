@@ -197,6 +197,8 @@ workflows:
         script: |
           set -eu
           cd apps/recorder
+          security cms -D -i /tmp/dist.mobileprovision > /tmp/prof.plist
+          UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" /tmp/prof.plist)
           cat > build/export.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -205,8 +207,15 @@ workflows:
             <key>method</key><string>app-store-connect</string>
             <key>teamID</key><string>S9749JW7T6</string>
             <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>au.trucite.vincham</key>
+              <string>${UUID}</string>
+            </dict>
             <key>uploadSymbols</key><true/>
             <key>stripSwiftSymbols</key><true/>
+            <key>destination</key><string>export</string>
           </dict>
           </plist>
           PLIST
