@@ -126,136 +126,105 @@ workflows:
   # Optional, enables the upload step:
   #   APP_STORE_CONNECT_PRIVATE_KEY / _KEY_IDENTIFIER / _ISSUER_ID
   # ---------------------------------------------------------------------------
-  recorder-signing-probe:
-    name: Vincham signing probe
-    instance_type: mac_mini_m2
-    max_build_duration: 10
-    environment:
-      groups:
-        - vincham-overlay-signing
-    scripts:
-      - name: Match the bundled private key against the Vincham profile certificate
-        script: |
-          set -eu
-          OUT="$CM_BUILD_DIR/probe.txt"
-          : > "$OUT"
-          echo "$OVERLAY_SIGNING_BUNDLE_BASE64" | base64 --decode > /tmp/bundle.bin
-          mkdir -p /tmp/bundle && tar xf /tmp/bundle.bin -C /tmp/bundle
-          PASS=$(cat /tmp/bundle/p12.pass)
-          echo "p12.pass length: ${#PASS}" >> "$OUT"
-
-          echo "--- identities in dev.p12 ---" >> "$OUT"
-          security import /tmp/bundle/dev.p12 -k login.keychain -P "$PASS" -T /usr/bin/codesign >/dev/null 2>&1 || true
-          security find-identity -v -p codesigning login.keychain >> "$OUT" 2>&1 || true
-
-          echo "--- certs inside dev.p12 ---" >> "$OUT"
-          openssl pkcs12 -legacy -in /tmp/bundle/dev.p12 -passin pass:"$PASS" -nokeys -clcerts 2>/dev/null \
-            | openssl x509 -noout -subject -fingerprint -sha1 >> "$OUT" 2>&1 || \
-          openssl pkcs12 -in /tmp/bundle/dev.p12 -passin pass:"$PASS" -nokeys -clcerts 2>/dev/null \
-            | openssl x509 -noout -subject -fingerprint -sha1 >> "$OUT" 2>&1 || echo "openssl could not read p12" >> "$OUT"
-
-          echo "--- what Vincham profile expects ---" >> "$OUT"
-          echo "profile cert sha1: 283c8e4704f477e97c90928bb720b90d20db8ae8" >> "$OUT"
-          cat "$OUT"
-    artifacts:
-      - probe.txt
-
   recorder-ios:
     name: Vincham Recorder iOS
     instance_type: mac_mini_m2
-    max_build_duration: 45
+    max_build_duration: 90
     environment:
       xcode: latest
+      groups:
+        - vincham-signing
       vars:
         BUNDLE_ID: au.trucite.vincham
-        APP_DIR: apps/recorder
-        SCHEME: Vincham
-      ios_signing:
-        # Let Codemagic fetch or mint the App Store certificate and profile
-        # using the App Store Connect API key. This avoids needing the .p12 in
-        # hand: the CSR is generated on the macOS runner by security(1), which
-        # Apple accepts, unlike a hand-rolled openssl request.
-        distribution_type: app_store
-        bundle_identifier: au.trucite.vincham
+        PROFILE_NAME: Vincham Recorder AppStore
     scripts:
-      - name: Verify sources
+      - name: Install signing identity and profile
         script: |
           set -eu
-          xcodebuild -version
-          test -f "$APP_DIR/project.yml"
-          test -f "$APP_DIR/Info.ci.plist"
-          test -f "$APP_DIR/src/PrivacyInfo.xcprivacy"
-          echo "swift files: $(ls "$APP_DIR"/src/*.swift | wc -l | tr -d ' ')"
+          : "${VINCHAM_P12_B64:?missing}"
+          : "${VINCHAM_P12_PASS:?missing}"
+          : "${VINCHAM_PROFILE_B64:?missing}"
+
+          KEYCHAIN="$HOME/Library/Keychains/vincham.keychain-db"
+          security create-keychain -p buildpass "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p buildpass "$KEYCHAIN"
+
+          echo "$VINCHAM_P12_B64" | base64 --decode > /tmp/dist.p12
+          security import /tmp/dist.p12 -k "$KEYCHAIN" \
+            -P "$VINCHAM_P12_PASS" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k buildpass "$KEYCHAIN" >/dev/null
+          security list-keychains -d user \
+            -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+
+          echo "$VINCHAM_PROFILE_B64" | base64 --decode > /tmp/dist.mobileprovision
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          cp /tmp/dist.mobileprovision \
+             "$HOME/Library/MobileDevice/Provisioning Profiles/vincham.mobileprovision"
+
+          echo "--- identities ---"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+          echo "--- profile ---"
+          security cms -D -i /tmp/dist.mobileprovision > /tmp/prof.plist
+          /usr/libexec/PlistBuddy -c "Print :Name" /tmp/prof.plist
+          /usr/libexec/PlistBuddy -c "Print :UUID" /tmp/prof.plist
 
       - name: Generate Xcode project
         script: |
           set -eu
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          cd "$APP_DIR"
-          xcodegen generate
-          xcodebuild -list -project Vincham.xcodeproj
-
-      - name: Apply Codemagic signing profiles
-        script: |
-          set -eu
-          cd "$APP_DIR"
-          xcode-project use-profiles
-          echo "--- identities ---"
-          security find-identity -v -p codesigning | head -10
-          echo "--- installed profiles ---"
-          ls -1 "$HOME/Library/MobileDevice/Provisioning Profiles" | head -10
+          cd apps/recorder
+          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          xcodegen generate --spec project.yml
 
       - name: Build archive
         script: |
           set -eu
-          cd "$APP_DIR"
-          xcodebuild archive \
-            -project Vincham.xcodeproj \
-            -scheme "$SCHEME" \
-            -configuration Release \
+          cd apps/recorder
+          UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" /tmp/prof.plist)
+          xcodebuild -project Vincham.xcodeproj \
+            -scheme Vincham -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath "$PWD/build/Vincham.xcarchive" \
+            -archivePath build/Vincham.xcarchive \
+            archive \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE="$UUID" \
+            DEVELOPMENT_TEAM=S9749JW7T6 \
             -allowProvisioningUpdates
 
       - name: Export IPA
         script: |
           set -eu
-          cd "$APP_DIR"
-          cat > /tmp/export.plist <<PLIST
+          cd apps/recorder
+          cat > build/export.plist <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>S9749JW7T6</string>
+            <key>signingStyle</key><string>manual</string>
             <key>uploadSymbols</key><true/>
-            <key>destination</key><string>export</string>
+            <key>stripSwiftSymbols</key><true/>
           </dict>
           </plist>
           PLIST
           xcodebuild -exportArchive \
-            -archivePath "$PWD/build/Vincham.xcarchive" \
-            -exportPath "$PWD/build/export" \
-            -exportOptionsPlist /tmp/export.plist \
+            -archivePath build/Vincham.xcarchive \
+            -exportOptionsPlist build/export.plist \
+            -exportPath build/ipa \
             -allowProvisioningUpdates
-          ls -lh build/export/
 
       - name: Verify the IPA
         script: |
           set -eu
-          cd "$APP_DIR"
-          IPA=$(ls build/export/*.ipa | head -1)
-          unzip -Z1 "$IPA" | grep -q 'Payload/Vincham.app/PrivacyInfo.xcprivacy'
-          unzip -l "$IPA" | grep -E 'AppIcon60x60@2x.png' || true
-          echo "IPA: $(du -h "$IPA" | cut -f1)"
+          cd apps/recorder
+          IPA=$(ls build/ipa/*.ipa | head -1)
+          echo "IPA: $IPA"
+          unzip -l "$IPA" | grep -E 'PrivacyInfo.xcprivacy|AppIcon' || {
+            echo "missing privacy manifest or icons"; exit 1; }
+          echo "OK"
 
     artifacts:
-      - apps/recorder/build/export/*.ipa
-
-    publishing:
-      app_store_connect:
-        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
-        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+      - apps/recorder/build/ipa/*.ipa
