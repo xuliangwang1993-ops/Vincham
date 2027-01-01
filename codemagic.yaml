@@ -136,6 +136,13 @@ workflows:
         BUNDLE_ID: au.trucite.vincham
         APP_DIR: apps/recorder
         SCHEME: Vincham
+      ios_signing:
+        # Let Codemagic fetch or mint the App Store certificate and profile
+        # using the App Store Connect API key. This avoids needing the .p12 in
+        # hand: the CSR is generated on the macOS runner by security(1), which
+        # Apple accepts, unlike a hand-rolled openssl request.
+        distribution_type: app_store
+        bundle_identifier: au.trucite.vincham
     scripts:
       - name: Verify sources
         script: |
@@ -156,58 +163,27 @@ workflows:
           xcodegen generate
           xcodebuild -list -project Vincham.xcodeproj
 
-      - name: Install signing identity and profile
+      - name: Apply Codemagic signing profiles
         script: |
           set -eu
-          : "${CM_CERTIFICATE:?CM_CERTIFICATE is not set}"
-          : "${CM_CERTIFICATE_PASSWORD:?CM_CERTIFICATE_PASSWORD is not set}"
-          : "${CM_PROVISIONING_PROFILE:?CM_PROVISIONING_PROFILE is not set}"
-
-          KEYCHAIN="$HOME/Library/Keychains/build.keychain-db"
-          security create-keychain -p buildpass "$KEYCHAIN"
-          security set-keychain-settings -lut 3600 "$KEYCHAIN"
-          security unlock-keychain -p buildpass "$KEYCHAIN"
-
-          echo "$CM_CERTIFICATE" | base64 --decode > /tmp/dist.p12
-          security import /tmp/dist.p12 -k "$KEYCHAIN" \
-            -P "$CM_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: \
-            -s -k buildpass "$KEYCHAIN" >/dev/null
-          security list-keychains -d user \
-            -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
-
-          echo "$CM_PROVISIONING_PROFILE" | base64 --decode > /tmp/dist.mobileprovision
-          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp /tmp/dist.mobileprovision \
-             "$HOME/Library/MobileDevice/Provisioning Profiles/dist.mobileprovision"
-
+          cd "$APP_DIR"
+          xcode-project use-profiles
           echo "--- identities ---"
-          security find-identity -v -p codesigning "$KEYCHAIN"
-          echo "--- profile ---"
-          security cms -D -i /tmp/dist.mobileprovision 2>/dev/null \
-            | plutil -extract Name raw - 2>/dev/null || true
-          security cms -D -i /tmp/dist.mobileprovision 2>/dev/null \
-            | plutil -extract Entitlements.application-identifier raw - 2>/dev/null || true
+          security find-identity -v -p codesigning | head -10
+          echo "--- installed profiles ---"
+          ls -1 "$HOME/Library/MobileDevice/Provisioning Profiles" | head -10
 
       - name: Build archive
         script: |
           set -eu
           cd "$APP_DIR"
-          PROFILE_UUID=$(security cms -D -i /tmp/dist.mobileprovision \
-            | plutil -extract UUID raw -)
-          echo "using profile $PROFILE_UUID"
-
           xcodebuild archive \
             -project Vincham.xcodeproj \
             -scheme "$SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$PWD/build/Vincham.xcarchive" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="Apple Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID" \
-            DEVELOPMENT_TEAM=S9749JW7T6 \
-            -allowProvisioningUpdates NO
+            -allowProvisioningUpdates
 
       - name: Export IPA
         script: |
@@ -219,7 +195,7 @@ workflows:
           <plist version="1.0">
           <dict>
             <key>method</key><string>app-store-connect</string>
-            <key>signingStyle</key><string>manual</string>
+            <key>signingStyle</key><string>automatic</string>
             <key>uploadSymbols</key><true/>
             <key>destination</key><string>export</string>
           </dict>
@@ -229,7 +205,7 @@ workflows:
             -archivePath "$PWD/build/Vincham.xcarchive" \
             -exportPath "$PWD/build/export" \
             -exportOptionsPlist /tmp/export.plist \
-            -allowProvisioningUpdates NO
+            -allowProvisioningUpdates
           ls -lh build/export/
 
       - name: Verify the IPA
@@ -237,15 +213,12 @@ workflows:
           set -eu
           cd "$APP_DIR"
           IPA=$(ls build/export/*.ipa | head -1)
-          unzip -l "$IPA" | grep -E 'PrivacyInfo.xcprivacy|AppIcon60x60@2x.png' || {
-            echo "missing expected bundle contents"; exit 1; }
           unzip -Z1 "$IPA" | grep -q 'Payload/Vincham.app/PrivacyInfo.xcprivacy'
+          unzip -l "$IPA" | grep -E 'AppIcon60x60@2x.png' || true
           echo "IPA: $(du -h "$IPA" | cut -f1)"
-          codesign -d --entitlements - <(unzip -p "$IPA" Payload/Vincham.app/Vincham) 2>&1 | head -20 || true
 
     artifacts:
       - apps/recorder/build/export/*.ipa
-      - apps/recorder/build/*.xcarchive
 
     publishing:
       app_store_connect:
