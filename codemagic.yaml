@@ -235,5 +235,22 @@ workflows:
             echo "missing privacy manifest or icons"; exit 1; }
           echo "OK"
 
+      - name: Publish to App Store Connect
+        script: |
+          set -eu
+          cd apps/recorder
+          IPA=$(ls build/ipa/*.ipa | head -1)
+          echo "Uploading $IPA"
+          xcrun altool --upload-app \
+            --file "$IPA" \
+            --type ios \
+            --apiKey "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID" \
+            --verbose || {
+              echo "altool failed; see the log above"; exit 1; }
+
+    integrations:
+      app_store_connect: Vincham Recorder ASC
+
     artifacts:
       - apps/recorder/build/ipa/*.ipa
