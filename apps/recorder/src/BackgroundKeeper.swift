@@ -44,15 +44,22 @@ final class BackgroundKeeper {
             // mixWithOthers also opts out of the loudest-output routing games.
             let needsConfig = !sessionConfigured
             if needsConfig {
+                // No .mixWithOthers: mixing lowers our priority and the system
+                // is quicker to suspend a mixed session. The samples are
+                // inaudible, so there is nothing to mix for.
                 try session.setCategory(.playAndRecord, mode: .default,
-                                        options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothHFP])
+                                        options: [.defaultToSpeaker, .allowBluetoothHFP])
             }
             try session.setActive(true)
 
             let url = try makeSilenceFile()
             let p = try AVAudioPlayer(contentsOf: url)
             p.numberOfLoops = -1          // loop forever
-            p.volume = 0.0                // belt and braces: no audible output
+            // Do NOT set volume = 0: the system then sees a silent output and
+            // treats the app as idle, suspending it (requests stop being served
+            // while the port still accepts connections). The samples themselves
+            // are +-1 LSB, i.e. -90 dBFS, which is inaudible anyway.
+            p.volume = 1.0
             p.prepareToPlay()
             guard p.play() else {
                 return L10n.t("无法进入待命模式")
@@ -110,7 +117,9 @@ final class BackgroundKeeper {
         if FileManager.default.fileExists(atPath: url.path) { return url }
 
         let sampleRate = 44100.0
-        let seconds = 1.0
+        // Ten seconds rather than one: fewer loop restarts means fewer moments
+        // where the system could consider the stream idle.
+        let seconds = 10.0
         let frames = AVAudioFrameCount(sampleRate * seconds)
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM,
