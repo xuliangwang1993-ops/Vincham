@@ -81,12 +81,9 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     if (_checking) return;
     _checking = true;
     try {
-      final raw = await _controller.runJavaScriptReturningResult(
-        "fetch('/api/public/session',{credentials:'include',headers:{Accept:'application/json'}})"
-        '.then(r=>r.text()).catch(e=>"")',
-      );
-      final text = _decodeJs(raw);
-      final body = jsonDecode(text);
+      // runJavaScriptReturningResult does not await promises, so kick the
+      // fetch off into a global and poll that instead of returning the promise.
+      final body = await _fetchSession();
       if (body is Map && body['authenticated'] == true) {
         final account = body['account'];
         final subject = account is Map ? account['subject'] : null;
@@ -121,6 +118,44 @@ class _AccountLoginPageState extends State<AccountLoginPage> {
     }
   }
 
+
+
+  /// Fetches `/api/public/session` inside the WebView and waits for the
+  /// promise to settle by polling a global. Returns null when unavailable.
+  Future<Object?> _fetchSession() async {
+    const token = '__soundtitle_session_probe';
+    await _controller.runJavaScript(
+      "window.$token={done:false,text:''};"
+      "fetch('/api/public/session',{credentials:'include',"
+      "headers:{Accept:'application/json'}})"
+      ".then(r=>r.text()).then(t=>{window.$token={done:true,text:t}})"
+      ".catch(()=>{window.$token={done:true,text:''}});",
+    );
+    for (var i = 0; i < 25; i++) {
+      final raw = await _controller.runJavaScriptReturningResult(
+        "JSON.stringify(window.$token||{done:false,text:''})",
+      );
+      final decoded = _decodeJs(raw);
+      Map<String, dynamic>? probe;
+      try {
+        final parsed = jsonDecode(decoded);
+        if (parsed is Map) probe = Map<String, dynamic>.from(parsed);
+      } on Object {
+        probe = null;
+      }
+      if (probe != null && probe['done'] == true) {
+        final text = (probe['text'] as String?)?.trim() ?? '';
+        if (text.isEmpty) return null;
+        try {
+          return jsonDecode(text);
+        } on Object {
+          return null;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    return null;
+  }
 
   /// Evaluates a JS expression that resolves to a JSON string (or plain string)
   /// inside the portal WebView so HttpOnly session cookies are included.
