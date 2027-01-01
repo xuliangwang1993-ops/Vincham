@@ -118,24 +118,16 @@ final class HomeViewController: UIViewController {
         orb.onTap = { [weak self] in self?.toggleRecord() }
         content.addArrangedSubview(centerWrap(orb))
 
-        // 4b. live spectrum under the orb
-        let specWrap = UIView()
-        specWrap.translatesAutoresizingMaskIntoConstraints = false
-        specWrap.addSubview(spectrum)
-        NSLayoutConstraint.activate([
-            specWrap.heightAnchor.constraint(equalToConstant: 46),
-            // SpectrumView draws with Core Graphics and has no intrinsic content
-            // size, so without a width the wrapper collapses and nothing is
-            // drawn. Pin it to the scroll view's content guide rather than to
-            // the parent stack: referencing the stack we are being added to
-            // creates a circular constraint and NSISEngine throws.
-            specWrap.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -36),
-            spectrum.leadingAnchor.constraint(equalTo: specWrap.leadingAnchor, constant: 24),
-            spectrum.trailingAnchor.constraint(equalTo: specWrap.trailingAnchor, constant: -24),
-            spectrum.topAnchor.constraint(equalTo: specWrap.topAnchor),
-            spectrum.bottomAnchor.constraint(equalTo: specWrap.bottomAnchor),
-        ])
-        content.addArrangedSubview(specWrap)
+        // 4b. live spectrum under the orb. SpectrumView reports an intrinsic
+        // height, so the stack sizes it; no wrapper and no width constraint is
+        // needed, which also avoids activating a constraint before the view has
+        // a common ancestor with the scroll view.
+        // Height comes from intrinsicContentSize; horizontal inset from the
+        // stack's own margins, so no constraints are activated before the view
+        // has a superview.
+        spectrum.translatesAutoresizingMaskIntoConstraints = false
+        content.addArrangedSubview(spectrum)
+        spectrum.layoutMargins = UIEdgeInsets(top: 0, left: 24, bottom: 0, right: 24)
 
         // 5. mode toggle
         modeControl.backgroundColor = Theme.card

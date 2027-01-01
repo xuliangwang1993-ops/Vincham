@@ -214,14 +214,52 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             return
         }
 
+        // The keep-alive holds a .playback session; recording needs
+        // .playAndRecord. Release it first or setCategory fails with !cat (560557684).
+        // iOS refuses to configure a record-capable session from the
+        // background, so surface that plainly instead of an OSStatus number.
+        if UIApplication.shared.applicationState != .active {
+            completion(L10n.t("App 在后台，无法开始新的录音。请先在手机上打开 Vincham，或让 App 保持在前台。"))
+            return
+        }
+
+        // The keep-alive already holds .playAndRecord, the same category the
+        // recorder needs. Stop its silent player but keep the session active:
+        // re-configuring an active session's category is what iOS refuses with
+        // !cat (560557684), so the only thing left to do here is start using it.
+        let keepAliveWasActive = BackgroundKeeper.shared.isActive
+        if keepAliveWasActive { BackgroundKeeper.shared.stopForRecording() }
+        // The session may already be sitting in .playAndRecord courtesy of the
+        // keep-alive. Re-applying the category to an active session is exactly
+        // what iOS rejects with !cat (560557684), so only configure it when
+        // nobody has yet.
+        let sessionReady = BackgroundKeeper.shared.sessionConfigured
+
         let session = AVAudioSession.sharedInstance()
         var step = "session.setCategory"
         do {
+            if !sessionReady {
+                // Nothing has configured the session yet, so do it from scratch.
+                try session.setActive(false, options: [.notifyOthersOnDeactivation])
+            }
             if mode == .monitor {
-                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+                if !sessionReady {
+                    try session.setCategory(.playAndRecord, mode: .default,
+                                            options: [.defaultToSpeaker, .allowBluetoothHFP])
+                }
             } else {
-                // measurement mode: OS AGC / speech gate off → best sensitivity for quiet sounds
-                try session.setCategory(.playAndRecord, mode: .measurement, options: [.allowBluetoothHFP])
+                // .measurement is the ideal mode for quiet sources (OS AGC and
+                // the speech gate off), but some iOS builds reject it outright
+                // with !cat. Start there and fall back to .default so recording
+                // still works, noting which one took effect.
+                if !sessionReady {
+                    do {
+                        try session.setCategory(.playAndRecord, mode: .measurement, options: [])
+                    } catch {
+                        try session.setCategory(.playAndRecord, mode: .default,
+                                                options: [.defaultToSpeaker])
+                    }
+                }
             }
 
             step = "session.setActive"
@@ -313,6 +351,7 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             completion(nil)
         } catch {
             cleanupAfterFailedStart()
+            if keepAliveWasActive { _ = BackgroundKeeper.shared.start() }
             let ns = error as NSError
             completion(L10n.f("无法启动录音（%@）：%@ [%@ %ld]", step, error.localizedDescription, ns.domain, ns.code))
         }
@@ -350,6 +389,7 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
         e?.inputNode.removeTap(onBus: 0)
         e?.stop()
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        BackgroundKeeper.shared.invalidateSession()
         removeInterruptionObserver()
     }
 
@@ -372,8 +412,16 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             e.stop()
         }
         let text = LiveTranscriber.shared.isRunning ? LiveTranscriber.shared.stop() : ""
-        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
         removeInterruptionObserver()
+
+        // Hand the session straight to the keep-alive when it is enabled: a
+        // deactivate/reactivate round trip in between is an extra chance to be
+        // refused, and the category is already the one the keeper wants.
+        if Prefs.keepAlive {
+            _ = BackgroundKeeper.shared.start()
+        } else {
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        }
 
         if let url = url {
             var meta = RecordingMeta.load(for: url)

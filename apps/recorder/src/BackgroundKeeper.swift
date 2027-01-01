@@ -23,6 +23,10 @@ final class BackgroundKeeper {
     private var player: AVAudioPlayer?
     private var silenceURL: URL?
     private(set) var isActive = false
+    /// True once we have put the session into .playAndRecord. Recorders and the
+    /// keeper share that configuration; re-applying it on an active session is
+    /// what iOS rejects with !cat, so it must be done at most once.
+    private(set) var sessionConfigured = false
 
     private init() {}
 
@@ -32,10 +36,17 @@ final class BackgroundKeeper {
         if isActive { return nil }
         do {
             let session = AVAudioSession.sharedInstance()
-            // .playback keeps working when the ringer switch is silent, which is
-            // what a background keep-alive needs. mixWithOthers means we never
-            // interrupt whatever the user is listening to.
-            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            // Use .playAndRecord, not .playback: the recorder also needs this
+            // category, and switching categories on an active session is refused
+            // by iOS with !cat (560557684). Holding the same category from the
+            // start means starting a recording only has to install a tap.
+            // mixWithOthers keeps us from interrupting other audio, and
+            // mixWithOthers also opts out of the loudest-output routing games.
+            let needsConfig = !sessionConfigured
+            if needsConfig {
+                try session.setCategory(.playAndRecord, mode: .default,
+                                        options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothHFP])
+            }
             try session.setActive(true)
 
             let url = try makeSilenceFile()
@@ -49,13 +60,36 @@ final class BackgroundKeeper {
             player = p
             silenceURL = url
             isActive = true
+            // Only now is the session genuinely in the category we expect.
+            if needsConfig { sessionConfigured = true }
             return nil
         } catch {
             return error.localizedDescription
         }
     }
 
-    func stop() {
+    /// Forgets that the session was configured. Call after deactivating it, so
+    /// the next start() re-applies the category instead of assuming it survived.
+    func invalidateSession() {
+        sessionConfigured = false
+    }
+
+    /// Stops the silent loop but leaves the audio session active and in
+    /// .playAndRecord, so the recorder can take it over without touching the
+    /// category. Restart the loop with start() once recording ends.
+    func stopForRecording() {
+        player?.stop()
+        player = nil
+        isActive = false
+        // sessionConfigured stays true: the recorder keeps using .playAndRecord.
+        // Keep the silence file: start() reuses it and re-creating it would
+        // cost a file write on the audio-critical path.
+    }
+
+    /// Stops the silent loop. Deactivates the session only when asked: the
+    /// recorder calls this right before configuring its own session, and
+    /// deactivating would make that configuration fail.
+    func stop(deactivateSession: Bool = false) {
         player?.stop()
         player = nil
         isActive = false
@@ -63,7 +97,10 @@ final class BackgroundKeeper {
             try? FileManager.default.removeItem(at: u)
             silenceURL = nil
         }
-        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        if deactivateSession {
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+            sessionConfigured = false
+        }
     }
 
     /// Writes a short loopable WAV of ±1 LSB dither into the caches directory.

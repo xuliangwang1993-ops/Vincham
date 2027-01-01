@@ -25,7 +25,7 @@ enum MCPToolCatalog {
         ),
         Tool(
             name: "recorder_start",
-            description: "Start recording. All arguments are optional overrides: omit them to use the settings currently shown in the app. Returns the mode actually used. Fails if the microphone permission was denied.",
+            description: "Start recording. All arguments are optional overrides: omit them to use the settings currently shown in the app. Returns the mode actually used. iOS only allows starting a recording while the app is in the foreground: if it fails with that reason, ask the user to open Vincham on the phone. Once recording has started it keeps running in the background.",
             schema: [
                 "type": "object",
                 "properties": [

@@ -244,6 +244,13 @@ final class SpectrumView: UIView {
         return smoothed
     }
 
+    /// Gives the stack something to size against. Core Graphics views report no
+    /// intrinsic size by default, which is why a bare SpectrumView inside a
+    /// stack collapses to nothing.
+    override var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: 46)
+    }
+
     // MARK: - Drawing
 
     override func draw(_ rect: CGRect) {

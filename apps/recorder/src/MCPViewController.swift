@@ -134,7 +134,7 @@ final class MCPViewController: UIViewController {
             if keepSwitch.isOn {
                 _ = BackgroundKeeper.shared.start()
             } else {
-                BackgroundKeeper.shared.stop()
+                BackgroundKeeper.shared.stop(deactivateSession: true)
             }
         }
         let keepRow = UIStackView(arrangedSubviews: [
