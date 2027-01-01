@@ -33,6 +33,9 @@ class VinChamShell extends StatefulWidget {
     required this.agents,
     required this.auditValid,
     this.ssoAuthenticated = true,
+    this.accountEmail,
+    this.onSignIn,
+    this.onSignOut,
     this.initialTab = 0,
     this.onSuspendKey,
     this.onRevokeKey,
@@ -50,6 +53,9 @@ class VinChamShell extends StatefulWidget {
 
   final int initialTab;
   final bool ssoAuthenticated;
+  final String? accountEmail;
+  final Future<void> Function()? onSignIn;
+  final Future<void> Function()? onSignOut;
 
   final rust.KeyState? keyState;
   final GateReadiness? gateReadiness;
@@ -307,14 +313,16 @@ class _ControlTabState extends State<_ControlTab> {
         : score != null
         ? score.toStringAsFixed(1)
         : '未接通';
-    return ListView(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
         StSpace.page,
         10,
         StSpace.page,
         20,
       ),
-      children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -343,6 +351,13 @@ class _ControlTabState extends State<_ControlTab> {
           ],
         ),
         const SizedBox(height: 14),
+        if (!widget.widget.ssoAuthenticated)
+          _SignInBanner(onSignIn: widget.widget.onSignIn),
+        if (widget.widget.ssoAuthenticated)
+          _AccountRow(
+            email: widget.widget.accountEmail,
+            onSignOut: widget.widget.onSignOut,
+          ),
         _KeyPanel(green: green, round: round, palette: palette, state: state),
         const SizedBox(height: 10),
         VinChamFourStateLamp(state: vs, onRefresh: _refresh),
@@ -405,7 +420,8 @@ class _ControlTabState extends State<_ControlTab> {
             padding: EdgeInsets.only(top: StSpace.sm),
             child: Text('审计链校验未通过：授权保持关闭。', style: StType.caption),
           ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -882,6 +898,75 @@ class _GateVoiceLockLinkState extends State<_GateVoiceLockLink> {
         subtitle: state,
         subtitleKey: const ValueKey('setting-gate-voice-lock-state'),
         onTap: widget.onTap,
+      ),
+    );
+  }
+}
+
+
+/// Prompts an unauthenticated visitor to sign in; the other three tabs stay
+/// disabled until an account is bound to this installation.
+class _SignInBanner extends StatelessWidget {
+  const _SignInBanner({required this.onSignIn});
+
+  final Future<void> Function()? onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: StCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('尚未登录', style: StType.title),
+            const SizedBox(height: 6),
+            const Text(
+              '登录后可用 Gate 声音锁、Port 读码和设置。未登录时仅可查看 Control 状态。',
+              style: StType.caption,
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: StPrimaryButton(
+                label: '登录账户',
+                onPressed: onSignIn,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows the signed-in account and offers sign-out.
+class _AccountRow extends StatelessWidget {
+  const _AccountRow({required this.email, required this.onSignOut});
+
+  final String? email;
+  final Future<void> Function()? onSignOut;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          const Icon(Icons.verified_user_outlined, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              email ?? '已登录',
+              style: StType.caption,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            onPressed: onSignOut == null ? null : () => onSignOut!.call(),
+            child: const Text('退出登录'),
+          ),
+        ],
       ),
     );
   }

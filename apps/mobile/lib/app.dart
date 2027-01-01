@@ -15,6 +15,7 @@ import 'account/account_identity.dart';
 import 'platform/local_agents.dart';
 import 'design/soundtitle_theme.dart';
 import 'pages/vincham_shell.dart';
+import 'pages/account_login_page.dart';
 import 'gate/gate_agent_info.dart';
 import 'platform/secure_key_channel.dart';
 import 'platform/trusted_capture_channel.dart';
@@ -36,7 +37,8 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   GateReadiness? _gateReadiness;
   List<McpAgentRegistration> _mcpAgents = const <McpAgentRegistration>[];
   bool _auditValid = false;
-  final bool _ssoAuthenticated = false;
+  bool _ssoAuthenticated = false;
+  AccountIdentity? _account;
   String accountStoragePath = '';
   bool _lifecycleBusy = false;
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
@@ -91,6 +93,52 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
     _navigatorKey.currentState?.pushNamed('/port');
   }
 
+  /// Opens the SoundTitle account portal and persists the signed-in identity.
+  Future<void> _signIn() async {
+    final nav = _navigatorKey.currentState;
+    if (nav == null) return;
+    final session = await nav.push<AccountSession>(
+      MaterialPageRoute(
+        builder: (_) => AccountLoginPage(
+          showVoiceWorkbench: false,
+          onSignedIn: (session) async {
+            if (accountStoragePath.isEmpty) return;
+            await AccountIdentityStore.write(
+              accountStoragePath,
+              AccountIdentity(
+                subject: session.subject,
+                email: session.email,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    if (session == null || !mounted) return;
+    if (accountStoragePath.isNotEmpty) {
+      final saved = await AccountIdentityStore.read(accountStoragePath);
+      setState(() {
+        _account = saved ??
+            AccountIdentity(
+              subject: session.subject,
+              email: session.email,
+            );
+        _ssoAuthenticated = true;
+      });
+    }
+  }
+
+  Future<void> _signOut() async {
+    if (accountStoragePath.isNotEmpty) {
+      await AccountIdentityStore.clear(accountStoragePath);
+    }
+    if (!mounted) return;
+    setState(() {
+      _account = null;
+      _ssoAuthenticated = false;
+    });
+  }
+
   Future<void> _runLifecycle(Future<rust.KeyStatus> Function() action) async {
     if (_lifecycleBusy) return;
     setState(() => _lifecycleBusy = true);
@@ -121,6 +169,11 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
   Future<(rust.KeyStatus, bool)> _start() async {
     final path = await _prepareCoreStorage();
     accountStoragePath = path;
+    final saved = await AccountIdentityStore.read(path);
+    if (saved != null) {
+      _account = saved;
+      _ssoAuthenticated = true;
+    }
     final id = await _stableInstallId(path);
     await StBridge.initialize(storagePath: path, deviceId: id);
     await _unlockTotpVault();
@@ -184,6 +237,9 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
         initialTab: initialTab,
         keyState: status?.state,
         ssoAuthenticated: _ssoAuthenticated,
+        accountEmail: _account?.email,
+        onSignIn: _signIn,
+        onSignOut: _signOut,
         gateReadiness: _gateReadiness,
         agents: [
           for (final a in _mcpAgents)

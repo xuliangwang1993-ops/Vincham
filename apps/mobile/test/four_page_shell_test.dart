@@ -12,11 +12,17 @@ Widget _wrapShell({
   int initialTab = 0,
   Duration gatePollInterval = Duration.zero,
   bool auditValid = true,
+  String? accountEmail,
+  Future<void> Function()? onSignIn,
+  Future<void> Function()? onSignOut,
 }) {
   return MaterialApp(
     home: VinChamShell(
       keyState: keyState,
       ssoAuthenticated: ssoAuthenticated,
+      accountEmail: accountEmail,
+      onSignIn: onSignIn,
+      onSignOut: onSignOut,
       initialTab: initialTab,
       gateReadiness: const GateReadiness(
         transportReady: true,
@@ -186,6 +192,49 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.byType(FieldMonitorEntryTile), findsOneWidget);
+    });
+  });
+
+  group('Account sign-in entry', () {
+    testWidgets('signed-out Control shows the 登录账户 entry and calls onSignIn',
+        (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _wrapShell(
+          keyState: rust.KeyState.redDayOne,
+          ssoAuthenticated: false,
+          onSignIn: () async => taps++,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('尚未登录'), findsOneWidget);
+      expect(find.text('登录账户'), findsOneWidget);
+
+      await tester.tap(find.text('登录账户'));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    });
+
+    testWidgets('signed-in Control shows the account and 退出登录 calls onSignOut',
+        (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _wrapShell(
+          keyState: rust.KeyState.redDayOne,
+          ssoAuthenticated: true,
+          accountEmail: 'ops@example.com',
+          onSignOut: () async => taps++,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('ops@example.com'), findsOneWidget);
+      expect(find.text('尚未登录'), findsNothing);
+
+      await tester.tap(find.text('退出登录'));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
     });
   });
 }
