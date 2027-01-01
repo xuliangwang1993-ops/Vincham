@@ -240,6 +240,14 @@ workflows:
           set -eu
           cd apps/recorder
           IPA=$(ls build/ipa/*.ipa | head -1)
+          {
+            echo "IPA=$IPA"
+            echo "KEY_ID=${APP_STORE_CONNECT_KEY_IDENTIFIER:-<unset>}"
+            echo "ISSUER=${APP_STORE_CONNECT_ISSUER_ID:-<unset>}"
+            echo "KEY_PATH=${APP_STORE_CONNECT_PRIVATE_KEY_PATH:-<unset>}"
+            ls -l "$APP_STORE_CONNECT_PRIVATE_KEY_PATH" 2>/dev/null || echo "key file missing"
+            xcrun altool --list-providers --apiKey "${APP_STORE_CONNECT_KEY_IDENTIFIER:-x}" --apiIssuer "${APP_STORE_CONNECT_ISSUER_ID:-x}" 2>&1 | head -20 || true
+          } | tee /tmp/publish_diag.txt
           echo "Uploading $IPA"
           xcrun altool --upload-app \
             --file "$IPA" \
@@ -254,3 +262,4 @@ workflows:
 
     artifacts:
       - apps/recorder/build/ipa/*.ipa
+      - /tmp/publish_diag.txt
