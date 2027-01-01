@@ -237,6 +237,7 @@ class _SoundTitleAppState extends State<SoundTitleApp> {
         initialTab: initialTab,
         keyState: status?.state,
         ssoAuthenticated: _ssoAuthenticated,
+        requiredRounds: status?.requiredRounds,
         accountEmail: _account?.email,
         onSignIn: _signIn,
         onSignOut: _signOut,

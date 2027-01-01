@@ -118,7 +118,9 @@ void main() {
 
     await tester.tap(find.text('Gate'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('gate-voice-lock-settings')), findsOneWidget);
+    // The spoken lock lives in Settings now; Gate keeps the mic and MCP.
+    expect(find.byKey(const ValueKey('gate-voice-lock-settings')), findsNothing);
+    expect(find.byKey(const ValueKey('port-mic-strip')), findsOneWidget);
     expect(
       tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
       1,
@@ -969,6 +971,13 @@ void main() {
       await tester.pump();
       expect(find.text('0.93'), findsOneWidget);
 
+      // Settings now hosts the spoken-lock card, so the save button sits
+      // below the fold; scroll it into view before tapping.
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('save-settings-button')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.byKey(const ValueKey('save-settings-button')));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),

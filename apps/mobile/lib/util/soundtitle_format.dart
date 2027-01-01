@@ -56,13 +56,18 @@ String homeMeterLabel({
   required bool isGreen,
   required bool enrollmentAvailable,
   required int round,
+  int? requiredRounds,
 }) {
   if (isGreen) return '注册完成';
   if (state == KeyState.suspended || state == KeyState.revoked) {
     return '钥匙状态不可操作';
   }
   if (state == KeyState.unregistered) return '尚未开始注册';
-  if (enrollmentAvailable) return '注册进度 $round / 5';
+  if (enrollmentAvailable) {
+    return requiredRounds == null || requiredRounds == 0
+        ? '注册进度 $round'
+        : '注册进度 $round / $requiredRounds';
+  }
   return '注册待安全密钥接入';
 }
 

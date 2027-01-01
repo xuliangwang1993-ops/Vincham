@@ -2,17 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../components/st_card.dart';
 import '../design/soundtitle_tokens.dart';
-import '../gate_lock/gate_voice_lock_settings.dart';
 import '../port/mic_occupancy.dart';
 import '../services/gate_hub_client.dart';
 import 'gate_hub_panel.dart';
 
-/// Gate tab: Gate owns the lock, the mic and MCP.
+/// Gate tab: Gate owns the mic and MCP.
 ///
-/// Top to bottom: 声音锁 section, mic strip, connected services (Gate Hub),
-/// service search, custom MCP connection, then operation authorisation with
-/// the read-only readiness link. The Rust MCP agent registry is not listed
-/// here; it is shown on the readiness page so there is only one services list.
+/// Top to bottom: mic strip, connected services (Gate Hub), service search,
+/// custom MCP connection, then operation authorisation with the read-only
+/// readiness link. The spoken lock passphrase is configured in Settings, and
+/// the Rust MCP agent registry lives on the readiness page so there is only
+/// one services list.
 class GateTab extends StatelessWidget {
   const GateTab({
     super.key,
@@ -59,10 +59,6 @@ class GateTab extends StatelessWidget {
               style: StType.subtitle,
             ),
             const SizedBox(height: 18),
-            KeyedSubtree(
-              key: lockSectionKey,
-              child: const GateVoiceLockSettingsCard(),
-            ),
           ],
           trailing: [
             const SizedBox(height: StSpace.gap),

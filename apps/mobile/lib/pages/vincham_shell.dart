@@ -9,7 +9,6 @@ import '../design/soundtitle_tokens.dart';
 import '../components/field_monitor_card.dart';
 import '../components/st_tab_bar.dart';
 import '../components/st_card.dart';
-import '../components/st_status_row.dart';
 import '../components/st_buttons.dart';
 import '../components/vincham_four_state_lamp.dart';
 import '../services/field_monitor_service.dart';
@@ -22,6 +21,7 @@ import '../gate/gate_tab.dart';
 import '../port/port_page.dart';
 import '../port/mic_occupancy.dart';
 import '../services/gate_hub_client.dart';
+import '../gate_lock/gate_voice_lock_settings.dart';
 import '../gate_lock/voice_lock_controller.dart';
 
 /// Four-tab Vin-Cham shell: Control Panel / Gate / Port / Setting.
@@ -32,6 +32,7 @@ class VinChamShell extends StatefulWidget {
     required this.gateReadiness,
     required this.agents,
     required this.auditValid,
+    this.requiredRounds,
     this.ssoAuthenticated = true,
     this.accountEmail,
     this.onSignIn,
@@ -59,6 +60,8 @@ class VinChamShell extends StatefulWidget {
 
   final rust.KeyState? keyState;
   final GateReadiness? gateReadiness;
+  /// Rounds the Rust Core requires for enrollment (`KeyStatus.requiredRounds`).
+  final int? requiredRounds;
   final List<GateAgentInfo> agents;
   final bool auditValid;
   final Future<void> Function()? onSuspendKey;
@@ -100,35 +103,10 @@ class VinChamShell extends StatefulWidget {
 }
 
 class _VinChamShellState extends State<VinChamShell> {
-  static const int _gateTabIndex = 1;
-
   // Always default to Control (0) on all platforms.
   // Only unauthenticated/expired SSO sessions are locked to Control;
   // Red/Yellow/Green key maturity does not block entering the other tabs.
   late int _tab = widget.ssoAuthenticated ? widget.initialTab.clamp(0, 3) : 0;
-  final GlobalKey _lockSectionKey = GlobalKey();
-  bool _scrollToLockPending = false;
-
-  /// Switches to the Gate tab and scrolls to its 声音锁 section.
-  void _openGateLockSection() {
-    setState(() {
-      _tab = _gateTabIndex;
-      _scrollToLockPending = true;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollToLockPending) return;
-      _scrollToLockPending = false;
-      final ctx = _lockSectionKey.currentContext;
-      if (ctx != null) {
-        Scrollable.ensureVisible(
-          ctx,
-          duration: const Duration(milliseconds: 250),
-          alignment: 0.05,
-        );
-      }
-    });
-  }
-
   VinChamSkin _skin = VinChamSkin.soundtitleNight;
 
   @override
@@ -141,7 +119,6 @@ class _VinChamShellState extends State<VinChamShell> {
         statusLoader: widget.voiceStatusLoader,
       ),
       1 => GateTab(
-        lockSectionKey: _lockSectionKey,
         hub: widget.gateHub,
         micProvider: widget.gateMicProvider,
         pollInterval: widget.gatePollInterval,
@@ -155,7 +132,6 @@ class _VinChamShellState extends State<VinChamShell> {
         settingsPath: widget.settingsPath,
         initialSettings: widget.initialSettings,
         settingsSaver: widget.settingsSaver,
-        onOpenGateLock: _openGateLockSection,
         voiceLockController: widget.voiceLockController,
         fieldMonitorService: widget.fieldMonitorService,
       ),
@@ -302,8 +278,8 @@ class _ControlTabState extends State<_ControlTab> {
     final vs = _voiceState;
     final thresholds = vs?['thresholds'];
     final minSamples = thresholds is Map
-        ? (thresholds['min_samples'] as num?)?.toInt() ?? 5
-        : 5;
+        ? (thresholds['min_samples'] as num?)?.toInt()
+        : null;
     final sampleCount = (vs?['sample_count'] as num?)?.toInt() ?? 0;
     final voicedSeconds = (vs?['voiced_seconds'] as num?)?.toDouble() ?? 0;
     final consistency = (vs?['consistency'] as num?)?.toDouble();
@@ -358,7 +334,13 @@ class _ControlTabState extends State<_ControlTab> {
             email: widget.widget.accountEmail,
             onSignOut: widget.widget.onSignOut,
           ),
-        _KeyPanel(green: green, round: round, palette: palette, state: state),
+        _KeyPanel(
+          green: green,
+          round: round,
+          requiredRounds: widget.widget.requiredRounds,
+          palette: palette,
+          state: state,
+        ),
         const SizedBox(height: 10),
         VinChamFourStateLamp(state: vs, onRefresh: _refresh),
         const SizedBox(height: 10),
@@ -386,6 +368,8 @@ class _ControlTabState extends State<_ControlTab> {
                 label: '采样条数',
                 value: vs == null
                     ? '未接通'
+                    : minSamples == null
+                    ? '$sampleCount 条（标准未接通，${voicedSeconds.toStringAsFixed(1)}s）'
                     : '$sampleCount / $minSamples（${voicedSeconds.toStringAsFixed(1)}s）',
               ),
             ),
@@ -432,12 +416,15 @@ class _KeyPanel extends StatelessWidget {
     required this.round,
     required this.palette,
     required this.state,
+    this.requiredRounds,
   });
 
   final rust.KeyState? state;
 
   final bool green;
   final int round;
+  /// Rounds the Rust Core requires; null when it has not answered yet.
+  final int? requiredRounds;
   final VinChamPalette palette;
 
   @override
@@ -518,10 +505,14 @@ class _KeyPanel extends StatelessWidget {
             style: StType.body.copyWith(color: StColors.mutedForeground),
           ),
           const SizedBox(height: 14),
+          // Never pass a null value here: an indeterminate LinearProgressIndicator
+          // animates forever, which also makes pumpAndSettle time out in tests.
           ClipRRect(
             borderRadius: BorderRadius.all(Radius.circular(3)),
             child: LinearProgressIndicator(
-              value: (round / 5).clamp(0, 1),
+              value: requiredRounds == null || requiredRounds == 0
+                  ? 0
+                  : (round / requiredRounds!).clamp(0, 1),
               minHeight: 6,
               color: green ? palette.jadeProgress : palette.lanternProgress,
               backgroundColor: green ? palette.jadeTrack : palette.lanternTrack,
@@ -529,7 +520,9 @@ class _KeyPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '采样 $round / 5 轮',
+            requiredRounds == null
+                ? '采样 $round 轮（标准未接通）'
+                : '采样 $round / $requiredRounds 轮',
             style: StType.caption,
           ),
         ],
@@ -562,12 +555,10 @@ class _SettingTab extends StatefulWidget {
     this.settingsPath,
     this.initialSettings,
     this.settingsSaver,
-    this.onOpenGateLock,
     this.voiceLockController,
     this.fieldMonitorService,
   });
 
-  final VoidCallback? onOpenGateLock;
   final GateVoiceLockController? voiceLockController;
   final FieldMonitorService? fieldMonitorService;
 
@@ -729,8 +720,8 @@ class _SettingTabState extends State<_SettingTab> {
           ),
         ),
         const SizedBox(height: 8),
-        _GateVoiceLockLink(
-          onTap: widget.onOpenGateLock,
+        GateVoiceLockSettingsCard(
+          key: const ValueKey('setting-gate-voice-lock-card'),
           controller: widget.voiceLockController,
         ),
         const SizedBox(height: 8),
@@ -749,7 +740,7 @@ class _SettingTabState extends State<_SettingTab> {
         StSecondaryButton(
           key: const ValueKey('verify-voiceprint-button'),
           label: 'verify voiceprint',
-          onPressed: widget.onOpenGateLock,
+          onPressed: widget.voiceLockController?.load,
         ),
         const SizedBox(height: 8),
         FieldMonitorEntryTile(service: widget.fieldMonitorService),
@@ -847,62 +838,6 @@ class _ReadOnlySetting extends StatelessWidget {
     );
   }
 }
-
-/// Setting entry for the Gate voice lock. It only links to the Gate tab's
-/// 声音锁 section; no passphrase UI or Port login lives in Setting.
-class _GateVoiceLockLink extends StatefulWidget {
-  const _GateVoiceLockLink({this.onTap, this.controller});
-
-  final VoidCallback? onTap;
-  final GateVoiceLockController? controller;
-
-  @override
-  State<_GateVoiceLockLink> createState() => _GateVoiceLockLinkState();
-}
-
-class _GateVoiceLockLinkState extends State<_GateVoiceLockLink> {
-  late final GateVoiceLockController _c =
-      widget.controller ?? GateVoiceLockController.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(_refresh);
-    if (!_c.isLoaded) _c.load();
-  }
-
-  @override
-  void dispose() {
-    _c.removeListener(_refresh);
-    super.dispose();
-  }
-
-  void _refresh() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = !_c.isLoaded
-        ? '前往 Gate 页的「声音锁」设置'
-        : _c.isEnabled
-        ? '已开启 · 前往 Gate 页的「声音锁」修改'
-        : '未开启 · 前往 Gate 页的「声音锁」设置';
-    return StCard(
-      key: const ValueKey('setting-gate-voice-lock-link'),
-      padding: EdgeInsets.zero,
-      onTap: widget.onTap,
-      child: StStatusRow(
-        icon: Icons.lock_outline_rounded,
-        title: 'Gate 声音锁',
-        subtitle: state,
-        subtitleKey: const ValueKey('setting-gate-voice-lock-state'),
-        onTap: widget.onTap,
-      ),
-    );
-  }
-}
-
 
 /// Prompts an unauthenticated visitor to sign in; the other three tabs stay
 /// disabled until an account is bound to this installation.

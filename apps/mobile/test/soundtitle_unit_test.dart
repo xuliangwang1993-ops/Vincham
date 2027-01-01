@@ -201,6 +201,18 @@ void main() {
       );
     });
 
+    test('home meter omits the denominator when the core has not answered', () {
+      expect(
+        homeMeterLabel(
+          state: KeyState.redDayOne,
+          isGreen: false,
+          enrollmentAvailable: true,
+          round: 2,
+        ),
+        '注册进度 2',
+      );
+    });
+
     test('home meter and audit labels stay unchanged', () {
       expect(
         homeMeterLabel(
@@ -208,6 +220,7 @@ void main() {
           isGreen: false,
           enrollmentAvailable: true,
           round: 2,
+          requiredRounds: 5,
         ),
         '注册进度 2 / 5',
       );

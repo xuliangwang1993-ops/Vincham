@@ -142,17 +142,18 @@ int selectedTab(WidgetTester tester) =>
 
 void main() {
   testWidgets(
-    'Gate page shows voice lock, mic bar, services, search and custom connect',
+    'Gate page shows mic bar, services, search and custom connect',
     (tester) async {
       await pumpShell(tester);
       await openTab(tester, 'Gate');
 
       expect(find.byKey(const ValueKey('gate-tab')), findsOneWidget);
+      // The spoken lock passphrase is configured in Settings, not on Gate.
       expect(
         find.byKey(const ValueKey('gate-voice-lock-settings')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.byKey(const ValueKey('voice-lock-set')), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice-lock-set')), findsNothing);
       expect(find.byKey(const ValueKey('port-mic-strip')), findsOneWidget);
       expect(find.byKey(const ValueKey('port-voice-switch')), findsOneWidget);
       expect(find.byKey(const ValueKey('port-mic-reclaim')), findsOneWidget);
@@ -179,9 +180,8 @@ void main() {
       expect(find.byKey(const ValueKey('port-session-passcode')), findsNothing);
       expect(find.byKey(const ValueKey('port-session-state')), findsNothing);
 
-      // Order: lock, mic, services, search, custom, authorisation.
+      // Order: mic, services, search, custom, authorisation.
       double y(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
-      expect(y('gate-voice-lock-settings'), lessThan(y('port-mic-strip')));
       expect(y('port-mic-strip'), lessThan(y('port-connected-services')));
       expect(y('port-connected-services'), lessThan(y('port-providers')));
       expect(y('port-providers'), lessThan(y('port-custom')));
@@ -229,37 +229,29 @@ void main() {
     },
   );
 
-  testWidgets('Setting has no lock UI; its lock tile opens Gate lock section', (
-    tester,
-  ) async {
+  testWidgets('Setting owns the lock UI; Gate has none', (tester) async {
     final lock = await unlockedController();
     addTearDown(lock.dispose);
     await pumpShell(tester, lock: lock);
     await openTab(tester, 'Settings');
 
     expect(
-      find.byKey(const ValueKey('setting-gate-voice-lock-link')),
+      find.byKey(const ValueKey('setting-gate-voice-lock-card')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const ValueKey('gate-voice-lock-settings')),
-      findsNothing,
-    );
-    expect(find.byKey(const ValueKey('voice-lock-set')), findsNothing);
-    expect(find.byKey(const ValueKey('voice-lock-threshold')), findsNothing);
-    expect(find.byKey(const ValueKey('port-session-passcode')), findsNothing);
-    expect(find.byType(Slider), findsNWidgets(2));
-
-    await tester.tap(
-      find.byKey(const ValueKey('setting-gate-voice-lock-link')),
-    );
-    await tester.pumpAndSettle();
-    expect(selectedTab(tester), 1);
     expect(
       find.byKey(const ValueKey('gate-voice-lock-settings')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('voice-lock-set')), findsOneWidget);
+    expect(find.byKey(const ValueKey('port-session-passcode')), findsNothing);
+
+    await openTab(tester, 'Gate');
+    expect(
+      find.byKey(const ValueKey('gate-voice-lock-settings')),
+      findsNothing,
+    );
+    expect(find.byKey(const ValueKey('voice-lock-set')), findsNothing);
   });
 
   group('deep links wait for the gate voice lock', () {
