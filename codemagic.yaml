@@ -134,27 +134,29 @@ workflows:
       groups:
         - vincham-overlay-signing
     scripts:
-      - name: Inspect the signing bundle without revealing it
+      - name: Report the bundle shape into an artifact
         script: |
           set -eu
-          : "${OVERLAY_SIGNING_BUNDLE_BASE64:?not set}"
-          echo "b64 length: ${#OVERLAY_SIGNING_BUNDLE_BASE64}"
-          echo "$OVERLAY_SIGNING_BUNDLE_BASE64" | base64 --decode > /tmp/bundle.bin 2>/dev/null || \
-            echo "$OVERLAY_SIGNING_BUNDLE_BASE64" | base64 -d > /tmp/bundle.bin
-          echo "decoded bytes: $(stat -c%s /tmp/bundle.bin)"
-          echo "magic: $(head -c 8 /tmp/bundle.bin | xxd -p)"
-          echo "--- file type ---"
-          file /tmp/bundle.bin || true
-          echo "--- if archive, list entries (names only) ---"
+          OUT="$CM_BUILD_DIR/probe.txt"
+          : > "$OUT"
+          echo "b64 length: ${#OVERLAY_SIGNING_BUNDLE_BASE64}" >> "$OUT"
+          echo "$OVERLAY_SIGNING_BUNDLE_BASE64" | base64 --decode > /tmp/bundle.bin
+          echo "decoded bytes: $(stat -f%z /tmp/bundle.bin)" >> "$OUT"
+          echo "magic: $(head -c 8 /tmp/bundle.bin | xxd -p)" >> "$OUT"
+          echo "file: $(file -b /tmp/bundle.bin)" >> "$OUT"
           if tar tf /tmp/bundle.bin >/dev/null 2>&1; then
-            echo "TAR:"; tar tvf /tmp/bundle.bin | sed 's/  */ /g' | cut -d' ' -f1,3,6-
+            echo "TYPE=tar" >> "$OUT"
+            tar tf /tmp/bundle.bin >> "$OUT"
           elif unzip -l /tmp/bundle.bin >/dev/null 2>&1; then
-            echo "ZIP:"; unzip -l /tmp/bundle.bin
+            echo "TYPE=zip" >> "$OUT"
+            unzip -Z1 /tmp/bundle.bin >> "$OUT"
           else
-            echo "not an archive; single file"
-            openssl pkcs12 -info -noout -in /tmp/bundle.bin -passin pass: 2>&1 | head -5 || true
-            openssl req -noout -subject -in /tmp/bundle.bin 2>&1 | head -3 || true
+            echo "TYPE=single" >> "$OUT"
+            openssl pkcs12 -info -noout -in /tmp/bundle.bin -passin pass: 2>&1 | head -4 >> "$OUT" || true
           fi
+          cat "$OUT"
+    artifacts:
+      - probe.txt
 
   recorder-ios:
     name: Vincham Recorder iOS
