@@ -116,6 +116,8 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
     private var presenceFilter = Biquad()
     private var noiseFloorRms: Float = 0.0005
     private let spectrum = SpectrumView()
+    /// Rolling window of recent audio for the MCP chunk endpoint.
+    private let chunkBuffer = AudioChunkBuffer()
     private var vadHold: Double = 0
     private var vadWriting: Bool = false
     private var preRoll: [[Float]] = []
@@ -325,6 +327,7 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             self.presenceFilter = presBQ
             self.noiseFloorRms = 0.0005
             self.spectrum.reset()
+            self.chunkBuffer.begin(sampleRate: sr)
             self.vadHold = 0
             self.vadWriting = false
             self.preRoll = []
@@ -435,6 +438,7 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
             }
         }
         currentMarks = []
+        chunkBuffer.clear()
         onStateChange?()
         return url
     }
@@ -553,6 +557,10 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
 
         feedTranscriber(mono)
 
+        // Mirror the same audio into the rolling window so a remote model can
+        // pull recent seconds mid-recording.
+        chunkBuffer.append(UnsafeBufferPointer(start: out, count: n))
+
         // Live monitor playback via speaker/headphones (silent while VAD-gated off).
         let monitorNow = !voiceActivated || writeNow
         if isMonitor, monitorNow, let player = player, let stereo = stereo,
@@ -632,6 +640,15 @@ final class RecorderEngine: NSObject, AVAudioPlayerDelegate {
     }
 
     // MARK: - Library
+
+    /// Most recent `seconds` of captured audio as a 16 kHz mono WAV, for the
+    /// remote-control chunk endpoint. Nil when nothing has been captured.
+    func recentAudioChunk(seconds: Double) -> (data: Data, seconds: Double)? {
+        chunkBuffer.snapshot(seconds: seconds)
+    }
+
+    /// How much audio the rolling window currently holds.
+    var chunkSecondsAvailable: Double { chunkBuffer.secondsAvailable }
 
     /// Snapshot of the current spectrum bands for the MCP layer.
     func currentBands() -> [CGFloat] { lastBands }

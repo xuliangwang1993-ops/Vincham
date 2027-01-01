@@ -53,6 +53,13 @@ enum Prefs {
         get { d.object(forKey: "keepAlive") as? Bool ?? true }
         set { d.set(newValue, forKey: "keepAlive") }
     }
+    /// Allow the MCP endpoint to return captured audio. Off by default: the app
+    /// otherwise never lets recordings leave the device, and this is the one
+    /// path where they can.
+    static var allowRemoteAudio: Bool {
+        get { d.object(forKey: "allowRemoteAudio") as? Bool ?? false }
+        set { d.set(newValue, forKey: "allowRemoteAudio") }
+    }
     static var autoExternalMic: Bool {
         get { d.object(forKey: "autoExternalMic") as? Bool ?? true }
         set { d.set(newValue, forKey: "autoExternalMic") }

@@ -141,6 +141,18 @@ enum MCPToolCatalog {
             schema: ["type": "object", "properties": [:], "additionalProperties": false]
         ),
         Tool(
+            name: "recorder_chunk",
+            description: "Return the most recent few seconds of audio as a base64 16 kHz mono WAV inside the MCP response, so an audio-capable model can listen to what is happening right now. Works during a recording and also while idle (the last captured audio is kept for 20 seconds after stopping). Poll this every 10-15 seconds for near-live listening; there is no server push. Audio leaves the device when the client reads it, so only call this when the user has agreed to that.",
+            schema: [
+                "type": "object",
+                "properties": [
+                    "seconds": ["type": "number", "minimum": 1, "maximum": 20,
+                                "description": "How many seconds of the most recent audio to return. Defaults to 10."],
+                ],
+                "additionalProperties": false,
+            ]
+        ),
+        Tool(
             name: "server_diagnostics",
             description: "Internal state of the MCP server and the audio session: whether the keep-alive is holding the session, whether the audio category has been configured, and the current category. Use this when playback or recording fails with an OSStatus error.",
             schema: ["type": "object", "properties": [:], "additionalProperties": false]

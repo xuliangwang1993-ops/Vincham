@@ -147,6 +147,23 @@ final class MCPViewController: UIViewController {
         content.addArrangedSubview(keepRow)
         content.addArrangedSubview(vLabel(L10n.t("iOS 会在 App 切到后台不久后挂起它，服务也会跟着断开。开启后 App 长时间保持在后台在线，远程随时能连。会略微耗电。"), .systemFont(ofSize: 12), Theme.sub))
 
+        // Audio to remote — off by default, and clearly labelled.
+        let audioSwitch = UISwitch()
+        audioSwitch.isOn = Prefs.allowRemoteAudio
+        vOn(audioSwitch, .valueChanged) { _ in
+            Prefs.allowRemoteAudio = audioSwitch.isOn
+        }
+        let audioRow = UIStackView(arrangedSubviews: [
+            vLabel(L10n.t("允许远程取音频"), .systemFont(ofSize: 14), Theme.text),
+            audioSwitch,
+        ])
+        audioRow.axis = .horizontal
+        audioRow.alignment = .center
+        audioRow.distribution = .equalSpacing
+        content.addArrangedSubview(audioRow)
+        let warn = vLabel(L10n.t("默认关闭。开启后，连上来的客户端可以取到最近 20 秒的音频，也就是说声音会离开这台手机。其他功能（控制录音、读电平、取文字稿）不需要打开它。"), .systemFont(ofSize: 12), Theme.danger)
+        content.addArrangedSubview(warn)
+
         // How-to card
         let how = vCard()
         let howText = vLabel(L10n.t("接法：在电脑的 MCP 客户端里添加一个 HTTP 服务器，地址填上面的服务地址，请求头加 Authorization: Bearer <令牌>。支持 initialize / tools/list / tools/call。"), .systemFont(ofSize: 12), Theme.sub)

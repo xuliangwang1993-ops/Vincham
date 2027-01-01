@@ -378,6 +378,24 @@ final class MCPServer {
                     }
                 }
 
+            case "recorder_chunk":
+                guard Prefs.allowRemoteAudio else {
+                    done(MCPToolCatalog.err(L10n.t("远程取音频已关闭。请在 Vincham 的设置 → 远程控制里打开。")))
+                    return
+                }
+                let secs = (args["seconds"] as? Double) ?? 10
+                if let chunk = engine.recentAudioChunk(seconds: secs) {
+                    done(MCPToolCatalog.ok([
+                        "seconds": chunk.seconds,
+                        "sampleRate": 16000,
+                        "format": "wav16",
+                        "available": engine.chunkSecondsAvailable,
+                        "audioBase64": chunk.data.base64EncodedString(),
+                    ]))
+                } else {
+                    done(MCPToolCatalog.err(L10n.t("还没有可用的音频。先开始录音。")))
+                }
+
             case "server_diagnostics":
                 let s = AVAudioSession.sharedInstance()
                 done(MCPToolCatalog.ok([
