@@ -153,8 +153,7 @@ is collected. Privacy policy: [URL]
 - [x] 隐私清单 `PrivacyInfo.xcprivacy`
 - [x] 隐私政策文案（中英）
 - [x] 隐私政策托管 URL：https://levo.technology/vincham/privacy.html
-- [ ] 旧条目（必须可公开访问，Apple 不接受纯文本附件）
 - [x] 支持 URL：https://levo.technology/vincham/support.html
 - [ ] 6.9"/6.5" 截图
-- [ ] Distribution 证书 + App Store provisioning profile
-- [ ] App Store Connect 应用记录
+- [x] Distribution 证书 + App Store provisioning profile（Codemagic 签名组 vincham-signing，profile `Vincham Recorder AppStore`）
+- [ ] App Store Connect 应用记录 / ASC 上传（构建侧成功，上传步骤 exit 1，待查密钥与 App 记录）
