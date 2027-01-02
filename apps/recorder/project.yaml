@@ -24,6 +24,8 @@ info:
   NSBonjourServices:
     - _vincham._tcp
   NSMicrophoneUsageDescription: "Vincham 使用麦克风进行现场监听、高增益录音与降噪处理。"
+  ITSAppUsesNonExemptEncryption: false
+  CFBundleDisplayName: Vincham
   UIBackgroundModes: [audio]
   CFBundleLocalizations: [zh-Hans, zh-Hant, en, ja, ko]
   UIFileSharingEnabled: true
